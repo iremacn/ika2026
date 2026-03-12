@@ -29,3 +29,5 @@ datasets/raw/
 # Secrets / env
 .env
 
+# temp folder
+/temp/
