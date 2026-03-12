@@ -4,7 +4,7 @@
   <name>ika_description</name>
   <version>0.0.0</version>
   <description>Robot tanımı: URDF ve mesh dosyaları.</description>
-  <maintainer email="dev@local">ika</maintainer>
+  <maintainer email="iremacn@example.com">ika</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>

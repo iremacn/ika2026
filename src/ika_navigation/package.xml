@@ -4,7 +4,7 @@
   <name>ika_navigation</name>
   <version>0.0.0</version>
   <description>Navigasyon paketi: Nav2, SLAM ve haritalama.</description>
-  <maintainer email="dev@local">ika</maintainer>
+  <maintainer email="iremacn@example.com">ika</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
