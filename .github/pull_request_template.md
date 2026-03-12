@@ -4,6 +4,7 @@
 ## Test Planı
 - [ ] `colcon build --packages-select <paket>`
 - [ ] `colcon test --packages-select <paket>`
+- [ ] (Sadece doküman değişikliği ise) Build/Test gerekmez
 - [ ] Gerekli ise simülasyon/gerçek donanım testi yapıldı
 
 ## Kontrol Listesi (Kurallara Göre)
