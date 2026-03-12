@@ -1,0 +1,13 @@
+version: "3.9"
+
+services:
+  ika-jetson:
+    build:
+      context: .
+      dockerfile: Dockerfile.jetson
+    image: ika-2026/jetson:dev
+    working_dir: /work
+    volumes:
+      - ..:/work:cached
+    tty: true
+
