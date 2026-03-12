@@ -14,6 +14,10 @@ Kod, konfigürasyon ve dokümantasyon tek yerde tutulur.
 - `scripts/`: Kurulum ve yardımcı scriptler
 - `.github/workflows/`: GitHub Actions CI/CD
 
+## Dokümanlar
+
+- Git kuralları ve akış: `docs/git-kurallari.md`
+
 ## Branch Stratejisi (Basitleştirilmiş GitFlow)
 
 - `main`: Stabil. Doğrudan push **yasak**.
