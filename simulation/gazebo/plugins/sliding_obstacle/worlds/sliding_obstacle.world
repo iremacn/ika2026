@@ -80,7 +80,7 @@
     <include>
       <uri>model://ika_car</uri>
       <name>ika_car</name>
-      <pose>0 0 0.5 0 0 0</pose>
+      <pose>29.957327 17.974857 0.101151 0 0 1.578559</pose>
     </include>
 
   </world>
