@@ -76,5 +76,12 @@
       <pose>17.727724 19.181866 0.450044 0 0 -1.580955</pose>
     </include>
 
+    <!-- ═══ IKA Car ═══ -->
+    <include>
+      <uri>model://ika_car</uri>
+      <name>ika_car</name>
+      <pose>0 0 0.5 0 0 0</pose>
+    </include>
+
   </world>
 </sdf>
