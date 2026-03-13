@@ -24,6 +24,46 @@
       <direction>-0.5 0.1 -0.9</direction>
     </light>
 
+    <!-- ═══ Kullanıcı Yönlü Işıklar ═══ -->
+    <light name="user_directional_light_0" type="directional">
+      <pose>19.375355 40.463654 2.0 -1.691501 0.0 0.0</pose>
+      <diffuse>0.498039 0.498039 0.498039 1</diffuse>
+      <specular>0.098039 0.098039 0.098039 1</specular>
+      <direction>0.109764 0.109764 -0.987878</direction>
+      <attenuation>
+        <range>20.0</range>
+        <constant>0.5</constant>
+        <linear>0.01</linear>
+        <quadratic>0.0</quadratic>
+      </attenuation>
+    </light>
+
+    <light name="user_directional_light_1" type="directional">
+      <pose>15.349455 -27.330511 2.0 1.567656 -1.296422 0.003024</pose>
+      <diffuse>0.498039 0.498039 0.498039 1</diffuse>
+      <specular>0.098039 0.098039 0.098039 1</specular>
+      <direction>0.109764 0.109764 -0.987878</direction>
+      <attenuation>
+        <range>20.0</range>
+        <constant>0.5</constant>
+        <linear>0.01</linear>
+        <quadratic>0.0</quadratic>
+      </attenuation>
+    </light>
+
+    <light name="user_directional_light_3" type="directional">
+      <pose>-18.638268 21.374151 2.0 0.0 -1.480612 0.0</pose>
+      <diffuse>0.498039 0.498039 0.498039 1</diffuse>
+      <specular>0.098039 0.098039 0.098039 1</specular>
+      <direction>0.109764 0.109764 -0.987878</direction>
+      <attenuation>
+        <range>20.0</range>
+        <constant>0.5</constant>
+        <linear>0.01</linear>
+        <quadratic>0.0</quadratic>
+      </attenuation>
+    </light>
+
     <!-- ═══ Zemin (inline) ═══ -->
     <model name="ground_plane">
       <static>true</static>
@@ -66,21 +106,21 @@
     <include>
       <uri>model://teknofest_parkur_u</uri>
       <name>parkur</name>
-      <pose>0 0 0 1.5708 0 0</pose>
+      <pose>0 0 1 1.5708 0 0</pose>
     </include>
 
     <!-- ═══ Kayar Engel ═══ -->
     <include>
       <uri>model://sliding_box</uri>
       <name>kayar_engel</name>
-      <pose>17.727724 19.181866 0.450044 0 0 -1.580955</pose>
+      <pose>17.727724 19.181866 1.450044 0 0 -1.580955</pose>
     </include>
 
     <!-- ═══ IKA Car ═══ -->
     <include>
       <uri>model://ika_car</uri>
       <name>ika_car</name>
-      <pose>29.957327 17.974857 0.101151 0 0 1.578559</pose>
+      <pose>29.957327 17.974857 1.101151 0 0 1.578559</pose>
     </include>
 
   </world>
