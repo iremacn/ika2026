@@ -1,0 +1,58 @@
+import os
+
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from ament_index_python.packages import get_package_share_directory
+
+from launch_ros.actions import Node
+
+
+def generate_launch_description():
+    pkg_dir = get_package_share_directory("ika_bringup")
+
+    # Include spawn + Gazebo launch
+    spawn_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(pkg_dir, "launch", "spawn_ika_car.launch.py")
+        )
+    )
+
+    # Waypoint follower node
+    waypoints_file = os.path.join(pkg_dir, "config", "waypoints.yaml")
+    waypoint_follower = Node(
+        package="ika_bringup",
+        executable="waypoint_follower",
+        name="waypoint_follower",
+        output="screen",
+        parameters=[
+            {
+                "waypoints_file": waypoints_file,
+                "lookahead_distance": 1.0,
+                "linear_speed": 1.0,
+            }
+        ],
+    )
+
+    # Image capture node
+    # Default output_dir is ~/Desktop/ika2026/datasets; allow override if desired
+    image_capture = Node(
+        package="ika_bringup",
+        executable="image_capture",
+        name="image_capture",
+        output="screen",
+        parameters=[
+            {
+                "max_images": 2000,
+            }
+        ],
+    )
+
+    return LaunchDescription(
+        [
+            spawn_launch,
+            waypoint_follower,
+            image_capture,
+        ]
+    )
+

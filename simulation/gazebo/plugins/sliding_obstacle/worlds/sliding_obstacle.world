@@ -117,11 +117,12 @@
     </include>
 
     <!-- ═══ IKA Car ═══ -->
-    <include>
-      <uri>model://ika_car</uri>
-      <name>ika_car</name>
-      <pose>29.957327 17.974857 1.101151 0 0 1.578559</pose>
-    </include>
+    <!--
+      The IKA car is now spawned from ROS2 (ika_bringup/spawn_ika_car.launch.py)
+      using the URDF/xacro description, so we remove the static include here
+      to avoid duplicate / outdated models and missing mesh warnings.
+    -->
+
 
   </world>
 </sdf>

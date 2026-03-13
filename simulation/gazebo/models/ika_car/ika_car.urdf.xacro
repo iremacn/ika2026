@@ -1,0 +1,304 @@
+<?xml version="1.0"?>
+<robot name="ika_car" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Global constants -->
+  <xacro:property name="chassis_mass" value="20.0"/>
+  <xacro:property name="wheel_mass" value="2.0"/>
+  <!-- Mesh scale computed from STL bounding box so that chassis length ≈ 1.5 m -->
+  <xacro:property name="mesh_scale_x" value="0.011523726980372422"/>
+  <xacro:property name="mesh_scale_y" value="0.011523726980372422"/>
+  <xacro:property name="mesh_scale_z" value="0.011523726980372422"/>
+  <xacro:property name="mesh_scale" value="${mesh_scale_x} ${mesh_scale_y} ${mesh_scale_z}"/>
+
+  <!-- Approximate inertia helpers -->
+  <xacro:macro name="box_inertia" params="mass x y z">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia
+        ixx="${mass * (y*y + z*z) / 12.0}"
+        iyy="${mass * (x*x + z*z) / 12.0}"
+        izz="${mass * (x*x + y*y) / 12.0}"
+        ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="cylinder_inertia" params="mass radius length">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- Cylinder aligned with Y axis -->
+      <inertia
+        ixx="${0.5 * mass * radius * radius}"
+        iyy="${mass * (3 * radius * radius + length * length) / 12.0}"
+        izz="${0.5 * mass * radius * radius}"
+        ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- Base chassis link -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/chasis.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/chasis.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </collision>
+    <!-- Rough bounding box: 1.0 x 0.5 x 0.3 m -->
+    <xacro:box_inertia mass="${chassis_mass}" x="1.0" y="0.5" z="0.3"/>
+  </link>
+
+  <!-- Wheel links (mesh scaled from mm to m by 0.001) -->
+  <link name="wheel_fr_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/wheel_fr.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/wheel_fr.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </collision>
+    <!-- Wheel dimensions: ~0.038 x 0.112 x 0.038 m -->
+    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
+  </link>
+
+  <link name="wheel_fl_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/wheel_fl.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/wheel_fl.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </collision>
+    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
+  </link>
+
+  <link name="wheel_rr_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/wheel_rr.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/wheel_rr.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </collision>
+    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
+  </link>
+
+  <link name="wheel_rl_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/wheel_rl.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car/wheel_rl.stl" scale="${mesh_scale}"/>
+      </geometry>
+    </collision>
+    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
+  </link>
+
+  <!--
+    Wheel joint positions:
+      Chassis center (from STL bounding box, in mesh units):
+        C = (68.03597, 134.86996, -19.81142)
+
+      Wheel centers (from wheel STLs, in mesh units):
+        FR: (115.12181,  26.43508, -47.22798)
+        FL: (114.64757, 214.81402, -47.20768)
+        RR: ( 16.21519,  60.10694, -48.81056)
+        RL: ( 15.74226, 204.36988, -48.84093)
+
+      Mesh scale was chosen so that chassis length in X is ≈ 1.5 m:
+        length_x = 130.1662216 (from STL)
+        scale = 1.5 / length_x ≈ 0.01152372698
+
+      We use:
+        joint_xyz = (wheel_center - chassis_center) * scale
+
+      Resulting joint origins (m, relative to chassis base_link):
+        wheel_fr: ( 0.542604, -1.249574, -0.315941)
+        wheel_fl: ( 0.537139,  0.921254, -0.315707)
+        wheel_rr: (-0.597169, -0.861549, -0.334178)
+        wheel_rl: (-0.602618,  0.800898, -0.334528)
+  -->
+
+  <!-- Continuous joints (spin about Y axis) using relative positions and scale -->
+  <joint name="wheel_fr_joint" type="continuous">
+    <parent link="base_link"/>
+    <child link="wheel_fr_link"/>
+    <origin xyz="0.222873 -0.224184 -0.149469" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="50.0" velocity="100.0"/>
+    <dynamics damping="0.1" friction="0.0"/>
+  </joint>
+
+  <joint name="wheel_fl_joint" type="continuous">
+    <parent link="base_link"/>
+    <child link="wheel_fl_link"/>
+    <origin xyz="0.220866 0.225336 -0.149470" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="50.0" velocity="100.0"/>
+    <dynamics damping="0.1" friction="0.0"/>
+  </joint>
+
+  <joint name="wheel_rr_joint" type="continuous">
+    <parent link="base_link"/>
+    <child link="wheel_rr_link"/>
+    <origin xyz="-0.199219 -0.224184 -0.161166" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="50.0" velocity="100.0"/>
+    <dynamics damping="0.1" friction="0.0"/>
+  </joint>
+
+  <joint name="wheel_rl_joint" type="continuous">
+    <parent link="base_link"/>
+    <child link="wheel_rl_link"/>
+    <origin xyz="-0.201159 0.225336 -0.161306" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="50.0" velocity="100.0"/>
+    <dynamics damping="0.1" friction="0.0"/>
+  </joint>
+
+  <!-- Camera link (front-center of chassis, 0.4 m height) -->
+  <link name="camera_link">
+    <inertial>
+      <mass value="0.1"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <!-- Assume front of chassis is +X; place camera 0.6 m forward -->
+    <child link="camera_link"/>
+    <origin xyz="0.6 0.0 0.4" rpy="0 0 0"/>
+  </joint>
+
+  <!-- IMU link (near vehicle center) -->
+  <link name="imu_link">
+    <inertial>
+      <mass value="0.05"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="5e-5" iyy="5e-5" izz="5e-5" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0.0 0.0 0.3" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Gazebo-specific settings -->
+
+  <!-- Differential drive plugin using rear wheel pair -->
+  <gazebo>
+    <plugin name="ika_car_diff_drive" filename="libgazebo_ros_diff_drive.so">
+      <ros>
+        <namespace>/</namespace>
+        <remapping>cmd_vel:=/cmd_vel</remapping>
+        <remapping>odom:=/odom</remapping>
+      </ros>
+      <alwaysOn>true</alwaysOn>
+      <update_rate>50.0</update_rate>
+
+      <!-- Drive on rear axle -->
+      <left_joint>wheel_rl_joint</left_joint>
+      <right_joint>wheel_rr_joint</right_joint>
+
+      <!-- From wheel positions (approx): separation ~0.188 m, radius ~0.019 m -->
+      <wheel_separation>0.188</wheel_separation>
+      <wheel_radius>0.019</wheel_radius>
+
+      <max_wheel_torque>20.0</max_wheel_torque>
+      <max_wheel_acceleration>5.0</max_wheel_acceleration>
+
+      <cmd_vel_topic>/cmd_vel</cmd_vel_topic>
+      <odom_topic>/odom</odom_topic>
+      <publish_tf>true</publish_tf>
+      <publish_odom>true</publish_odom>
+    </plugin>
+  </gazebo>
+
+  <!-- Camera sensor + ROS2 plugin -->
+  <gazebo reference="camera_link">
+    <sensor name="front_camera" type="camera">
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <update_rate>30.0</update_rate>
+      <camera>
+        <horizontal_fov>1.047</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.1</near>
+          <far>100.0</far>
+        </clip>
+      </camera>
+      <plugin name="front_camera_plugin" filename="libgazebo_ros_camera.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>image:=/camera/image_raw</remapping>
+        </ros>
+        <camera_name>front_camera</camera_name>
+        <frame_name>camera_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- IMU sensor + ROS2 plugin -->
+  <gazebo reference="imu_link">
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>100.0</update_rate>
+      <imu>
+        <angular_velocity>
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x>0</x>
+          <y>0</y>
+          <z>0</z>
+        </linear_acceleration>
+      </imu>
+      <plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>imu:=/imu/data</remapping>
+        </ros>
+        <frame_name>imu_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+</robot>
+
