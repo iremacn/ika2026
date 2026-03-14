@@ -32,6 +32,14 @@ def generate_launch_description():
                 "linear_speed": 0.5,
                 # Positive trim = hafif sola, negatif = hafif sağa dönüş
                 "steering_trim": -0.01,
+                # [opsiyonel] Belirli bir waypoint'te bekleme:
+                # - pause_waypoint_index: bekleme yapılacak waypoint index'i (0-bazlı)
+                # - pause_duration: bekleme süresi (saniye)
+                #
+                # Örneğin mevcut listede [5, -9.5] waypoint'i 10. sırada ise (0-bazlı index 9),
+                # aşağıdaki iki parametre ile 5 saniye bekleyip sonra devam eder:
+                "pause_waypoint_index": 10,
+                "pause_duration": 20.0,
             }
         ],
     )
