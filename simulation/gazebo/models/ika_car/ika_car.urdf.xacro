@@ -201,6 +201,37 @@
     <dynamics damping="0.1" friction="0.0"/>
   </joint>
 
+  <!-- Gazebo friction parameters for wheel-ground contact -->
+  <gazebo reference="wheel_fr_link">
+    <!-- Front wheels: higher friction to stabilize free-rolling front axle -->
+    <mu>10.0</mu>
+    <mu2>10.0</mu2>
+    <kp>1000000</kp>
+    <kd>100</kd>
+  </gazebo>
+
+  <gazebo reference="wheel_fl_link">
+    <mu>10.0</mu>
+    <mu2>10.0</mu2>
+    <kp>1000000</kp>
+    <kd>100</kd>
+  </gazebo>
+
+  <gazebo reference="wheel_rr_link">
+    <!-- Rear drive wheels: increased but slightly lower friction -->
+    <mu>5.0</mu>
+    <mu2>5.0</mu2>
+    <kp>1000000</kp>
+    <kd>100</kd>
+  </gazebo>
+
+  <gazebo reference="wheel_rl_link">
+    <mu>5.0</mu>
+    <mu2>5.0</mu2>
+    <kp>1000000</kp>
+    <kd>100</kd>
+  </gazebo>
+
   <!-- Camera link (front-center of chassis, 0.4 m height) -->
   <link name="camera_link">
     <inertial>
