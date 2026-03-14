@@ -2,4 +2,5 @@ waypoints:
   # Example simple oval / straight path in odom frame (x, y in meters)
   - [20.0, 0.0]
   
+  
 

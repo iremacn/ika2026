@@ -29,7 +29,7 @@ def generate_launch_description():
             {
                 "waypoints_file": waypoints_file,
                 "lookahead_distance": 1.0,
-                "linear_speed": 1.0,
+                "linear_speed": 0.5,
             }
         ],
     )
