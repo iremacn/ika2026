@@ -1,3 +1,11 @@
+"""
+Simple waypoint follower for ika_car.
+
+Waypoints in waypoints.yaml are now specified **directly in the /odom frame**
+as (x, y) positions where you want the vehicle to pass/stop in the odometry
+coordinate system.
+"""
+
 import math
 import os
 from typing import List, Tuple
@@ -12,114 +20,169 @@ from ament_index_python.packages import get_package_share_directory
 import yaml
 
 
-class PurePursuitWaypointFollower(Node):
+# --------------- Spawn pose (must match spawn_ika_car.launch.py) ---------------
+SPAWN_GX = 29.344196
+SPAWN_GY = 21.818209
+SPAWN_YAW = -math.pi / 2.0  # facing Gazebo -Y
+
+
+def gazebo_to_odom(gx: float, gy: float) -> Tuple[float, float]:
+    """Convert a Gazebo world (x,y) to odom frame (x,y)."""
+    dx = gx - SPAWN_GX
+    dy = gy - SPAWN_GY
+    cos_a = math.cos(-SPAWN_YAW)
+    sin_a = math.sin(-SPAWN_YAW)
+    odom_x = cos_a * dx - sin_a * dy
+    odom_y = sin_a * dx + cos_a * dy
+    return (odom_x, odom_y)
+
+
+def normalize_angle(angle: float) -> float:
+    """Normalize angle to [-pi, pi]."""
+    return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+
+class WaypointFollower(Node):
     def __init__(self):
         super().__init__("waypoint_follower")
 
-        # Parameters
+        # ---------- parameters ----------
         self.declare_parameter("waypoints_file", "")
-        self.declare_parameter("lookahead_distance", 1.0)
-        self.declare_parameter("linear_speed", 1.0)
+        self.declare_parameter("linear_speed", 0.8)
+        self.declare_parameter("turn_speed", 0.5)
+        self.declare_parameter("waypoint_tolerance", 1.0)
+        self.declare_parameter("steering_trim", 0.0)
 
-        waypoints_file = (
-            self.get_parameter("waypoints_file").get_parameter_value().string_value
-        )
-        if not waypoints_file:
-            pkg_share = get_package_share_directory("ika_bringup")
-            waypoints_file = os.path.join(pkg_share, "config", "waypoints.yaml")
+        wf = self.get_parameter("waypoints_file").get_parameter_value().string_value
+        if not wf:
+            pkg = get_package_share_directory("ika_bringup")
+            wf = os.path.join(pkg, "config", "waypoints.yaml")
 
-        self.get_logger().info(f"Loading waypoints from: {waypoints_file}")
-        self.waypoints: List[Tuple[float, float]] = self.load_waypoints(waypoints_file)
-
-        self.lookahead_distance = (
-            self.get_parameter("lookahead_distance").get_parameter_value().double_value
-        )
         self.linear_speed = (
             self.get_parameter("linear_speed").get_parameter_value().double_value
         )
-
-        self.current_pose = None  # (x, y, yaw)
-        self.current_waypoint_index = 0
-
-        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel", 10)
-        self.odom_sub = self.create_subscription(
-            Odometry, "/odom", self.odom_callback, 10
+        self.turn_speed = (
+            self.get_parameter("turn_speed").get_parameter_value().double_value
+        )
+        self.tolerance = (
+            self.get_parameter("waypoint_tolerance").get_parameter_value().double_value
+        )
+        self.steering_trim = (
+            self.get_parameter("steering_trim").get_parameter_value().double_value
         )
 
-        self.control_timer = self.create_timer(0.05, self.control_loop)  # 20 Hz
+        # threshold for allowing forward motion (turn-in-place for larger errors)
+        self.forward_angle_threshold = 0.35  # ~20 degrees
 
-    def load_waypoints(self, path: str) -> List[Tuple[float, float]]:
-        with open(path, "r") as f:
+        # yaw hizalama hassasiyeti (radyan)
+        self.angle_tolerance = math.radians(5.0)
+
+        # ---------- load waypoints (odom frame) ----------
+        self.get_logger().info(f"Loading waypoints (odom frame) from: {wf}")
+        self.waypoints: List[Tuple[float, float]] = self._load_yaml(wf)
+        for i, (ox, oy) in enumerate(self.waypoints):
+            self.get_logger().info(f"  WP[{i}] odom=({ox:.3f},{oy:.3f})")
+
+        # ---------- state ----------
+        self.current_x = 0.0
+        self.current_y = 0.0
+        self.current_yaw = 0.0
+        self.odom_received = False
+        self.wp_index = 0
+        self.tick = 0
+
+        # ---------- ROS ----------
+        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel", 10)
+        self.create_subscription(Odometry, "/odom", self._odom_cb, 10)
+        self.create_timer(0.1, self._control)  # 10 Hz
+
+        self.get_logger().info(
+            f"Waypoint follower ready – {len(self.waypoints)} waypoints, "
+            f"speed={self.linear_speed}, tol={self.tolerance}"
+        )
+
+    # -----------------------------------------------------------------
+    @staticmethod
+    def _load_yaml(path: str) -> List[Tuple[float, float]]:
+        with open(path) as f:
             data = yaml.safe_load(f)
-        wps = data.get("waypoints", [])
-        return [(float(p[0]), float(p[1])) for p in wps]
+        return [(float(p[0]), float(p[1])) for p in data.get("waypoints", [])]
 
-    def odom_callback(self, msg: Odometry):
-        x = msg.pose.pose.position.x
-        y = msg.pose.pose.position.y
-
-        # Yaw from quaternion
+    # -----------------------------------------------------------------
+    def _odom_cb(self, msg: Odometry):
+        self.current_x = msg.pose.pose.position.x
+        self.current_y = msg.pose.pose.position.y
         q = msg.pose.pose.orientation
-        siny_cosp = 2.0 * (q.w * q.z + q.x * q.y)
-        cosy_cosp = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
-        yaw = math.atan2(siny_cosp, cosy_cosp)
+        siny = 2.0 * (q.w * q.z + q.x * q.y)
+        cosy = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
+        self.current_yaw = math.atan2(siny, cosy)
+        self.odom_received = True
 
-        self.current_pose = (x, y, yaw)
-
-    def find_lookahead_point(self) -> Tuple[float, float]:
-        if not self.waypoints:
-            return 0.0, 0.0
-
-        x, y, _ = self.current_pose
-        lookahead = self.lookahead_distance
-
-        # Search from current waypoint index forward
-        for i in range(self.current_waypoint_index, len(self.waypoints)):
-            wx, wy = self.waypoints[i]
-            dist = math.hypot(wx - x, wy - y)
-            if dist >= lookahead:
-                self.current_waypoint_index = i
-                return wx, wy
-
-        # If all waypoints are behind, hold the last one
-        return self.waypoints[-1]
-
-    def control_loop(self):
-        if self.current_pose is None or not self.waypoints:
+    # -----------------------------------------------------------------
+    def _control(self):
+        if not self.odom_received or not self.waypoints:
             return
 
-        x, y, yaw = self.current_pose
-        target_x, target_y = self.find_lookahead_point()
+        # finished?
+        if self.wp_index >= len(self.waypoints):
+            self.cmd_pub.publish(Twist())
+            if self.tick % 10 == 0:
+                self.get_logger().info("All waypoints reached – stopped.")
+            self.tick += 1
+            return
 
-        # Transform target point to vehicle frame
-        dx = target_x - x
-        dy = target_y - y
-        # Rotate by -yaw
-        local_x = math.cos(-yaw) * dx - math.sin(-yaw) * dy
-        local_y = math.sin(-yaw) * dx + math.cos(-yaw) * dy
+        tx, ty = self.waypoints[self.wp_index]
+        dx = tx - self.current_x
+        dy = ty - self.current_y
+        dist = math.hypot(dx, dy)
 
-        # Pure pursuit steering (for differential drive, map curvature to angular z)
-        lookahead = max(self.lookahead_distance, 0.001)
-        curvature = 0.0
-        if local_x > 0.0:
-            curvature = 2.0 * local_y / (lookahead * lookahead)
+        # waypoint'e ulaştıysak bir sonrakine geç
+        if dist < self.tolerance:
+            self.get_logger().info(
+                f"✓ Reached WP[{self.wp_index}] (dist={dist:.2f}m)"
+            )
+            self.wp_index += 1
+            self.tick += 1
+            return
+
+        target_angle = math.atan2(dy, dx)
+        angle_error = normalize_angle(target_angle - self.current_yaw)
 
         cmd = Twist()
-        cmd.linear.x = self.linear_speed
-        cmd.angular.z = curvature * self.linear_speed
+        abs_err = abs(angle_error)
+
+        # Turn-in-place for large heading errors
+        if abs_err > self.forward_angle_threshold:
+            # Do NOT advance until aligned
+            cmd.linear.x = 0.0
+            cmd.angular.z = 1.5 * math.copysign(1.0, angle_error) + self.steering_trim
+        else:
+            # Move forward with proportional angular correction
+            cmd.linear.x = 0.8
+            cmd.angular.z = 1.5 * angle_error + self.steering_trim
+
         self.cmd_pub.publish(cmd)
 
-    @staticmethod
-    def main():
-        rclpy.init()
-        node = PurePursuitWaypointFollower()
-        try:
-            rclpy.spin(node)
-        finally:
-            node.destroy_node()
-            rclpy.shutdown()
+        # log every ~1 s (10 ticks at 10 Hz)
+        self.tick += 1
+        if self.tick % 10 == 0:
+            self.get_logger().info(
+                f"WP[{self.wp_index}] "
+                f"pos=({self.current_x:.2f},{self.current_y:.2f}) "
+                f"yaw={math.degrees(self.current_yaw):.1f}° | "
+                f"target=({tx:.2f},{ty:.2f}) "
+                f"dist={dist:.2f}m err={math.degrees(angle_error):.1f}° | "
+                f"cmd: v={cmd.linear.x:.2f} w={cmd.angular.z:.2f}"
+            )
 
 
 def main():
-    PurePursuitWaypointFollower.main()
-
+    rclpy.init()
+    node = WaypointFollower()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()

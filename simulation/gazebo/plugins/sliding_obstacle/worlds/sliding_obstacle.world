@@ -113,7 +113,8 @@
     <include>
       <uri>model://teknofest_parkur_u</uri>
       <name>parkur</name>
-      <pose>0 0 1 1.5708 0 0</pose>
+      <!-- Ensure track is perfectly level under the car (exact pi/2 roll, no tiny tilt) -->
+      <pose>0 0 1 1.57079632679 0 0</pose>
     </include>
 
     <!-- ═══ Kayar Engel ═══ -->

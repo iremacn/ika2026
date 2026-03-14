@@ -30,6 +30,8 @@ def generate_launch_description():
                 "waypoints_file": waypoints_file,
                 "lookahead_distance": 1.0,
                 "linear_speed": 0.5,
+                # Positive trim = hafif sola, negatif = hafif sağa dönüş
+                "steering_trim": -0.01,
             }
         ],
     )

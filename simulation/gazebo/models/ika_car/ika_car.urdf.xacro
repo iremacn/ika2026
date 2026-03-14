@@ -2,7 +2,7 @@
 <robot name="ika_car" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
   <!-- Global constants -->
-  <xacro:property name="chassis_mass" value="20.0"/>
+  <xacro:property name="chassis_mass" value="30.0"/>
   <xacro:property name="wheel_mass" value="2.0"/>
   <!-- Non-uniform mesh scale: prioritize width (Y) while extending length (X,Z) -->
   <xacro:property name="mesh_scale_x" value="0.038"/>
@@ -38,6 +38,11 @@
 
   <!-- Base chassis link -->
   <link name="base_link">
+    <inertial>
+      <mass value="30.0"/>
+      <origin xyz="0 0 -0.25" rpy="0 0 0"/>
+      <inertia ixx="0.30" iyy="0.32" izz="0.48" ixy="0.0" ixz="0.0" iyz="0.0"/>
+    </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
@@ -47,11 +52,9 @@
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/chasis.stl" scale="1 1 1"/>
+        <box size="1.3 1.1 0.4"/>
       </geometry>
     </collision>
-    <!-- Rough bounding box: 1.0 x 0.5 x 0.3 m -->
-    <xacro:box_inertia mass="${chassis_mass}" x="1.0" y="0.5" z="0.3"/>
   </link>
 
   <!-- Wheel links (mesh scaled from mm to m by 0.001) -->
@@ -63,9 +66,10 @@
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- URDF cylinders are along +Z; rotate so wheel axis is +Y -->
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fr.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
     </collision>
     <!-- Wheel dimensions: ~0.038 x 0.112 x 0.038 m -->
@@ -80,9 +84,9 @@
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fl.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
     </collision>
     <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
@@ -96,9 +100,9 @@
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rr.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
     </collision>
     <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
@@ -112,9 +116,9 @@
       </geometry>
     </visual>
     <collision>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rl.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
     </collision>
     <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
@@ -171,7 +175,7 @@
     <origin xyz="0.494416 -0.495442 -0.328571" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
-    <dynamics damping="0.1" friction="0.0"/>
+    <dynamics damping="1.0" friction="0.5"/>
   </joint>
 
   <joint name="wheel_fl_joint" type="continuous">
@@ -180,7 +184,7 @@
     <origin xyz="0.489964 0.497979 -0.328573" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
-    <dynamics damping="0.1" friction="0.0"/>
+    <dynamics damping="1.0" friction="0.5"/>
   </joint>
 
   <joint name="wheel_rr_joint" type="continuous">
@@ -189,7 +193,7 @@
     <origin xyz="-0.441941 -0.495441 -0.354285" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
-    <dynamics damping="0.1" friction="0.0"/>
+    <dynamics damping="1.0" friction="0.5"/>
   </joint>
 
   <joint name="wheel_rl_joint" type="continuous">
@@ -198,38 +202,56 @@
     <origin xyz="-0.446245 0.497979 -0.354592" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
-    <dynamics damping="0.1" friction="0.0"/>
+    <dynamics damping="1.0" friction="0.5"/>
   </joint>
 
   <!-- Gazebo friction parameters for wheel-ground contact -->
+  <gazebo reference="base_link">
+    <kp>100000</kp>
+    <kd>1</kd>
+    <mu>1.0</mu>
+    <mu2>1.0</mu2>
+    <minDepth>0.005</minDepth>
+  </gazebo>
+
   <gazebo reference="wheel_fr_link">
-    <!-- Front wheels: higher friction to stabilize free-rolling front axle -->
-    <mu>10.0</mu>
-    <mu2>10.0</mu2>
-    <kp>1000000</kp>
-    <kd>100</kd>
+    <mu>100.0</mu>
+    <mu2>100.0</mu2>
+    <kp>10000000</kp>
+    <kd>1000</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>0.001</maxVel>
+    <fdir1>1 0 0</fdir1>
   </gazebo>
 
   <gazebo reference="wheel_fl_link">
-    <mu>10.0</mu>
-    <mu2>10.0</mu2>
-    <kp>1000000</kp>
-    <kd>100</kd>
+    <mu>100.0</mu>
+    <mu2>100.0</mu2>
+    <kp>10000000</kp>
+    <kd>1000</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>0.001</maxVel>
+    <fdir1>1 0 0</fdir1>
   </gazebo>
 
   <gazebo reference="wheel_rr_link">
-    <!-- Rear drive wheels: increased but slightly lower friction -->
-    <mu>5.0</mu>
-    <mu2>5.0</mu2>
-    <kp>1000000</kp>
-    <kd>100</kd>
+    <mu>100.0</mu>
+    <mu2>100.0</mu2>
+    <kp>10000000</kp>
+    <kd>1000</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>0.001</maxVel>
+    <fdir1>1 0 0</fdir1>
   </gazebo>
 
   <gazebo reference="wheel_rl_link">
-    <mu>5.0</mu>
-    <mu2>5.0</mu2>
-    <kp>1000000</kp>
-    <kd>100</kd>
+    <mu>100.0</mu>
+    <mu2>100.0</mu2>
+    <kp>10000000</kp>
+    <kd>1000</kd>
+    <minDepth>0.001</minDepth>
+    <maxVel>0.001</maxVel>
+    <fdir1>1 0 0</fdir1>
   </gazebo>
 
   <!-- Camera link (front-center of chassis, 0.4 m height) -->
@@ -285,8 +307,8 @@
       <!-- Chosen realistic wheel radius for this vehicle size -->
       <wheel_radius>0.15</wheel_radius>
 
-      <max_wheel_torque>20.0</max_wheel_torque>
-      <max_wheel_acceleration>5.0</max_wheel_acceleration>
+      <max_wheel_torque>200.0</max_wheel_torque>
+      <max_wheel_acceleration>10.0</max_wheel_acceleration>
 
       <cmd_vel_topic>/cmd_vel</cmd_vel_topic>
       <odom_topic>/odom</odom_topic>
@@ -294,6 +316,34 @@
       <publish_odom>true</publish_odom>
       <publish_odom_tf>true</publish_odom_tf>
       <odometry_source>world</odometry_source>
+    </plugin>
+  </gazebo>
+
+  <!-- Additional differential drive plugin for front wheel pair (no odom/tf publishing) -->
+  <gazebo>
+    <plugin name="ika_car_diff_drive_front" filename="libgazebo_ros_diff_drive.so">
+      <ros>
+        <namespace>/</namespace>
+        <remapping>cmd_vel:=/cmd_vel</remapping>
+      </ros>
+      <alwaysOn>true</alwaysOn>
+      <update_rate>50.0</update_rate>
+
+      <!-- Drive on front axle -->
+      <left_joint>wheel_fl_joint</left_joint>
+      <right_joint>wheel_fr_joint</right_joint>
+
+      <wheel_separation>0.993421</wheel_separation>
+      <wheel_radius>0.15</wheel_radius>
+
+      <max_wheel_torque>200.0</max_wheel_torque>
+      <max_wheel_acceleration>10.0</max_wheel_acceleration>
+
+      <cmd_vel_topic>/cmd_vel</cmd_vel_topic>
+      <!-- Do not publish odom or TF from this plugin to avoid conflicts -->
+      <publish_tf>false</publish_tf>
+      <publish_odom>false</publish_odom>
+      <publish_odom_tf>false</publish_odom_tf>
     </plugin>
   </gazebo>
 
