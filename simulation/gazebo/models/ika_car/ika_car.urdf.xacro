@@ -4,10 +4,10 @@
   <!-- Global constants -->
   <xacro:property name="chassis_mass" value="20.0"/>
   <xacro:property name="wheel_mass" value="2.0"/>
-  <!-- Mesh scale computed from STL bounding box so that chassis length ≈ 1.5 m -->
-  <xacro:property name="mesh_scale_x" value="0.011523726980372422"/>
-  <xacro:property name="mesh_scale_y" value="0.011523726980372422"/>
-  <xacro:property name="mesh_scale_z" value="0.011523726980372422"/>
+  <!-- Non-uniform mesh scale: prioritize width (Y) while extending length (X,Z) -->
+  <xacro:property name="mesh_scale_x" value="0.038"/>
+  <xacro:property name="mesh_scale_y" value="0.023"/>
+  <xacro:property name="mesh_scale_z" value="0.038"/>
   <xacro:property name="mesh_scale" value="${mesh_scale_x} ${mesh_scale_y} ${mesh_scale_z}"/>
 
   <!-- Approximate inertia helpers -->
@@ -138,18 +138,37 @@
       We use:
         joint_xyz = (wheel_center - chassis_center) * scale
 
-      Resulting joint origins (m, relative to chassis base_link):
+      Resulting joint origins for previous scale (m, relative to chassis base_link):
         wheel_fr: ( 0.542604, -1.249574, -0.315941)
         wheel_fl: ( 0.537139,  0.921254, -0.315707)
         wheel_rr: (-0.597169, -0.861549, -0.334178)
         wheel_rl: (-0.602618,  0.800898, -0.334528)
+
+      With previous uniform mesh_scale = 0.04115616778704436 and Blender wheel coordinates:
+        wheel_fr: (19.3404, -19.4541, -12.9705)
+        wheel_fl: (19.1662,  19.5541, -12.9706)
+        wheel_rr: (-17.2877, -19.4541, -13.9856)
+        wheel_rl: (-17.4561,  19.5541, -13.9977)
+
+      New joint origins for that scale (m, relative to chassis base_link), using
+        joint_xyz = wheel_coord * mesh_scale:
+        wheel_fr: ( 0.795977, -0.800656, -0.533816)
+        wheel_fl: ( 0.788807,  0.804772, -0.533820)
+        wheel_rr: (-0.711495, -0.800656, -0.575594)
+        wheel_rl: (-0.718426,  0.804772, -0.576092)
+
+      With current non-uniform mesh_scale (x,z = 0.038, y = 0.023), the joint origins become:
+        wheel_fr: ( 0.734936, -0.447444, -0.492879)
+        wheel_fl: ( 0.728316,  0.449744, -0.492883)
+        wheel_rr: (-0.656933, -0.447444, -0.531453)
+        wheel_rl: (-0.663332,  0.449744, -0.531913)
   -->
 
   <!-- Continuous joints (spin about Y axis) using relative positions and scale -->
   <joint name="wheel_fr_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_fr_link"/>
-    <origin xyz="0.222873 -0.224184 -0.149469" rpy="0 0 0"/>
+    <origin xyz="0.734936 -0.447444 -0.492879" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="0.1" friction="0.0"/>
@@ -158,7 +177,7 @@
   <joint name="wheel_fl_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_fl_link"/>
-    <origin xyz="0.220866 0.225336 -0.149470" rpy="0 0 0"/>
+    <origin xyz="0.728316 0.449744 -0.492883" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="0.1" friction="0.0"/>
@@ -167,7 +186,7 @@
   <joint name="wheel_rr_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_rr_link"/>
-    <origin xyz="-0.199219 -0.224184 -0.161166" rpy="0 0 0"/>
+    <origin xyz="-0.656933 -0.447444 -0.531453" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="0.1" friction="0.0"/>
@@ -176,7 +195,7 @@
   <joint name="wheel_rl_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_rl_link"/>
-    <origin xyz="-0.201159 0.225336 -0.161306" rpy="0 0 0"/>
+    <origin xyz="-0.663332 0.449744 -0.531913" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="0.1" friction="0.0"/>
@@ -193,9 +212,9 @@
 
   <joint name="camera_joint" type="fixed">
     <parent link="base_link"/>
-    <!-- Assume front of chassis is +X; place camera 0.6 m forward -->
+    <!-- Dashcam-style camera: 0.3 m forward, centered, 0.3 m above chassis -->
     <child link="camera_link"/>
-    <origin xyz="0.6 0.0 0.4" rpy="0 0 0"/>
+    <origin xyz="0.3 0.0 0.3" rpy="0 0 0"/>
   </joint>
 
   <!-- IMU link (near vehicle center) -->
@@ -230,9 +249,10 @@
       <left_joint>wheel_rl_joint</left_joint>
       <right_joint>wheel_rr_joint</right_joint>
 
-      <!-- From wheel positions (approx): separation ~0.188 m, radius ~0.019 m -->
-      <wheel_separation>0.188</wheel_separation>
-      <wheel_radius>0.019</wheel_radius>
+      <!-- From wheel positions with current non-uniform scale (approx): separation ~0.897 m -->
+      <wheel_separation>0.897189</wheel_separation>
+      <!-- Chosen realistic wheel radius for this vehicle size -->
+      <wheel_radius>0.15</wheel_radius>
 
       <max_wheel_torque>20.0</max_wheel_torque>
       <max_wheel_acceleration>5.0</max_wheel_acceleration>

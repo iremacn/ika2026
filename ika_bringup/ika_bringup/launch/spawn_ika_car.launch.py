@@ -81,11 +81,6 @@ def generate_launch_description():
         parameters=[{"robot_description": robot_description}],
     )
 
-    # Spawn the same description into Gazebo using the robot_description topic
-    # Spawn the same description into Gazebo using the robot_description topic.
-    # Set initial Z to the wheel radius so the vehicle sits on the ground.
-    wheel_radius = 0.2186557562630461
-
     spawn_car = Node(
         package="gazebo_ros",
         executable="spawn_entity.py",
@@ -97,11 +92,17 @@ def generate_launch_description():
             "-topic",
             "robot_description",
             "-x",
-            "0.0",
+            "29.275480",
             "-y",
-            "0.0",
+            "18.876616",
             "-z",
-            f"{wheel_radius}",
+            "1.880074",
+            "-R",
+            "-0.000031",
+            "-P",
+            "0.027901",
+            "-Y",
+            "-1.530030",
         ],
     )
 
