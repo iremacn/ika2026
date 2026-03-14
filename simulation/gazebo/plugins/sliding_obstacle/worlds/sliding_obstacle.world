@@ -2,6 +2,13 @@
 <sdf version="1.6">
   <world name="sliding_obstacle_world">
 
+    <gui fullscreen="0">
+      <camera name="user_camera">
+        <pose frame="">34.007 38.191 19.686 6.02209652460648e-08 0.6476431210496024 -2.1629842928378693</pose>
+        <view_controller>orbit</view_controller>
+      </camera>
+    </gui>
+
     <!-- Fizik motoru ayarları -->
     <physics type="ode">
       <max_step_size>0.001</max_step_size>
