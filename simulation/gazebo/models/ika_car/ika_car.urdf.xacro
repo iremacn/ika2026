@@ -41,13 +41,13 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/chasis.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/chasis.stl" scale="1 1 1"/>
       </geometry>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/chasis.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/chasis.stl" scale="1 1 1"/>
       </geometry>
     </collision>
     <!-- Rough bounding box: 1.0 x 0.5 x 0.3 m -->
@@ -59,13 +59,13 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fr.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/wheel_fr.stl" scale="1 1 1"/>
       </geometry>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fr.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/wheel_fr.stl" scale="1 1 1"/>
       </geometry>
     </collision>
     <!-- Wheel dimensions: ~0.038 x 0.112 x 0.038 m -->
@@ -76,13 +76,13 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fl.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/wheel_fl.stl" scale="1 1 1"/>
       </geometry>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fl.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/wheel_fl.stl" scale="1 1 1"/>
       </geometry>
     </collision>
     <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
@@ -92,13 +92,13 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rr.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/wheel_rr.stl" scale="1 1 1"/>
       </geometry>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rr.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/wheel_rr.stl" scale="1 1 1"/>
       </geometry>
     </collision>
     <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
@@ -108,13 +108,13 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rl.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/wheel_rl.stl" scale="1 1 1"/>
       </geometry>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rl.stl" scale="${mesh_scale}"/>
+        <mesh filename="model://ika_car/wheel_rl.stl" scale="1 1 1"/>
       </geometry>
     </collision>
     <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.019" length="0.112"/>
@@ -168,7 +168,7 @@
   <joint name="wheel_fr_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_fr_link"/>
-    <origin xyz="0.734936 -0.447444 -0.492879" rpy="0 0 0"/>
+    <origin xyz="0.494416 -0.495442 -0.328571" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="0.1" friction="0.0"/>
@@ -177,7 +177,7 @@
   <joint name="wheel_fl_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_fl_link"/>
-    <origin xyz="0.728316 0.449744 -0.492883" rpy="0 0 0"/>
+    <origin xyz="0.489964 0.497979 -0.328573" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="0.1" friction="0.0"/>
@@ -186,7 +186,7 @@
   <joint name="wheel_rr_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_rr_link"/>
-    <origin xyz="-0.656933 -0.447444 -0.531453" rpy="0 0 0"/>
+    <origin xyz="-0.441941 -0.495441 -0.354285" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="0.1" friction="0.0"/>
@@ -195,7 +195,7 @@
   <joint name="wheel_rl_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_rl_link"/>
-    <origin xyz="-0.663332 0.449744 -0.531913" rpy="0 0 0"/>
+    <origin xyz="-0.446245 0.497979 -0.354592" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="0.1" friction="0.0"/>
@@ -280,8 +280,8 @@
       <left_joint>wheel_rl_joint</left_joint>
       <right_joint>wheel_rr_joint</right_joint>
 
-      <!-- From wheel positions with current non-uniform scale (approx): separation ~0.897 m -->
-      <wheel_separation>0.897189</wheel_separation>
+      <!-- From updated wheel positions: separation ~0.993421 m -->
+      <wheel_separation>0.993421</wheel_separation>
       <!-- Chosen realistic wheel radius for this vehicle size -->
       <wheel_radius>0.15</wheel_radius>
 
