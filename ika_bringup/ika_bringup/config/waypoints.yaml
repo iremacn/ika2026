@@ -1,3 +1,7 @@
+# [21,-19] ile [21,-29.5] arasında kara yok; araç 17. waypoint'e ([21,-19]) gelince
+# bir sonraki waypoint'e (21,-29.5) ışınlanır ve oradan devam eder.
+teleport_after_indices: [17]
+
 waypoints:
   # ODOM frame coordinates (x, y)
   # Araç bu odom pozisyonlarına sırasıyla gidecek.
@@ -23,7 +27,9 @@ waypoints:
 - [-3,-16]
 - [-1,-19]
 - [0,-19]
-- [21,-19]
+- [21,-19] # buradan
+- [21, -29.5] # buraya
+- [-20, -29.5] # bitiş.
 #- [12.7, -0.6431624034333955]
 #- [13.935303525632525, -1.1053845666691029]
 #- [13.05279254138301, -2.8230426037632225]

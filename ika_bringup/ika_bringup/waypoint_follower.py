@@ -15,8 +15,9 @@ from typing import List, Tuple
 import rclpy
 from rclpy.node import Node
 
-from geometry_msgs.msg import Twist
-from gazebo_msgs.msg import ModelStates
+from geometry_msgs.msg import Twist, Pose, Point, Quaternion
+from gazebo_msgs.msg import ModelStates, EntityState
+from gazebo_msgs.srv import SetEntityState
 from ament_index_python.packages import get_package_share_directory
 
 import yaml
@@ -42,6 +43,8 @@ class WaypointFollower(Node):
         # - pause_duration: saniye cinsinden bekleme süresi.
         self.declare_parameter("pause_waypoint_index", -1)
         self.declare_parameter("pause_duration", 0.0)
+        # Gazebo'da ışınlanma için servis (world'de namespace /gazebo ise /gazebo/set_entity_state)
+        self.declare_parameter("set_entity_state_service", "/gazebo/set_entity_state")
 
         wf = self.get_parameter("waypoints_file").get_parameter_value().string_value
         if not wf:
@@ -69,6 +72,11 @@ class WaypointFollower(Node):
         self.pause_duration = (
             self.get_parameter("pause_duration").get_parameter_value().double_value
         )
+        self.set_entity_state_service = (
+            self.get_parameter("set_entity_state_service")
+            .get_parameter_value()
+            .string_value
+        )
 
         # threshold for allowing forward motion (turn-in-place for larger errors)
         self.forward_angle_threshold = 0.35  # ~20 degrees
@@ -78,13 +86,18 @@ class WaypointFollower(Node):
 
         # ---------- load waypoints (local body frame) ----------
         self.get_logger().info(f"Loading waypoints (local frame) from: {wf}")
-        self.waypoints: List[Tuple[float, float]] = self._load_yaml(wf)
+        self.waypoints, self.teleport_after_indices = self._load_yaml(wf)
         for i, (ox, oy) in enumerate(self.waypoints):
             self.get_logger().info(f"  WP[{i}] odom=({ox:.3f},{oy:.3f})")
+        if self.teleport_after_indices:
+            self.get_logger().info(
+                f"Teleport after reaching WP indices: {self.teleport_after_indices}"
+            )
 
         # ---------- state ----------
         self.current_x = 0.0
         self.current_y = 0.0
+        self.current_z = 0.0  # world frame; teleport'ta yükseklik korunur
         self.current_yaw = 0.0
 
         # first pose offset so that (0,0) matches initial ika_car position
@@ -106,6 +119,9 @@ class WaypointFollower(Node):
         self.create_subscription(
             ModelStates, "/gazebo/model_states", self._model_states_cb, 10
         )
+        self._set_entity_state_client = self.create_client(
+            SetEntityState, self.set_entity_state_service
+        )
         self.create_timer(0.1, self._control)  # 10 Hz
 
         self.get_logger().info(
@@ -115,10 +131,87 @@ class WaypointFollower(Node):
 
     # -----------------------------------------------------------------
     @staticmethod
-    def _load_yaml(path: str) -> List[Tuple[float, float]]:
+    def _load_yaml(path: str) -> tuple:
         with open(path) as f:
-            data = yaml.safe_load(f)
-        return [(float(p[0]), float(p[1])) for p in data.get("waypoints", [])]
+            data = yaml.safe_load(f) or {}
+        waypoints = [
+            (float(p[0]), float(p[1])) for p in data.get("waypoints", [])
+        ]
+        teleport_after = list(data.get("teleport_after_indices", []))
+        return (waypoints, teleport_after)
+
+    # -----------------------------------------------------------------
+    def _local_to_world(self, lx: float, ly: float) -> Tuple[float, float]:
+        """Convert local (odom) frame to Gazebo world frame."""
+        wx = self.offset_x + math.cos(self.offset_yaw) * lx - math.sin(
+            self.offset_yaw
+        ) * ly
+        wy = self.offset_y + math.sin(self.offset_yaw) * lx + math.cos(
+            self.offset_yaw
+        ) * ly
+        return (wx, wy)
+
+    # -----------------------------------------------------------------
+    def _yaw_to_quaternion(self, yaw: float) -> Quaternion:
+        q = Quaternion()
+        q.x = 0.0
+        q.y = 0.0
+        q.z = math.sin(yaw / 2.0)
+        q.w = math.cos(yaw / 2.0)
+        return q
+
+    # -----------------------------------------------------------------
+    def _teleport_to(self, local_xy: Tuple[float, float]) -> bool:
+        """Set ika_car pose in Gazebo to the given local (odom) position."""
+        if not self._set_entity_state_client.wait_for_service(timeout_sec=2.0):
+            self.get_logger().warn(
+                f"SetEntityState service not available: {self.set_entity_state_service}"
+            )
+            return False
+
+        lx, ly = local_xy
+        wx, wy = self._local_to_world(lx, ly)
+        self.get_logger().info(
+            f"Teleporting: local=({lx:.2f},{ly:.2f}) -> world=({wx:.2f},{wy:.2f})"
+        )
+
+        # Yaw: face the next waypoint (wp_index+2) if any
+        if self.wp_index + 2 < len(self.waypoints):
+            nnx, nny = self.waypoints[self.wp_index + 2]
+            yaw_local = math.atan2(nny - ly, nnx - lx)
+            world_yaw = self.offset_yaw + yaw_local
+        else:
+            world_yaw = self.current_yaw + self.offset_yaw
+
+        state = EntityState()
+        state.name = "ika_car"
+        state.reference_frame = "world"
+        state.pose.position.x = float(wx)
+        state.pose.position.y = float(wy)
+        state.pose.position.z = float(self.current_z)  # mevcut yüksekliği koru (örn. 1 m parkur)
+        state.pose.orientation = self._yaw_to_quaternion(world_yaw)
+        state.twist.linear.x = 0.0
+        state.twist.linear.y = 0.0
+        state.twist.linear.z = 0.0
+        state.twist.angular.x = 0.0
+        state.twist.angular.y = 0.0
+        state.twist.angular.z = 0.0
+
+        req = SetEntityState.Request()
+        req.state = state
+
+        future = self._set_entity_state_client.call_async(req)
+        rclpy.spin_until_future_complete(self, future, timeout_sec=3.0)
+        if not future.done():
+            self.get_logger().warn("SetEntityState call timed out.")
+            return False
+        result = future.result()
+        ok = result.success if result else False
+        if not ok:
+            self.get_logger().warn(
+                f"SetEntityState failed (success={getattr(result, 'success', None)})"
+            )
+        return ok
 
     # -----------------------------------------------------------------
     def _model_states_cb(self, msg: ModelStates):
@@ -131,6 +224,8 @@ class WaypointFollower(Node):
         pose = msg.pose[idx]
         x = pose.position.x
         y = pose.position.y
+        z = pose.position.z
+        self.current_z = z
         q = pose.orientation
 
         # yaw (world frame) from quaternion
@@ -211,6 +306,30 @@ class WaypointFollower(Node):
             self.get_logger().info(
                 f"✓ Reached WP[{self.wp_index}] (dist={dist:.2f}m)"
             )
+
+            # ışınlanma: bu indexten sonra araç bir sonraki waypoint'e teleport edilir
+            if (
+                self.wp_index in self.teleport_after_indices
+                and self.wp_index + 1 < len(self.waypoints)
+            ):
+                next_wp = self.waypoints[self.wp_index + 1]
+                teleport_ok = self._teleport_to(next_wp)
+                if teleport_ok:
+                    self.get_logger().info(
+                        f"Teleported to WP[{self.wp_index + 1}] "
+                        f"({next_wp[0]:.2f}, {next_wp[1]:.2f}), continuing."
+                    )
+                    # Eski model_states'e güvenmemek için konumu hemen güncelle
+                    self.current_x, self.current_y = next_wp[0], next_wp[1]
+                else:
+                    self.get_logger().warn(
+                        "Teleport failed, skipping to next waypoint anyway."
+                    )
+                # Her durumda hedefi atla: bir sonraki waypoint'e (örn. [0,-29.5]) git,
+                # böylece araç [21,-29.5]'e geri dönmez
+                self.wp_index += 2
+                self.tick += 1
+                return
 
             # eğer bu waypoint'te bekleme tanımlıysa ve pozitif süre verilmişse
             if (
