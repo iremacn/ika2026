@@ -18,6 +18,7 @@ class ImageCaptureNode(Node):
 
         self.declare_parameter("output_dir", "")
         self.declare_parameter("max_images", 2000)
+        self.declare_parameter("image_topic", "/camera/image_raw")
 
         output_dir = (
             self.get_parameter("output_dir").get_parameter_value().string_value
@@ -34,13 +35,20 @@ class ImageCaptureNode(Node):
             self.get_parameter("max_images").get_parameter_value().integer_value
         )
 
+        image_topic = (
+            self.get_parameter("image_topic").get_parameter_value().string_value
+        )
+
         self.bridge = CvBridge()
         self.image_count = 0
         self.last_steering: Optional[float] = 0.0
+        self._first_image_received = False
 
         self.image_sub = self.create_subscription(
-            Image, "/camera/image_raw", self.image_callback, 10
+            Image, image_topic, self.image_callback, 10
         )
+        # Uyarı: belirli süre boyunca hiç görüntü gelmezse topic yanlış olabilir
+        self._warn_timer = self.create_timer(10.0, self._warn_if_no_images)
         self.cmd_sub = self.create_subscription(
             Twist, "/cmd_vel", self.cmd_callback, 10
         )
@@ -51,14 +59,29 @@ class ImageCaptureNode(Node):
         self.csv_writer.writerow(["filename", "steering"])
 
         self.get_logger().info(
-            f"Saving images to {self.output_dir}, up to {self.max_images} frames."
+            f"Saving images to {self.output_dir}, up to {self.max_images} frames "
+            f"(subscribed to '{image_topic}')."
         )
+
+    def _warn_if_no_images(self):
+        if self._first_image_received or self.image_count >= self.max_images:
+            self._warn_timer.cancel()
+            return
+        image_topic = (
+            self.get_parameter("image_topic").get_parameter_value().string_value
+        )
+        self.get_logger().warn(
+            f"No images received yet on '{image_topic}'. "
+            "Check with: ros2 topic list | grep image"
+        )
+        self._warn_timer.cancel()
 
     def cmd_callback(self, msg: Twist):
         # Use angular.z as steering signal
         self.last_steering = msg.angular.z
 
     def image_callback(self, msg: Image):
+        self._first_image_received = True
         if self.image_count >= self.max_images:
             # Already reached limit; ensure shutdown is triggered once
             return
