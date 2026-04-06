@@ -1,18 +1,30 @@
 """
-IKA 2026 - Ana Robot Launch Dosyası
+IKA 2026 - Ana Robot Launch Dosyasi (Tam Entegrasyon)
 
-Tüm sistemi tek komutla başlatır:
-  ros2 launch ika_bringup robot.launch.py
+Tum sistemi tek komutla baslatir:
 
-Simülasyon modu:
-  ros2 launch ika_bringup robot.launch.py use_sim_time:=true
+  Gercek arac:
+    ros2 launch ika_bringup robot.launch.py
 
-Bu dosya şunları başlatır:
-  1. Robot description (URDF + TF)
-  2. Sensör sürücüleri (Lidar, Kamera, IMU, GPS, EKF)
-  3. Motor kontrol köprüsü (Teensy micro-ROS)
-  4. Teleop (opsiyonel)
-  5. rosbag2 kayıt (opsiyonel)
+  Simulasyon:
+    ros2 launch ika_bringup robot.launch.py use_sim_time:=true
+
+  Tam otonom (perception + navigation + FSM):
+    ros2 launch ika_bringup robot.launch.py autonomous:=true
+
+  Kayit ile:
+    ros2 launch ika_bringup robot.launch.py enable_rosbag:=true
+
+Baslatilan moduller:
+  1. Robot Description (URDF + TF)
+  2. Sensor suruculeri (Lidar, Kamera, IMU, GPS, EKF)
+  3. Motor kontrol koprusu (Teensy micro-ROS)
+  4. Perception (YOLOv8 + Lane + Sign OCR)
+  5. Navigation (SLAM + Nav2)
+  6. FSM (durum makinesi)
+  7. Shooting (atis sistemi)
+  8. Teleop (opsiyonel)
+  9. rosbag2 kayit (opsiyonel)
 """
 
 import os
@@ -21,7 +33,6 @@ from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
     ExecuteProcess,
-    GroupAction,
 )
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
@@ -32,65 +43,103 @@ from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
     # Paket dizinleri
-    pkg_bringup = get_package_share_directory("ika_bringup")
     pkg_sensor = get_package_share_directory("ika_sensor")
     pkg_control = get_package_share_directory("ika_control")
+    pkg_perception = get_package_share_directory("ika_perception")
+    pkg_navigation = get_package_share_directory("ika_navigation")
+    pkg_fsm = get_package_share_directory("ika_fsm")
+    pkg_shooting = get_package_share_directory("ika_shooting")
 
-    # Launch argümanları
+    # Launch argumanları
     use_sim = LaunchConfiguration("use_sim_time")
+    autonomous = LaunchConfiguration("autonomous")
     enable_teleop = LaunchConfiguration("enable_teleop")
     enable_rosbag = LaunchConfiguration("enable_rosbag")
+    enable_shooting = LaunchConfiguration("enable_shooting")
+
+    # Gercek arac kosulu
+    real_robot = PythonExpression(["'", use_sim, "' == 'false'"])
+    # Otonom mod kosulu
+    auto_mode = PythonExpression(["'", autonomous, "' == 'true'"])
 
     return LaunchDescription([
-        # --- Argümanlar ---
-        DeclareLaunchArgument("use_sim_time", default_value="false",
-                              description="Simülasyon zamanı kullan"),
-        DeclareLaunchArgument("enable_teleop", default_value="false",
-                              description="Teleop twist keyboard başlat"),
-        DeclareLaunchArgument("enable_rosbag", default_value="false",
-                              description="rosbag2 kayıt başlat"),
+        # --- Argumanlar ---
+        DeclareLaunchArgument("use_sim_time", default_value="false"),
+        DeclareLaunchArgument("autonomous", default_value="true",
+                              description="Otonom modulleri baslat"),
+        DeclareLaunchArgument("enable_teleop", default_value="false"),
+        DeclareLaunchArgument("enable_rosbag", default_value="false"),
+        DeclareLaunchArgument("enable_shooting", default_value="true"),
 
-        # --- 1. Robot Description (URDF + TF) ---
-        # Simülasyonda spawn_ika_car.launch.py bunu halleder,
-        # gerçek araçta burada başlat
-        Node(
-            package="robot_state_publisher",
-            executable="robot_state_publisher",
-            name="robot_state_publisher",
-            output="screen",
-            parameters=[{
-                "use_sim_time": use_sim,
-                # URDF burada inline verilmez, xacro ile işlenir
-                # Gerçek araçta description paketindeki launch kullanılır
-            }],
-            condition=IfCondition(PythonExpression(
-                ["'", use_sim, "' == 'false'"]
-            )),
-        ),
-
-        # --- 2. Sensörler (Lidar, Kamera, IMU, GPS, EKF) ---
+        # ========================================
+        # 1. SENSORLER (sadece gercek aracta)
+        # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_sensor, "launch", "sensors.launch.py")
             ),
             launch_arguments={"use_sim_time": use_sim}.items(),
-            condition=IfCondition(PythonExpression(
-                ["'", use_sim, "' == 'false'"]
-            )),
+            condition=IfCondition(real_robot),
         ),
 
-        # --- 3. Motor Kontrol (micro-ROS agent + bridge) ---
+        # ========================================
+        # 2. MOTOR KONTROL (sadece gercek aracta)
+        # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_control, "launch", "control.launch.py")
             ),
             launch_arguments={"use_sim_time": use_sim}.items(),
-            condition=IfCondition(PythonExpression(
-                ["'", use_sim, "' == 'false'"]
-            )),
+            condition=IfCondition(real_robot),
         ),
 
-        # --- 4. Teleop (opsiyonel) ---
+        # ========================================
+        # 3. PERCEPTION (YOLOv8 + Lane + Sign)
+        # ========================================
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_perception, "launch", "perception.launch.py")
+            ),
+            launch_arguments={"use_sim_time": use_sim}.items(),
+            condition=IfCondition(auto_mode),
+        ),
+
+        # ========================================
+        # 4. NAVIGATION (SLAM + Nav2)
+        # ========================================
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_navigation, "launch", "navigation.launch.py")
+            ),
+            launch_arguments={"use_sim_time": use_sim}.items(),
+            condition=IfCondition(auto_mode),
+        ),
+
+        # ========================================
+        # 5. FSM (durum makinesi)
+        # ========================================
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_fsm, "launch", "fsm.launch.py")
+            ),
+            launch_arguments={"use_sim_time": use_sim}.items(),
+            condition=IfCondition(auto_mode),
+        ),
+
+        # ========================================
+        # 6. SHOOTING (atis sistemi)
+        # ========================================
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_shooting, "launch", "shooting.launch.py")
+            ),
+            launch_arguments={"use_sim_time": use_sim}.items(),
+            condition=IfCondition(enable_shooting),
+        ),
+
+        # ========================================
+        # 7. TELEOP (opsiyonel)
+        # ========================================
         Node(
             package="teleop_twist_keyboard",
             executable="teleop_twist_keyboard",
@@ -100,23 +149,21 @@ def generate_launch_description():
             condition=IfCondition(enable_teleop),
         ),
 
-        # --- 5. rosbag2 Kayıt (opsiyonel) ---
+        # ========================================
+        # 8. ROSBAG2 KAYIT (opsiyonel)
+        # ========================================
         ExecuteProcess(
             cmd=[
                 "ros2", "bag", "record",
                 "-o", "ika_recording",
-                "/scan",
-                "/camera/image_raw",
-                "/imu/data",
-                "/gps/fix",
-                "/odom",
-                "/odometry/filtered",
-                "/cmd_vel",
-                "/motor_cmd",
-                "/motor_feedback",
-                "/diagnostics",
-                "/tf",
-                "/tf_static",
+                "/scan", "/camera/image_raw",
+                "/imu/data", "/gps/fix",
+                "/odom", "/odometry/filtered",
+                "/cmd_vel", "/motor_cmd", "/motor_feedback",
+                "/detections", "/perception/obstacle_cloud",
+                "/lane/pointcloud", "/sign/command",
+                "/fsm/state", "/shoot/status",
+                "/diagnostics", "/tf", "/tf_static",
             ],
             output="screen",
             condition=IfCondition(enable_rosbag),
