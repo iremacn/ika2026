@@ -13,6 +13,7 @@ setup(
             "ika_bringup/launch/spawn_ika_car.launch.py",
             "ika_bringup/launch/data_collection.launch.py",
             "ika_bringup/launch/robot.launch.py",
+            "ika_bringup/launch/gazebo_full_test.launch.py",
         ]),
         ("share/" + package_name + "/config", ["ika_bringup/config/waypoints.yaml"]),
     ],
