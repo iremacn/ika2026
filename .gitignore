@@ -31,3 +31,28 @@ datasets/raw/
 
 # temp folder
 /temp/
+
+# rosbag recordings
+*.db3
+*.mcap
+ika_recording/
+gazebo_test_recording/
+ika_bag_*/
+ika_sim_*/
+
+# PlatformIO
+firmware/teensy/.pio/
+firmware/teensy/.vscode/
+
+# YOLOv8 training artifacts
+runs/
+wandb/
+
+# Dataset images (buyuk dosyalar)
+datasets/images/
+datasets/labels/
+datasets/raw/
+
+# OS
+.DS_Store
+Thumbs.db
