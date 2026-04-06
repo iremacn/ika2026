@@ -3,11 +3,34 @@ version: "3.9"
 services:
   ika-jetson:
     build:
-      context: .
-      dockerfile: Dockerfile.jetson
+      context: ..
+      dockerfile: docker/Dockerfile.jetson
     image: ika-2026/jetson:dev
-    working_dir: /work
+    container_name: ika_jetson
+    working_dir: /ika_ws
     volumes:
-      - ..:/work:cached
+      - ..:/ika_ws:cached
+      # Sensör cihazlarını container'a bağla
+      - /dev:/dev
+    devices:
+      - /dev/ttyACM0:/dev/ttyACM0    # Teensy USB
+      - /dev/ttyUSB0:/dev/ttyUSB0    # RPLIDAR
+      - /dev/video0:/dev/video0      # Kamera
+    privileged: true
+    network_mode: host
+    environment:
+      - ROS_DOMAIN_ID=42
+      - DISPLAY=${DISPLAY:-:0}
+    # NVIDIA GPU erişimi (Jetson)
+    runtime: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     tty: true
-
+    stdin_open: true
+    restart: unless-stopped
+    command: bash

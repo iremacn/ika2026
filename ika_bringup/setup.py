@@ -9,8 +9,11 @@ setup(
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
         ("share/" + package_name, ["package.xml"]),
-        ("share/" + package_name + "/launch", ["ika_bringup/launch/spawn_ika_car.launch.py",
-                                               "ika_bringup/launch/data_collection.launch.py"]),
+        ("share/" + package_name + "/launch", [
+            "ika_bringup/launch/spawn_ika_car.launch.py",
+            "ika_bringup/launch/data_collection.launch.py",
+            "ika_bringup/launch/robot.launch.py",
+        ]),
         ("share/" + package_name + "/config", ["ika_bringup/config/waypoints.yaml"]),
     ],
     install_requires=["setuptools"],
