@@ -1,0 +1,12 @@
+# NavSat Transform - GPS koordinatlarını odom frame'e dönüştür
+navsat_transform_node:
+  ros__parameters:
+    frequency: 10.0
+    delay: 0.0
+    magnetic_declination_radians: 0.0698  # ~4 derece (Türkiye ortalaması)
+    yaw_offset: 0.0
+    zero_altitude: true
+    broadcast_utm_transform: true
+    publish_filtered_gps: true
+    use_odometry_yaw: false
+    wait_for_datum: false

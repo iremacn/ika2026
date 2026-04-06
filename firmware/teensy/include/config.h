@@ -1,0 +1,79 @@
+/*
+ * IKA 2026 - Teensy 4.1 Firmware Konfigürasyonu
+ *
+ * Pin atamaları, PID parametreleri ve fiziksel sabitler.
+ * platformio.ini'deki build_flags ile override edilebilir.
+ */
+
+#ifndef IKA_CONFIG_H
+#define IKA_CONFIG_H
+
+// --- Motor PWM Pinleri ---
+#ifndef MOTOR_LEFT_PWM_PIN
+#define MOTOR_LEFT_PWM_PIN  2
+#endif
+#ifndef MOTOR_LEFT_DIR_PIN
+#define MOTOR_LEFT_DIR_PIN  3
+#endif
+#ifndef MOTOR_RIGHT_PWM_PIN
+#define MOTOR_RIGHT_PWM_PIN 4
+#endif
+#ifndef MOTOR_RIGHT_DIR_PIN
+#define MOTOR_RIGHT_DIR_PIN 5
+#endif
+
+// --- Encoder Pinleri ---
+#ifndef ENCODER_LEFT_A_PIN
+#define ENCODER_LEFT_A_PIN  6
+#endif
+#ifndef ENCODER_LEFT_B_PIN
+#define ENCODER_LEFT_B_PIN  7
+#endif
+#ifndef ENCODER_RIGHT_A_PIN
+#define ENCODER_RIGHT_A_PIN 8
+#endif
+#ifndef ENCODER_RIGHT_B_PIN
+#define ENCODER_RIGHT_B_PIN 9
+#endif
+
+// --- Fren ---
+#ifndef BRAKE_PIN
+#define BRAKE_PIN 10
+#endif
+
+// --- LED ---
+#ifndef LED_PIN
+#define LED_PIN 13
+#endif
+
+// --- PID Parametreleri ---
+#define PID_KP  0.8f
+#define PID_KI  0.1f
+#define PID_KD  0.05f
+#define PID_MAX_OUTPUT 255.0f
+#define PID_MIN_OUTPUT -255.0f
+
+// --- Fiziksel Sabitler ---
+#ifndef ENCODER_CPR
+#define ENCODER_CPR 1440        // Encoder Counts Per Revolution
+#endif
+#ifndef WHEEL_RADIUS
+#define WHEEL_RADIUS 0.15f      // metre
+#endif
+#define WHEEL_CIRCUMFERENCE (2.0f * 3.14159265f * WHEEL_RADIUS)
+
+// --- Zamanlama ---
+#ifndef PID_LOOP_HZ
+#define PID_LOOP_HZ 100
+#endif
+#define PID_LOOP_US (1000000 / PID_LOOP_HZ)
+
+#ifndef WATCHDOG_TIMEOUT_MS
+#define WATCHDOG_TIMEOUT_MS 200
+#endif
+
+// --- micro-ROS ---
+#define MICROROS_BAUD 460800
+#define ROS_PUBLISH_HZ 50      // Odometri yayınlama frekansı
+
+#endif // IKA_CONFIG_H
