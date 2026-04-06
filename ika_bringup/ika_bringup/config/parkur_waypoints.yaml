@@ -1,0 +1,89 @@
+# IKA 2026 - Teknofest Parkur GPS Waypoint'leri
+#
+# Bu dosya yarışma parkurunun GPS koordinatlarını içerir.
+# Gerçek parkur ölçümleri yapıldıktan sonra güncellenmeli.
+#
+# Format: [latitude, longitude, description]
+# Koordinatlar WGS84 (EPSG:4326)
+#
+# Not: Aşağıdaki koordinatlar ÖRNEK'tir.
+# Şanlıurfa yarışma alanı GPS ölçümlerinden sonra güncellenecek.
+
+waypoints:
+  # Başlangıç noktası
+  - lat: 37.1600
+    lon: 38.7900
+    alt: 0.0
+    name: "BASLANGIC"
+
+  # Etap 1: Su geçişi
+  - lat: 37.1601
+    lon: 38.7900
+    alt: 0.0
+    name: "SU_GECISI"
+
+  # Etap 2: Çakıllı yol
+  - lat: 37.1602
+    lon: 38.7900
+    alt: 0.0
+    name: "CAKILLI_YOL"
+
+  # Etap 3: Yan eğim
+  - lat: 37.1603
+    lon: 38.7900
+    alt: 0.0
+    name: "YAN_EGIM"
+
+  # Etap 4: Dik engel
+  - lat: 37.1604
+    lon: 38.7900
+    alt: 0.0
+    name: "DIK_ENGEL"
+
+  # Etap 5: Trafik konileri
+  - lat: 37.1605
+    lon: 38.7900
+    alt: 0.0
+    name: "KONILER"
+
+  # Etap 6: Kayar engel
+  - lat: 37.1606
+    lon: 38.7900
+    alt: 0.0
+    name: "KAYAR_ENGEL"
+
+  # Etap 7: Engebeli arazi
+  - lat: 37.1607
+    lon: 38.7900
+    alt: 0.0
+    name: "ENGEBELI"
+
+  # Etap 8: Rampa + DUR-KALK
+  - lat: 37.1608
+    lon: 38.7900
+    alt: 0.0
+    name: "RAMPA"
+
+  # Etap 9: Atış noktası
+  - lat: 37.1609
+    lon: 38.7900
+    alt: 0.0
+    name: "ATIS"
+
+  # Etap 10: Hızlanma bölgesi
+  - lat: 37.1610
+    lon: 38.7900
+    alt: 0.0
+    name: "HIZLANMA"
+
+  # Etap 11: Tabela okuma
+  - lat: 37.1611
+    lon: 38.7900
+    alt: 0.0
+    name: "TABELA"
+
+  # Bitiş
+  - lat: 37.1612
+    lon: 38.7900
+    alt: 0.0
+    name: "BITIS"

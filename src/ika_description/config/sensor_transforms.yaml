@@ -1,0 +1,61 @@
+# IKA 2026 - Sensor TF Transform Konfigurasyonu
+#
+# Tüm sensörlerin base_link'e göre pozisyonları.
+# Kalibrasyon sonrası bu değerler güncellenecek.
+#
+# Format: [x, y, z, roll, pitch, yaw] (metre, radyan)
+
+transforms:
+  # RPLIDAR S2 - araç üstü, ön orta, 35cm yükseklik
+  base_link_to_laser_link:
+    x: 0.20
+    y: 0.00
+    z: 0.35
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0
+
+  # Ön kamera (IMX335) - araç ön, 30cm yükseklik
+  base_link_to_camera_link:
+    x: 0.30
+    y: 0.00
+    z: 0.30
+    roll: 0.0
+    pitch: 0.0    # hafif asagi bakabilir (-0.1 rad)
+    yaw: 0.0
+
+  # Nişan kamerası (Arducam IMX477) - atis sistemi üzerinde
+  base_link_to_aim_camera_link:
+    x: 0.10
+    y: 0.00
+    z: 0.45
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0
+
+  # IMU (BNO085) - araç merkezi, 30cm yükseklik
+  base_link_to_imu_link:
+    x: 0.00
+    y: 0.00
+    z: 0.30
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0
+
+  # GPS (ZED-F9P) - araç üstü, 50cm yükseklik
+  base_link_to_gps_link:
+    x: 0.00
+    y: 0.00
+    z: 0.50
+    roll: 0.0
+    pitch: 0.0
+    yaw: 0.0
+
+  # Arka kamera (RPi Global Shutter) - araç arka
+  base_link_to_rear_camera_link:
+    x: -0.50
+    y: 0.00
+    z: 0.25
+    roll: 0.0
+    pitch: 0.0
+    yaw: 3.14159  # 180 derece (arkaya bakiyor)
