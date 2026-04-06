@@ -23,7 +23,6 @@ def generate_launch_description():
     slam_params = os.path.join(pkg_nav, "config", "slam_params.yaml")
 
     use_sim = LaunchConfiguration("use_sim_time")
-    slam_mode = LaunchConfiguration("slam_mode")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="false"),

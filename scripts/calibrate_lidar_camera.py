@@ -555,8 +555,8 @@ def print_results(rvec: np.ndarray, tvec: np.ndarray, parent: str, child: str):
     print(f"          '--x', '{tx:.6f}', '--y', '{ty:.6f}', '--z', '{tz:.6f}',")
     print(f"          '--roll', '{roll:.6f}', '--pitch', '{pitch:.6f}', '--yaw', '{yaw:.6f}',")
     print(f"          '--frame-id', '{parent}', '--child-frame-id', '{child}'")
-    print(f"      ]")
-    print(f"  )")
+    print("      ]")
+    print("  )")
     print("=" * 65)
 
 
@@ -740,9 +740,9 @@ Notlar:
         rvec, tvec, args.output, args.parent_frame, args.child_frame
     )
 
-    print(f"\n[BİLGİ] Kalibrasyon tamamlandı!")
+    print("\n[BİLGİ] Kalibrasyon tamamlandı!")
     print(f"  Çıktı dosyası: {args.output}")
-    print(f"\n  Doğrulamak için:")
+    print("\n  Doğrulamak için:")
     print(
         f"  python3 {sys.argv[0]} --verify --image {args.image} "
         f"--pointcloud {args.pointcloud} --camera-info {args.camera_info} "

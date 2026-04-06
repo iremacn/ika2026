@@ -97,8 +97,8 @@ class SignReaderNode(Node):
         red_upper1 = np.array([10, 255, 255])
         red_lower2 = np.array([160, 100, 100])
         red_upper2 = np.array([180, 255, 255])
-        red_mask = cv2.inRange(hsv, red_lower1, red_upper1) | \
-                   cv2.inRange(hsv, red_lower2, red_upper2)
+        red_mask = (cv2.inRange(hsv, red_lower1, red_upper1) |
+                    cv2.inRange(hsv, red_lower2, red_upper2))
 
         # --- Mavi maske (yon tabelasi) ---
         blue_lower = np.array([100, 100, 100])
@@ -133,8 +133,8 @@ class SignReaderNode(Node):
 
     def _get_largest_contour_roi(self, mask, frame):
         """Maskeden en buyuk konturu bul ve ROI crop et."""
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL,
-                                        cv2.CHAIN_APPROX_SIMPLE)
+        contours, _ = cv2.findContours(
+            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         if not contours:
             return None
         largest = max(contours, key=cv2.contourArea)

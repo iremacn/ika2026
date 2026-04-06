@@ -10,7 +10,6 @@ Run with:
     python -m pytest src/ika_perception/test/test_lane_detector.py -v
 """
 
-import math
 import struct
 import pytest
 import numpy as np

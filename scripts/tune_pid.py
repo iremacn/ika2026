@@ -44,10 +44,8 @@ Gereksinimler:
 
 import argparse
 import csv
-import os
 import signal
 import sys
-import time
 from datetime import datetime
 
 import numpy as np
@@ -312,7 +310,7 @@ class PIDTunerNode(Node):
         self.get_logger().info(f"  Step Değeri        : {self.step_value}")
         self.get_logger().info(f"  Kararlı Durum      : {steady_state:.4f}")
         self.get_logger().info(f"  Tepe Değeri        : {peak:.4f}")
-        self.get_logger().info(f"")
+        self.get_logger().info("")
         self.get_logger().info(f"  Overshoot          : {overshoot_pct:.2f}%")
         self.get_logger().info(f"  Rise Time          : {rise_time:.4f} s" if rise_time else "  Rise Time          : N/A")
         self.get_logger().info(f"  Settling Time      : {settling_time:.4f} s" if settling_time else "  Settling Time      : N/A")
@@ -361,7 +359,7 @@ class PIDTunerNode(Node):
             })
 
         # Node'u kapat
-        self.get_logger().info(f"\n[BİLGİ] Sonuçlar kaydedildi:")
+        self.get_logger().info("\n[BİLGİ] Sonuçlar kaydedildi:")
         self.get_logger().info(f"  CSV   : {self.output_csv}")
         if HAS_MATPLOTLIB:
             self.get_logger().info(f"  Grafik: {self.output_plot}")

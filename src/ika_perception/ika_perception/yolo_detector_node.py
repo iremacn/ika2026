@@ -18,7 +18,6 @@ from sensor_msgs.msg import Image, PointCloud2, PointField
 from std_msgs.msg import Header
 from cv_bridge import CvBridge
 
-import numpy as np
 import struct
 
 # ultralytics lazy import (Jetson'da TensorRT ile calisir)
@@ -41,11 +40,11 @@ CLASS_NAMES = [
     "cone",           # 0 - trafik konisi
     "stop_sign",      # 1 - DUR tabelasi
     "speed_sign",     # 2 - hiz limiti tabelasi
-    "direction_sign", # 3 - yon tabelasi
-    "target",         # 4 - atis hedefi (A3 beyaz kagit)
-    "barrier",        # 5 - bariyer/engel
-    "moving_obstacle",# 6 - kayar engel
-    "person",         # 7 - insan (guvenlik)
+    "direction_sign",  # 3 - yon tabelasi
+    "target",          # 4 - atis hedefi (A3 beyaz kagit)
+    "barrier",         # 5 - bariyer/engel
+    "moving_obstacle",  # 6 - kayar engel
+    "person",          # 7 - insan (guvenlik)
 ]
 
 # Nav2 costmap'e engel olarak eklenmesi gereken siniflar
@@ -115,7 +114,7 @@ class YoloDetectorNode(Node):
 
         for box in boxes:
             cls_id = int(box.cls[0])
-            conf = float(box.conf[0])
+            _ = float(box.conf[0])
             x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
 
             if cls_id >= len(CLASS_NAMES):

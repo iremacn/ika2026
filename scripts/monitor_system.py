@@ -18,7 +18,6 @@ Kullanim:
 import subprocess
 import time
 import os
-import sys
 
 
 def get_topic_hz(topic, duration=2):

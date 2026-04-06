@@ -17,7 +17,6 @@ import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Float32MultiArray
-import math
 
 
 class TeleopBridgeNode(Node):

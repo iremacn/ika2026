@@ -1,12 +1,9 @@
 """Shared fixtures for ika_fsm tests."""
 
-import math
 import pytest
 import rclpy
-from rclpy.clock import ClockType
-from rclpy.time import Time
 
-from ika_fsm.fsm_node import FSMNode, State
+from ika_fsm.fsm_node import FSMNode
 
 
 @pytest.fixture(scope="module")

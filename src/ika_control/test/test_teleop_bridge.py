@@ -9,10 +9,7 @@ Run with:
     python -m pytest src/ika_control/test/test_teleop_bridge.py -v
 """
 
-import math
-import time
-import pytest
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock
 
 from geometry_msgs.msg import Twist
 from std_msgs.msg import Float32MultiArray
