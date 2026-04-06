@@ -54,7 +54,7 @@ jobs:
             ros-humble-rplidar-ros \
             ros-humble-gazebo-ros-pkgs \
             2>/dev/null || true
-          pip3 install pyyaml transforms3d smach ultralytics
+          pip3 install pyyaml transforms3d ultralytics
 
       - name: Source ROS 2 & rosdep install
         run: |

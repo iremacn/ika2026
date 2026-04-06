@@ -10,12 +10,12 @@ frame.
 
 import math
 import os
-from typing import List, Tuple
+from typing import Tuple
 
 import rclpy
 from rclpy.node import Node
 
-from geometry_msgs.msg import Twist, Pose, Point, Quaternion
+from geometry_msgs.msg import Twist, Quaternion
 from gazebo_msgs.msg import ModelStates, EntityState
 from gazebo_msgs.srv import SetEntityState
 from ament_index_python.packages import get_package_share_directory

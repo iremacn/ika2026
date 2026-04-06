@@ -14,7 +14,7 @@ from std_msgs.msg import String, Bool
 from sensor_msgs.msg import Imu
 from geometry_msgs.msg import Quaternion
 
-from ika_fsm.fsm_node import FSMNode, State
+from ika_fsm.fsm_node import State
 
 
 # ------------------------------------------------------------------ #

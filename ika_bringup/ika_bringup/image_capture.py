@@ -128,4 +128,3 @@ class ImageCaptureNode(Node):
 
 def main():
     ImageCaptureNode.main()
-

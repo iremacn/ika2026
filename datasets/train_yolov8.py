@@ -58,7 +58,7 @@ def train(args):
 
     # Egitim
     print(f"Egitim basliyor: {args.epochs} epoch, imgsz={args.imgsz}")
-    results = model.train(
+    _ = model.train(
         data=args.data,
         epochs=args.epochs,
         imgsz=args.imgsz,

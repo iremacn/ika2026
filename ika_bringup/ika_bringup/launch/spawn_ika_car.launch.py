@@ -116,4 +116,3 @@ def generate_launch_description():
             spawn_car,
         ]
     )
-

@@ -184,7 +184,7 @@ def benchmark_model(
     print(f"[BİLGİ] Model yükleme süresi: {load_time:.1f} ms")
 
     # GPU bellek durumu (yükleme sonrası)
-    gpu_before = get_gpu_memory_usage()
+    _ = get_gpu_memory_usage()
 
     # Isınma iterasyonları (CPU/GPU önbelleklerini doldur)
     print(f"[BİLGİ] Isınma ({WARMUP_ITERATIONS} iterasyon)...")
@@ -193,7 +193,7 @@ def benchmark_model(
         _ = model(img, imgsz=img_size, conf=conf_threshold, verbose=False)
 
     # GPU bellek durumu (isınma sonrası)
-    gpu_after_warmup = get_gpu_memory_usage()
+    _ = get_gpu_memory_usage()
 
     # Ana benchmark döngüsü
     print(f"[BİLGİ] Benchmark başlatıldı ({iterations} iterasyon)...")
@@ -278,11 +278,11 @@ def print_results(result: dict):
     print(f"  Model Formatı      : {result['model_format']}")
     print(f"  Model Boyutu       : {result['model_size_mb']:.1f} MB")
     print(f"  Yükleme Süresi     : {result['model_load_time_ms']:.1f} ms")
-    print(f"")
+    print("")
     print(f"  Ortalama FPS       : {result['avg_fps']:.1f}")
     print(f"  Throughput FPS     : {result['throughput_fps']:.1f}")
-    print(f"")
-    print(f"  Gecikme (Latency):")
+    print("")
+    print("  Gecikme (Latency):")
     print(f"    Ortalama         : {result['avg_latency_ms']:.2f} ms")
     print(f"    Std Sapma        : {result['std_latency_ms']:.2f} ms")
     print(f"    Minimum          : {result['min_latency_ms']:.2f} ms")
@@ -290,17 +290,17 @@ def print_results(result: dict):
     print(f"    Medyan           : {result['median_latency_ms']:.2f} ms")
     print(f"    P95              : {result['p95_latency_ms']:.2f} ms")
     print(f"    P99              : {result['p99_latency_ms']:.2f} ms")
-    print(f"")
+    print("")
     print(f"  Ort. Tespit Sayısı : {result['avg_detections']:.1f}")
 
     if result["gpu_info"]:
-        print(f"")
-        print(f"  GPU Bilgisi:")
+        print("")
+        print("  GPU Bilgisi:")
         print(f"    Cihaz            : {result['gpu_info'].get('device_name', 'N/A')}")
         print(f"    Ayrılan Bellek   : {result['gpu_memory_allocated_mb']:.1f} MB")
         print(f"    Tepe Bellek      : {result['gpu_memory_peak_mb']:.1f} MB")
     else:
-        print(f"\n  GPU: Kullanılmıyor (CPU modu)")
+        print("\n  GPU: Kullanılmıyor (CPU modu)")
 
     print(f"{'─' * 55}")
 
@@ -338,7 +338,7 @@ def print_comparison_table(results: list):
     if realtime_models:
         print(f"  Gerçek Zamanlı (>30 FPS): {', '.join(r['model_name'] for r in realtime_models)}")
     else:
-        print(f"  [UYARI] Hiçbir model gerçek zamanlı (>30 FPS) performansa ulaşamadı!")
+        print("  [UYARI] Hiçbir model gerçek zamanlı (>30 FPS) performansa ulaşamadı!")
     print(f"{'=' * 80}")
 
 

@@ -47,7 +47,7 @@ def generate_launch_description():
     # Image capture node
     # Default output_dir is ~/Desktop/ika2026/datasets; allow override if desired
     # Gazebo camera plugin often publishes as /front_camera/image_raw; remap so we get images
-    image_capture = Node(
+    _ = Node(
         package="ika_bringup",
         executable="image_capture",
         name="image_capture",
@@ -66,7 +66,6 @@ def generate_launch_description():
         [
             spawn_launch,
             waypoint_follower,
-            image_capture,
+            _,
         ]
     )
-

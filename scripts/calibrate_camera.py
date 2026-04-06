@@ -30,8 +30,6 @@ import glob
 import os
 import sys
 import time
-from datetime import datetime
-from pathlib import Path
 
 import cv2
 import numpy as np
@@ -123,7 +121,7 @@ def calibrate_from_images(
 
     # 3B dünya koordinatları (dama tahtası düzlemi üzerinde)
     objp = np.zeros((board_size[0] * board_size[1], 3), np.float32)
-    objp[:, :2] = np.mgrid[0 : board_size[0], 0 : board_size[1]].T.reshape(-1, 2)
+    objp[:, :2] = np.mgrid[0:board_size[0], 0:board_size[1]].T.reshape(-1, 2)
     objp *= square_size
 
     obj_points = []  # 3B noktalar (dünya koordinatları)
@@ -242,7 +240,7 @@ def calibrate_from_camera(
     print()
 
     objp = np.zeros((board_size[0] * board_size[1], 3), np.float32)
-    objp[:, :2] = np.mgrid[0 : board_size[0], 0 : board_size[1]].T.reshape(-1, 2)
+    objp[:, :2] = np.mgrid[0:board_size[0], 0:board_size[1]].T.reshape(-1, 2)
     objp *= square_size
 
     obj_points = []
@@ -434,13 +432,13 @@ def print_results(result: dict):
     print(f"  Ana Nokta (cx)    : {K[0, 2]:.2f} piksel")
     print(f"  Ana Nokta (cy)    : {K[1, 2]:.2f} piksel")
 
-    print(f"\n  Distorsiyon Katsayıları:")
+    print("\n  Distorsiyon Katsayıları:")
     labels = ["k1", "k2", "p1", "p2", "k3"]
     for i, (label, val) in enumerate(zip(labels, D)):
         print(f"    {label}: {val:.6f}")
 
     # Kalibrasyon kalitesini değerlendir
-    print(f"\n  Kalite Değerlendirmesi:")
+    print("\n  Kalite Değerlendirmesi:")
     rms = result["rms_error"]
     if rms < 0.5:
         quality = "Mükemmel"
@@ -567,7 +565,7 @@ Dama Tahtası Boyutu:
     npz_path = os.path.splitext(args.output)[0] + ".npz"
     save_calibration_npz(result, npz_path)
 
-    print(f"\n[BİLGİ] Kalibrasyon tamamlandı!")
+    print("\n[BİLGİ] Kalibrasyon tamamlandı!")
     print(f"  ROS 2 YAML : {args.output}")
     print(f"  NumPy NPZ  : {npz_path}")
 

@@ -12,9 +12,6 @@ Run with:
 from unittest.mock import MagicMock
 
 from geometry_msgs.msg import Twist
-from std_msgs.msg import Float32MultiArray
-
-from ika_control.teleop_bridge_node import TeleopBridgeNode
 
 
 # ------------------------------------------------------------------ #

@@ -13,9 +13,7 @@ Run with:
 import time
 from unittest.mock import MagicMock
 
-from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
-
-from ika_sensor.sensor_health_node import SensorHealthNode
+from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 
 
 # ------------------------------------------------------------------ #

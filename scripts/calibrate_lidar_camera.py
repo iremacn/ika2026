@@ -39,7 +39,7 @@ import argparse
 import math
 import os
 import sys
-from typing import List, Optional, Tuple
+from typing import List, Tuple
 
 import cv2
 import numpy as np
@@ -524,34 +524,34 @@ def print_results(rvec: np.ndarray, tvec: np.ndarray, parent: str, child: str):
     print("  LiDAR-KAMERA DIŞ KALİBRASYON SONUÇLARI")
     print("=" * 65)
     print(f"\n  Dönüşüm: {parent} -> {child}")
-    print(f"\n  Öteleme (translation):")
+    print("\n  Öteleme (translation):")
     print(f"    x: {tx:.6f} m")
     print(f"    y: {ty:.6f} m")
     print(f"    z: {tz:.6f} m")
-    print(f"\n  Euler Açıları (radyan):")
+    print("\n  Euler Açıları (radyan):")
     print(f"    roll  : {roll:.6f}")
     print(f"    pitch : {pitch:.6f}")
     print(f"    yaw   : {yaw:.6f}")
-    print(f"\n  Euler Açıları (derece):")
+    print("\n  Euler Açıları (derece):")
     print(f"    roll  : {math.degrees(roll):.4f}°")
     print(f"    pitch : {math.degrees(pitch):.4f}°")
     print(f"    yaw   : {math.degrees(yaw):.4f}°")
-    print(f"\n  Quaternion (x, y, z, w):")
+    print("\n  Quaternion (x, y, z, w):")
     print(f"    ({qx:.6f}, {qy:.6f}, {qz:.6f}, {qw:.6f})")
 
     # ROS 2 static_transform_publisher komutu
-    print(f"\n  ROS 2 Static Transform Publisher komutu:")
-    print(f"  ros2 run tf2_ros static_transform_publisher \\")
+    print("\n  ROS 2 Static Transform Publisher komutu:")
+    print("  ros2 run tf2_ros static_transform_publisher \\")
     print(f"    --x {tx:.6f} --y {ty:.6f} --z {tz:.6f} \\")
     print(f"    --roll {roll:.6f} --pitch {pitch:.6f} --yaw {yaw:.6f} \\")
     print(f"    --frame-id {parent} --child-frame-id {child}")
 
     # Launch dosyası için
-    print(f"\n  ROS 2 Launch dosyası için (Python):")
-    print(f"  Node(")
-    print(f"      package='tf2_ros',")
-    print(f"      executable='static_transform_publisher',")
-    print(f"      arguments=[")
+    print("\n  ROS 2 Launch dosyası için (Python):")
+    print("  Node(")
+    print("      package='tf2_ros',")
+    print("      executable='static_transform_publisher',")
+    print("      arguments=[")
     print(f"          '--x', '{tx:.6f}', '--y', '{ty:.6f}', '--z', '{tz:.6f}',")
     print(f"          '--roll', '{roll:.6f}', '--pitch', '{pitch:.6f}', '--yaw', '{yaw:.6f}',")
     print(f"          '--frame-id', '{parent}', '--child-frame-id', '{child}'")
