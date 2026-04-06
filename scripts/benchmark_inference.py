@@ -308,7 +308,7 @@ def print_results(result: dict):
 def print_comparison_table(results: list):
     """Birden fazla modelin karşılaştırma tablosunu yazdır."""
     print(f"\n{'=' * 80}")
-    print(f"  MODEL KARŞILAŞTIRMA TABLOSU")
+    print("  MODEL KARŞILAŞTIRMA TABLOSU")
     print(f"{'=' * 80}")
 
     # Tablo başlıkları

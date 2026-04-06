@@ -58,11 +58,13 @@ jobs:
           pip3 install pyyaml transforms3d ultralytics
 
       - name: Source ROS 2 & rosdep install
+        shell: bash
         run: |
           source /opt/ros/humble/setup.bash
           rosdep install --from-paths src ika_bringup --ignore-src -r -y 2>/dev/null || true
 
       - name: Build
+        shell: bash
         run: |
           source /opt/ros/humble/setup.bash
           colcon build --symlink-install \
@@ -70,6 +72,7 @@ jobs:
             --event-handlers console_cohesion+
 
       - name: Test
+        shell: bash
         run: |
           source /opt/ros/humble/setup.bash
           source install/setup.bash
