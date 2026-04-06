@@ -1,0 +1,36 @@
+# IKA 2026 YOLOv8 Dataset Konfigurasyonu
+#
+# Veri Kaynaklari:
+#   1. FSOCO Dataset (koni/trafik) - https://www.fsoco-dataset.com/
+#   2. Roboflow Traffic Signs - https://universe.roboflow.com/
+#   3. Custom capture (hedef A3 kagit, kayar engel)
+#
+# Klasor yapisi:
+#   datasets/
+#     images/
+#       train/    (70%)
+#       val/      (20%)
+#       test/     (10%)
+#     labels/
+#       train/
+#       val/
+#       test/
+#
+# Egitim:
+#   python datasets/train_yolov8.py --data datasets/ika_dataset.yaml --epochs 100
+
+path: ./datasets
+train: images/train
+val: images/val
+test: images/test
+
+nc: 8
+names:
+  0: cone
+  1: stop_sign
+  2: speed_sign
+  3: direction_sign
+  4: target
+  5: barrier
+  6: moving_obstacle
+  7: person

@@ -1,0 +1,35 @@
+# Perception parametreleri
+yolo_detector:
+  ros__parameters:
+    model_path: "models/ika_yolov8n.pt"       # veya .engine (TensorRT)
+    confidence_threshold: 0.5
+    device: "0"                                 # GPU
+    input_topic: "/camera/image_raw"
+    publish_viz: true
+    obstacle_depth_m: 5.0
+
+lane_detector:
+  ros__parameters:
+    input_topic: "/camera/image_raw"
+    publish_debug: true
+    # HSV beyaz serit
+    hsv_lower_h: 0
+    hsv_lower_s: 0
+    hsv_lower_v: 180
+    hsv_upper_h: 180
+    hsv_upper_s: 50
+    hsv_upper_v: 255
+    # Canny
+    canny_low: 50
+    canny_high: 150
+    # Hough
+    hough_threshold: 50
+    hough_min_length: 50
+    hough_max_gap: 100
+    roi_top_ratio: 0.5
+    wall_depth_m: 3.0
+
+sign_reader:
+  ros__parameters:
+    input_topic: "/camera/image_raw"
+    confidence_threshold: 0.6
