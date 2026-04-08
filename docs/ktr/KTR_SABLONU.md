@@ -70,7 +70,7 @@
 
 ### 4.1 YOLOv8 Nesne Algilama
 - Model: YOLOv8n (nano)
-- Siniflar (8): cone, stop_sign, speed_sign, direction_sign, target, barrier, moving_obstacle, person
+- Siniflar (5 - sartname bazli): cone, target, moving_obstacle, parkur_sign, stop_marking
 - Inference: TensorRT INT8
 - Hedef: >30 FPS, mAP50 >85%
 - Dataset: FSOCO + Roboflow + custom
@@ -79,10 +79,9 @@
 - Pipeline: HSV → Canny → Hough Lines → PointCloud2
 - Nav2 costmap'e "sanal duvar" olarak eklenir
 
-### 4.3 Tabela Okuma (OCR)
-- DUR tabelasi: kirmizi alan tespiti + OCR
-- Hiz tabelasi: rakam okuma
-- Yon tabelasi: ok yonu analizi
+### 4.3 Tabela Okuma
+- Parkur asama tabelasi: kirmizi daire + numara tanima (sartname 6.2)
+- Rampa stop isareti: stop yazisi tespiti (sartname 6.10)
 
 ## 5. DURUM MAKINESI (FSM)
 

@@ -1,16 +1,14 @@
 """
-Tabela OCR Okuma Node'u
+Tabela Okuma Node'u (Sartname Bazli)
 
-YOLOv8'in tespit ettigi tabela bolgesini crop edip icerigini okur:
-  - DUR tabelasi → "stop" komutu
-  - Hiz tabelasi → hiz degeri (ornegin "20")
-  - Yon tabelasi → "sol" veya "sag"
+Sartname 6.2: Parkur kenarinda her asamayi belirtmek uzere
+  kirmizi daire (dis cap 60cm), Arial Black yazi tipi, numara iceren
+  tabelalar bulunacaktir.
+
+Sartname 6.10: Rampa uzerinde 'stop' ifadeli isaretler bulunacaktir.
 
 Yayinlar:
-  /sign/command (ika_msgs/SignDetection)
-
-Yaklasim: EasyOCR + template matching hybrid.
-Jetson'da hafif olmasi icin basit CNN classifier da eklenebilir.
+  /sign/command (String) -> "parkur_sign:X" veya "stop"
 """
 
 import rclpy
@@ -59,7 +57,7 @@ class SignReaderNode(Node):
         self._last_sign_time = self.get_clock().now()
         self._cooldown_sec = 3.0
 
-        self.get_logger().info("Sign reader started.")
+        self.get_logger().info("Sign reader started (sartname bazli).")
 
     def _image_cb(self, msg: Image):
         # Cooldown kontrolu
@@ -72,27 +70,29 @@ class SignReaderNode(Node):
         except Exception:
             return
 
-        # Kirmizi renk tespiti (DUR tabelasi genellikle kirmizi)
         sign_type, sign_value = self._detect_sign(frame)
 
         if sign_type:
             cmd_msg = String()
-            cmd_msg.data = f"{sign_type}:{sign_value}"
+            if sign_type == "parkur_sign":
+                cmd_msg.data = f"parkur_sign:{sign_value}"
+            else:
+                cmd_msg.data = "stop"
             self.sign_pub.publish(cmd_msg)
             self._last_sign_time = self.get_clock().now()
             self.get_logger().info(f"Sign detected: {sign_type} = {sign_value}")
 
     def _detect_sign(self, frame):
         """
-        Basit tabela tespiti:
-        1. Kirmizi alan bul (DUR/hiz tabelasi)
-        2. Mavi alan bul (yon tabelasi)
-        3. Tespit edilen bolgede OCR calistir
+        Sartname bazli tabela tespiti:
+        1. Kirmizi daire bul (parkur asama tabelasi - sartname 6.2)
+        2. Daire icindeki numarayi OCR ile oku
+        3. Rampa stop isareti icin "STOP"/"DUR" yazisi ara
         """
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         h, w = frame.shape[:2]
 
-        # --- Kirmizi maske (DUR / hiz limiti) ---
+        # --- Kirmizi maske (parkur tabelasi = kirmizi daire) ---
         red_lower1 = np.array([0, 100, 100])
         red_upper1 = np.array([10, 255, 255])
         red_lower2 = np.array([160, 100, 100])
@@ -100,34 +100,21 @@ class SignReaderNode(Node):
         red_mask = (cv2.inRange(hsv, red_lower1, red_upper1) |
                     cv2.inRange(hsv, red_lower2, red_upper2))
 
-        # --- Mavi maske (yon tabelasi) ---
-        blue_lower = np.array([100, 100, 100])
-        blue_upper = np.array([130, 255, 255])
-        blue_mask = cv2.inRange(hsv, blue_lower, blue_upper)
-
-        # Kirmizi tabela kontrol
+        # Kirmizi alan kontrol
         red_ratio = cv2.countNonZero(red_mask) / (h * w)
-        if red_ratio > 0.01:  # goruntunun %1'i kirmiziysa
+        if red_ratio > 0.01:
             sign_roi = self._get_largest_contour_roi(red_mask, frame)
             if sign_roi is not None:
                 text = self._ocr_read(sign_roi)
                 if text:
                     text_upper = text.upper().strip()
+                    # Rampa stop isareti (sartname 6.10)
                     if "DUR" in text_upper or "STOP" in text_upper:
                         return "stop", "DUR"
-                    # Hiz limiti: rakam ara
+                    # Parkur asama tabelasi - numara oku (sartname 6.2)
                     digits = "".join(c for c in text if c.isdigit())
                     if digits:
-                        return "speed_limit", digits
-
-        # Mavi tabela kontrol (yon)
-        blue_ratio = cv2.countNonZero(blue_mask) / (h * w)
-        if blue_ratio > 0.005:
-            sign_roi = self._get_largest_contour_roi(blue_mask, frame)
-            if sign_roi is not None:
-                direction = self._detect_arrow_direction(sign_roi)
-                if direction:
-                    return "direction", direction
+                        return "parkur_sign", digits
 
         return None, None
 
@@ -161,21 +148,6 @@ class SignReaderNode(Node):
             except Exception:
                 return ""
         return ""
-
-    def _detect_arrow_direction(self, roi):
-        """Ok yonunu tespit et (basit moment analizi)."""
-        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-        _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
-
-        h, w = binary.shape
-        left_half = cv2.countNonZero(binary[:, :w // 2])
-        right_half = cv2.countNonZero(binary[:, w // 2:])
-
-        if left_half > right_half * 1.3:
-            return "sol"
-        elif right_half > left_half * 1.3:
-            return "sag"
-        return None
 
 
 def main(args=None):

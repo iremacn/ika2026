@@ -1,8 +1,8 @@
 """
 YOLOv8 Nesne Algilama Node'u
 
-Kameradan gelen goruntulerde 8 sinif tespit eder:
-  cone, stop_sign, speed_sign, direction_sign, target, barrier, moving_obstacle, person
+Kameradan gelen goruntulerde 5 sinif tespit eder (sartname bazli):
+  cone, target, moving_obstacle, parkur_sign, stop_marking
 
 Ciktilar:
   /detections (Detection2DArray benzeri - custom topic)
@@ -35,20 +35,17 @@ def _get_model(model_path, device):
     return _yolo_model
 
 
-# 8 sinif - indeks sirasina gore
+# 5 sinif - sartname bazli (indeks sirasina gore)
 CLASS_NAMES = [
-    "cone",           # 0 - trafik konisi
-    "stop_sign",      # 1 - DUR tabelasi
-    "speed_sign",     # 2 - hiz limiti tabelasi
-    "direction_sign",  # 3 - yon tabelasi
-    "target",          # 4 - atis hedefi (A3 beyaz kagit)
-    "barrier",         # 5 - bariyer/engel
-    "moving_obstacle",  # 6 - kayar engel
-    "person",          # 7 - insan (guvenlik)
+    "cone",             # 0 - trafik konisi (sartname 6.7)
+    "target",           # 1 - atis hedefi A3 kagit (sartname 6.10)
+    "moving_obstacle",  # 2 - kayar engel (sartname 6.8)
+    "parkur_sign",      # 3 - kirmizi daire numara tabelasi (sartname 6.2)
+    "stop_marking",     # 4 - rampa uzerindeki stop isareti (sartname 6.10)
 ]
 
 # Nav2 costmap'e engel olarak eklenmesi gereken siniflar
-OBSTACLE_CLASSES = {"cone", "barrier", "moving_obstacle", "person"}
+OBSTACLE_CLASSES = {"cone", "moving_obstacle"}
 
 
 class YoloDetectorNode(Node):

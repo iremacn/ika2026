@@ -1,13 +1,13 @@
-# Mock Perception - Parkur Objeleri
+# Mock Perception - Parkur Objeleri (Sartname Bazli)
 # Simulasyonda gercek YOLO yerine kullanilir.
 # Koordinatlar odom frame'indedir (aracin baslangic pozisyonuna gore).
 #
-# Obje tipleri:
-#   cone           - Nav2 costmap'e engel olarak eklenir
-#   stop_sign      - /sign/command -> "stop" publish eder
-#   speed_sign     - /sign/command -> "speed_limit:XX" publish eder
-#   direction_sign - /sign/command -> "direction:sol/sag" publish eder
-#   target         - /mock/target_detected -> True publish eder (atis modu)
+# Obje tipleri (5 sinif - sartname bazli):
+#   cone            - Nav2 costmap'e engel olarak eklenir (sartname 6.7)
+#   target          - /mock/target_detected -> True publish eder (sartname 6.10)
+#   moving_obstacle - Nav2 costmap'e engel olarak eklenir (sartname 6.8)
+#   parkur_sign     - /sign/command -> "parkur_sign:X" publish eder (sartname 6.2)
+#   stop_marking    - /sign/command -> "stop" publish eder (sartname 6.10)
 #
 # radius: objenin algilanma mesafesi (metre)
 # value: tabela/hedef icin ek bilgi (opsiyonel)
@@ -34,25 +34,24 @@ objects:
     y: -10.0
     radius: 3.0
 
-  # ---- Etap 11: DUR tabelasi ----
-  - type: stop_sign
+  # ---- Parkur asama tabelasi (kirmizi daire + numara) ----
+  - type: parkur_sign
     x: -1.5
     y: -11.0
     radius: 3.0
+    value: "5"
 
-  # ---- Etap 11: Hiz limiti tabelasi ----
-  - type: speed_sign
+  - type: parkur_sign
     x: -2.5
     y: -15.0
     radius: 3.0
-    value: "30"
+    value: "8"
 
-  # ---- Etap 11: Yon tabelasi ----
-  - type: direction_sign
+  # ---- Rampa uzerindeki stop isareti ----
+  - type: stop_marking
     x: -1.0
     y: -18.5
     radius: 3.0
-    value: "sol"
 
   # ---- Etap 9: Atis hedefi ----
   - type: target
@@ -60,9 +59,8 @@ objects:
     y: -19.0
     radius: 5.0
 
-  # ---- Etap 10: Hizlanma bolgesi ----
-  - type: speed_sign
-    x: 18.0
-    y: -25.0
-    radius: 3.0
-    value: "max"
+  # ---- Etap 6: Kayar engel ----
+  - type: moving_obstacle
+    x: 14.0
+    y: -12.0
+    radius: 4.0

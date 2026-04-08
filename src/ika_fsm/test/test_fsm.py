@@ -257,16 +257,9 @@ class TestTabelaOkuma:
         fsm_node._handle_tabela()
         assert fsm_node.state == State.SERIT_TAKIP
 
-    def test_speed_limit_clears_command(self, fsm_node):
+    def test_parkur_sign_clears_command(self, fsm_node):
         fsm_node.state = State.TABELA_OKUMA
-        fsm_node.sign_command = "speed_limit:30"
-        fsm_node._handle_tabela()
-        assert fsm_node.sign_command == ""
-        assert fsm_node.state == State.SERIT_TAKIP
-
-    def test_direction_clears_command(self, fsm_node):
-        fsm_node.state = State.TABELA_OKUMA
-        fsm_node.sign_command = "direction:left"
+        fsm_node.sign_command = "parkur_sign:5"
         fsm_node._handle_tabela()
         assert fsm_node.sign_command == ""
         assert fsm_node.state == State.SERIT_TAKIP

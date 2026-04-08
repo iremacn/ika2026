@@ -18,8 +18,8 @@ State'ler:
 Gecis tetikleyicileri:
   - IMU pitch > 15° → RAMPA_MODU
   - YOLOv8 "target" class → ATIS_MODU
-  - YOLOv8 engel → ENGEL_ALGILAMA
-  - /sign/command → TABELA_OKUMA
+  - YOLOv8 engel (cone, moving_obstacle) → ENGEL_ALGILAMA
+  - /sign/command (parkur_sign, stop_marking) → TABELA_OKUMA
   - Emergency button → ACIL_DURDURMA
 """
 
@@ -253,20 +253,15 @@ class FSMNode(Node):
         sign_value = parts[1] if len(parts) > 1 else ""
 
         if sign_type == "stop":
+            # Rampa stop isareti (sartname 6.10) - en az 2 saniye dur
             self._stop_vehicle()
-            # 3 saniye dur sonra devam
-            if self._state_duration() > 3.0:
+            if self._state_duration() > 2.0:
                 self.sign_command = ""
                 self._change_state(State.SERIT_TAKIP)
 
-        elif sign_type == "speed_limit":
-            # Nav2 max_vel parametresini guncelle
-            self.get_logger().info(f"Hiz limiti: {sign_value} km/h")
-            self.sign_command = ""
-            self._change_state(State.SERIT_TAKIP)
-
-        elif sign_type == "direction":
-            self.get_logger().info(f"Yon degisimi: {sign_value}")
+        elif sign_type == "parkur_sign":
+            # Parkur asama tabelasi (sartname 6.2) - etap numarasi logla
+            self.get_logger().info(f"Parkur etap tabelasi: {sign_value}")
             self.sign_command = ""
             self._change_state(State.SERIT_TAKIP)
 
