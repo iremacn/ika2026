@@ -470,9 +470,9 @@ add_table(
 
 doc.add_paragraph("")
 doc.add_paragraph(
-    "5 sınıf (şartname bazlı): cone (trafik konisi), target (atış hedefi A3 kağıt), "
-    "moving_obstacle (kayar engel), parkur_sign (kırmızı daire numara tabelası), "
-    "stop_marking (rampa stop işareti)"
+    "4 sınıf (şartname bazlı): cone (trafik konisi), target (atış hedefi A3 kağıt), "
+    "parkur_sign (kırmızı daire numara tabelası), stop_marking (rampa stop işareti). "
+    "NOT: kayar engel (moving_obstacle) LIDAR + Nav2 ile algılanır"
 )
 
 doc.add_paragraph("")

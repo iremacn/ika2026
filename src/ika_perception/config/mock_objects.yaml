@@ -2,12 +2,13 @@
 # Simulasyonda gercek YOLO yerine kullanilir.
 # Koordinatlar odom frame'indedir (aracin baslangic pozisyonuna gore).
 #
-# Obje tipleri (5 sinif - sartname bazli):
+# Obje tipleri (4 sinif - sartname bazli):
 #   cone            - Nav2 costmap'e engel olarak eklenir (sartname 6.7)
 #   target          - /mock/target_detected -> True publish eder (sartname 6.10)
-#   moving_obstacle - Nav2 costmap'e engel olarak eklenir (sartname 6.8)
 #   parkur_sign     - /sign/command -> "parkur_sign:X" publish eder (sartname 6.2)
 #   stop_marking    - /sign/command -> "stop" publish eder (sartname 6.10)
+#
+# NOT: moving_obstacle LIDAR + Nav2 ile algilanir, YOLO/mock'a gerek yok
 #
 # radius: objenin algilanma mesafesi (metre)
 # value: tabela/hedef icin ek bilgi (opsiyonel)
@@ -59,8 +60,3 @@ objects:
     y: -19.0
     radius: 5.0
 
-  # ---- Etap 6: Kayar engel ----
-  - type: moving_obstacle
-    x: 14.0
-    y: -12.0
-    radius: 4.0

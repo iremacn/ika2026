@@ -70,7 +70,8 @@
 
 ### 4.1 YOLOv8 Nesne Algilama
 - Model: YOLOv8n (nano)
-- Siniflar (5 - sartname bazli): cone, target, moving_obstacle, parkur_sign, stop_marking
+- Siniflar (4 - sartname bazli): cone, target, parkur_sign, stop_marking
+- NOT: moving_obstacle (kayar engel) LIDAR + Nav2 ile algilanir
 - Inference: TensorRT INT8
 - Hedef: >30 FPS, mAP50 >85%
 - Dataset: FSOCO + Roboflow + custom

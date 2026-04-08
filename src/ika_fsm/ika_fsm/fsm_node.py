@@ -18,7 +18,7 @@ State'ler:
 Gecis tetikleyicileri:
   - IMU pitch > 15° → RAMPA_MODU
   - YOLOv8 "target" class → ATIS_MODU
-  - YOLOv8 engel (cone, moving_obstacle) → ENGEL_ALGILAMA
+  - YOLOv8 engel (cone) → ENGEL_ALGILAMA (moving_obstacle LIDAR ile)
   - /sign/command (parkur_sign, stop_marking) → TABELA_OKUMA
   - Emergency button → ACIL_DURDURMA
 """

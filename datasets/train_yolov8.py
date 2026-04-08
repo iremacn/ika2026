@@ -7,7 +7,7 @@ Kullanim (Google Colab veya lokal GPU):
 
 Bu script:
   1. YOLOv8n modelini yukler (pretrained COCO)
-  2. IKA 5-sinif dataset ile fine-tune eder (sartname bazli)
+  2. IKA 4-sinif dataset ile fine-tune eder (sartname bazli)
   3. En iyi modeli kaydeder
   4. ONNX ve TensorRT INT8 export eder (opsiyonel)
 
@@ -16,8 +16,8 @@ Dataset YAML formati (datasets/ika_dataset.yaml):
     train: images/train
     val: images/val
     test: images/test
-    nc: 5
-    names: [cone, target, moving_obstacle, parkur_sign, stop_marking]
+    nc: 4
+    names: [cone, target, parkur_sign, stop_marking]
 """
 
 import argparse
@@ -26,19 +26,18 @@ from pathlib import Path
 
 def create_dataset_yaml(dataset_path: str, output_path: str = "ika_dataset.yaml"):
     """Dataset YAML dosyasi olustur."""
-    yaml_content = f"""# IKA 2026 YOLOv8 Dataset (sartname bazli 5 sinif)
+    yaml_content = f"""# IKA 2026 YOLOv8 Dataset (sartname bazli 4 sinif)
 path: {dataset_path}
 train: images/train
 val: images/val
 test: images/test
 
-nc: 5
+nc: 4
 names:
   0: cone
   1: target
-  2: moving_obstacle
-  3: parkur_sign
-  4: stop_marking
+  2: parkur_sign
+  3: stop_marking
 """
     with open(output_path, "w") as f:
         f.write(yaml_content)

@@ -1,16 +1,16 @@
 # IKA 2026 YOLOv8 Dataset Konfigurasyonu
 #
-# Sartname bazli 5 sinif (gereksiz siniflar cikarildi):
-#   0: cone            - trafik konisi (sartname 6.7)
-#   1: target          - atis hedefi A3 kagit (sartname 6.10)
-#   2: moving_obstacle - kayar engel (sartname 6.8)
-#   3: parkur_sign     - kirmizi daire numara tabelasi (sartname 6.2)
-#   4: stop_marking    - rampa stop isareti (sartname 6.10)
+# Sartname bazli 4 sinif:
+#   0: cone          - trafik konisi (sartname 6.7)
+#   1: target        - atis hedefi A3 kagit (sartname 6.10)
+#   2: parkur_sign   - kirmizi daire numara tabelasi (sartname 6.2)
+#   3: stop_marking  - rampa stop isareti (sartname 6.10)
+#
+# NOT: moving_obstacle (kayar engel) LIDAR + Nav2 ile algilanir, YOLO'ya gerek yok.
 #
 # Veri Kaynaklari:
-#   cone: Roboflow traffic cone datasetleri + custom
+#   cone: Roboflow traffic cone datasetleri
 #   target: Custom capture (A3 kagit hedef, farkli aci/mesafe)
-#   moving_obstacle: Teknofest gecmis yil videolari + custom
 #   parkur_sign: Custom capture (60cm kirmizi daire, Arial Black numara)
 #   stop_marking: Custom capture (rampa uzerindeki stop yazisi)
 #
@@ -22,10 +22,9 @@ train: images/train
 val: images/val
 test: images/test
 
-nc: 5
+nc: 4
 names:
   0: cone
   1: target
-  2: moving_obstacle
-  3: parkur_sign
-  4: stop_marking
+  2: parkur_sign
+  3: stop_marking
