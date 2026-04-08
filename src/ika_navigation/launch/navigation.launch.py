@@ -4,6 +4,13 @@ IKA 2026 - Navigasyon Launch Dosyasi
 SLAM + Nav2 stack'ini baslatir.
   - SLAM Toolbox (online_async)
   - Nav2 (planner + controller + costmap + recovery)
+
+Kullanim:
+  # Simulasyon
+  ros2 launch ika_navigation navigation.launch.py use_sim_time:=true
+
+  # Gercek arac
+  ros2 launch ika_navigation navigation.launch.py use_sim_time:=false
 """
 
 import os
@@ -22,7 +29,7 @@ def generate_launch_description():
     nav2_params = os.path.join(pkg_nav, "config", "nav2_params.yaml")
     slam_params = os.path.join(pkg_nav, "config", "slam_params.yaml")
 
-    use_sim = LaunchConfiguration("use_sim_time")
+    use_sim_time = LaunchConfiguration("use_sim_time")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="false"),
@@ -35,7 +42,7 @@ def generate_launch_description():
             executable="async_slam_toolbox_node",
             name="slam_toolbox",
             output="screen",
-            parameters=[slam_params, {"use_sim_time": use_sim}],
+            parameters=[slam_params, {"use_sim_time": use_sim_time}],
         ),
 
         # --- Nav2 Stack ---
@@ -44,7 +51,7 @@ def generate_launch_description():
                 os.path.join(pkg_nav2, "launch", "navigation_launch.py")
             ),
             launch_arguments={
-                "use_sim_time": use_sim,
+                "use_sim_time": use_sim_time,
                 "params_file": nav2_params,
             }.items(),
         ),

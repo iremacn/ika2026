@@ -270,6 +270,37 @@
     <origin xyz="0.3 0.0 0.3" rpy="0 0 0"/>
   </joint>
 
+  <!-- RPLIDAR S2 link (top of chassis, centered) -->
+  <link name="laser_link">
+    <inertial>
+      <mass value="0.185"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.035" length="0.04"/>
+      </geometry>
+      <material name="black">
+        <color rgba="0.1 0.1 0.1 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.035" length="0.04"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser_link"/>
+    <!-- RPLIDAR mounted on top of chassis, centered, 0.4m above base -->
+    <origin xyz="0.0 0.0 0.4" rpy="0 0 0"/>
+  </joint>
+
   <!-- IMU link (near vehicle center) -->
   <link name="imu_link">
     <inertial>
@@ -399,6 +430,43 @@
           <remapping>imu:=/imu/data</remapping>
         </ros>
         <frame_name>imu_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- RPLIDAR S2 laser sensor + ROS2 plugin -->
+  <gazebo reference="laser_link">
+    <sensor name="rplidar_s2" type="ray">
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <update_rate>10.0</update_rate>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>720</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159265359</min_angle>
+            <max_angle>3.14159265359</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.15</min>
+          <max>30.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </ray>
+      <plugin name="rplidar_plugin" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>~/out:=/scan</remapping>
+        </ros>
+        <output_type>sensor_msgs/LaserScan</output_type>
+        <frame_name>laser_link</frame_name>
       </plugin>
     </sensor>
   </gazebo>

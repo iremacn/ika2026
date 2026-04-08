@@ -1,0 +1,68 @@
+# Mock Perception - Parkur Objeleri
+# Simulasyonda gercek YOLO yerine kullanilir.
+# Koordinatlar odom frame'indedir (aracin baslangic pozisyonuna gore).
+#
+# Obje tipleri:
+#   cone           - Nav2 costmap'e engel olarak eklenir
+#   stop_sign      - /sign/command -> "stop" publish eder
+#   speed_sign     - /sign/command -> "speed_limit:XX" publish eder
+#   direction_sign - /sign/command -> "direction:sol/sag" publish eder
+#   target         - /mock/target_detected -> True publish eder (atis modu)
+#
+# radius: objenin algilanma mesafesi (metre)
+# value: tabela/hedef icin ek bilgi (opsiyonel)
+
+objects:
+  # ---- Etap 5: Koni slalomu ----
+  - type: cone
+    x: 4.0
+    y: -9.0
+    radius: 3.0
+
+  - type: cone
+    x: 6.0
+    y: -10.0
+    radius: 3.0
+
+  - type: cone
+    x: 8.0
+    y: -9.0
+    radius: 3.0
+
+  - type: cone
+    x: 10.0
+    y: -10.0
+    radius: 3.0
+
+  # ---- Etap 11: DUR tabelasi ----
+  - type: stop_sign
+    x: -1.5
+    y: -11.0
+    radius: 3.0
+
+  # ---- Etap 11: Hiz limiti tabelasi ----
+  - type: speed_sign
+    x: -2.5
+    y: -15.0
+    radius: 3.0
+    value: "30"
+
+  # ---- Etap 11: Yon tabelasi ----
+  - type: direction_sign
+    x: -1.0
+    y: -18.5
+    radius: 3.0
+    value: "sol"
+
+  # ---- Etap 9: Atis hedefi ----
+  - type: target
+    x: 10.0
+    y: -19.0
+    radius: 5.0
+
+  # ---- Etap 10: Hizlanma bolgesi ----
+  - type: speed_sign
+    x: 18.0
+    y: -25.0
+    radius: 3.0
+    value: "max"

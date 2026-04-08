@@ -25,6 +25,7 @@ setup(
             "yolo_detector = ika_perception.yolo_detector_node:main",
             "lane_detector = ika_perception.lane_detector_node:main",
             "sign_reader = ika_perception.sign_reader_node:main",
+            "mock_perception = ika_perception.mock_perception_node:main",
         ],
     },
 )
