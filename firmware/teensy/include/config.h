@@ -55,6 +55,21 @@
 #define LASER_PIN 12
 #endif
 
+// --- Pan/Tilt Servo (shooting_node /servo/pan_cmd, /servo/tilt_cmd Float32) ---
+// MG996R servo, PWM 50 Hz, pulse 500-2500us.
+// Teensy 4.1 PWM-able pin'ler: 0-15, 18-19, 22-25, 28-29, 33, 36-37
+//   pin 14, 15 LPWM kullanilabilir (UART2 RX/TX paylasim, micro-ROS UART0/Serial).
+#ifndef SERVO_PAN_PIN
+#define SERVO_PAN_PIN 14
+#endif
+#ifndef SERVO_TILT_PIN
+#define SERVO_TILT_PIN 15
+#endif
+#define SERVO_PWM_HZ 50
+#define SERVO_MIN_US 500       // 0 derece
+#define SERVO_MAX_US 2500      // 180 derece
+#define SERVO_NEUTRAL_DEG 90.0f // boot/idle pozisyonu
+
 // --- LED ---
 #ifndef LED_PIN
 #define LED_PIN 13

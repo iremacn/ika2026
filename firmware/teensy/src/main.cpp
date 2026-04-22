@@ -24,8 +24,11 @@
 
 #include <std_msgs/msg/float32_multi_array.h>
 #include <std_msgs/msg/bool.h>
+#include <std_msgs/msg/float32.h>
 #include <nav_msgs/msg/odometry.h>
 #include <geometry_msgs/msg/quaternion.h>
+
+#include <Servo.h>
 
 #include "config.h"
 #include "pid.h"
@@ -34,6 +37,8 @@
 rcl_subscription_t motor_cmd_sub;
 rcl_subscription_t brake_cmd_sub;
 rcl_subscription_t laser_cmd_sub;
+rcl_subscription_t pan_cmd_sub;
+rcl_subscription_t tilt_cmd_sub;
 rcl_publisher_t odom_pub;
 rcl_publisher_t feedback_pub;
 rcl_timer_t control_timer;
@@ -45,6 +50,8 @@ rcl_node_t node;
 std_msgs__msg__Float32MultiArray motor_cmd_msg;
 std_msgs__msg__Bool brake_cmd_msg;
 std_msgs__msg__Bool laser_cmd_msg;
+std_msgs__msg__Float32 pan_cmd_msg;
+std_msgs__msg__Float32 tilt_cmd_msg;
 nav_msgs__msg__Odometry odom_msg;
 std_msgs__msg__Float32MultiArray feedback_msg;
 
@@ -156,6 +163,28 @@ void brake_cmd_callback(const void *msgin) {
 void laser_cmd_callback(const void *msgin) {
     const std_msgs__msg__Bool *msg = (const std_msgs__msg__Bool *)msgin;
     digitalWrite(LASER_PIN, msg->data ? HIGH : LOW);
+}
+
+// ============================================================
+// Pan/Tilt Servo (Servo.h - donanim PWM, motor PWM ile catismaz)
+// ============================================================
+Servo pan_servo;
+Servo tilt_servo;
+
+static inline float clamp_deg(float deg) {
+    if (deg < 0.0f) return 0.0f;
+    if (deg > 180.0f) return 180.0f;
+    return deg;
+}
+
+void pan_cmd_callback(const void *msgin) {
+    const std_msgs__msg__Float32 *msg = (const std_msgs__msg__Float32 *)msgin;
+    pan_servo.write((int)clamp_deg(msg->data));
+}
+
+void tilt_cmd_callback(const void *msgin) {
+    const std_msgs__msg__Float32 *msg = (const std_msgs__msg__Float32 *)msgin;
+    tilt_servo.write((int)clamp_deg(msg->data));
 }
 
 // ============================================================
@@ -293,16 +322,21 @@ void setup() {
     pinMode(BYS_HEARTBEAT_PIN, OUTPUT);
     pinMode(LASER_PIN, OUTPUT);
     pinMode(LED_PIN, OUTPUT);
+    // Servolar Servo.h ile attach edilir (PWM ayri)
+    pan_servo.attach(SERVO_PAN_PIN, SERVO_MIN_US, SERVO_MAX_US);
+    tilt_servo.attach(SERVO_TILT_PIN, SERVO_MIN_US, SERVO_MAX_US);
     pinMode(ENCODER_LEFT_A_PIN, INPUT_PULLUP);
     pinMode(ENCODER_LEFT_B_PIN, INPUT_PULLUP);
     pinMode(ENCODER_RIGHT_A_PIN, INPUT_PULLUP);
     pinMode(ENCODER_RIGHT_B_PIN, INPUT_PULLUP);
 
-    // Boot'ta guvenli durum: motor durmus, fren AKTIF (NC default), BYS LOW, lazer OFF
+    // Boot'ta guvenli durum: motor durmus, fren AKTIF, BYS LOW, lazer OFF, servolar 90 deg
     stop_motors();
     set_brake(true);
     digitalWrite(BYS_HEARTBEAT_PIN, LOW);
     digitalWrite(LASER_PIN, LOW);
+    pan_servo.write((int)SERVO_NEUTRAL_DEG);
+    tilt_servo.write((int)SERVO_NEUTRAL_DEG);
 
     // Encoder interrupt
     attachInterrupt(digitalPinToInterrupt(ENCODER_LEFT_A_PIN),
@@ -343,6 +377,16 @@ void setup() {
         ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Bool),
         "/shoot/fire_gpio");
 
+    // Subscriber: /servo/pan_cmd, /servo/tilt_cmd (shooting_node pan/tilt PID)
+    rclc_subscription_init_default(
+        &pan_cmd_sub, &node,
+        ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Float32),
+        "/servo/pan_cmd");
+    rclc_subscription_init_default(
+        &tilt_cmd_sub, &node,
+        ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Float32),
+        "/servo/tilt_cmd");
+
     // Publisher: /odom
     rclc_publisher_init_default(
         &odom_pub, &node,
@@ -361,8 +405,8 @@ void setup() {
         RCL_MS_TO_NS(1000 / PID_LOOP_HZ),
         control_timer_callback);
 
-    // Executor (4 handle: 3 sub + 1 timer)
-    rclc_executor_init(&executor, &support.context, 4, &allocator);
+    // Executor (6 handle: 5 sub + 1 timer)
+    rclc_executor_init(&executor, &support.context, 6, &allocator);
     rclc_executor_add_subscription(
         &executor, &motor_cmd_sub, &motor_cmd_msg,
         &motor_cmd_callback, ON_NEW_DATA);
@@ -372,6 +416,12 @@ void setup() {
     rclc_executor_add_subscription(
         &executor, &laser_cmd_sub, &laser_cmd_msg,
         &laser_cmd_callback, ON_NEW_DATA);
+    rclc_executor_add_subscription(
+        &executor, &pan_cmd_sub, &pan_cmd_msg,
+        &pan_cmd_callback, ON_NEW_DATA);
+    rclc_executor_add_subscription(
+        &executor, &tilt_cmd_sub, &tilt_cmd_msg,
+        &tilt_cmd_callback, ON_NEW_DATA);
     rclc_executor_add_timer(&executor, &control_timer);
 
     // motor_cmd mesaj belleği
