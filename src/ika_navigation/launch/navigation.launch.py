@@ -14,6 +14,7 @@ Kullanim:
 """
 
 import os
+import launch
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.substitutions import LaunchConfiguration
@@ -35,6 +36,8 @@ def generate_launch_description():
         DeclareLaunchArgument("use_sim_time", default_value="false"),
         DeclareLaunchArgument("slam_mode", default_value="true",
                               description="true=SLAM mapping, false=localization"),
+        DeclareLaunchArgument("enable_gps_waypoint", default_value="true",
+                              description="GPS Waypoint Navigator (RTK ile mutlak konum)"),
 
         # --- SLAM Toolbox ---
         Node(
@@ -54,5 +57,18 @@ def generate_launch_description():
                 "use_sim_time": use_sim_time,
                 "params_file": nav2_params,
             }.items(),
+        ),
+
+        # --- GPS Waypoint Navigator ---
+        # Otonom gorev basinda RTK GPS ile baslangic noktasindan
+        # ilk waypoint'e surus (Algoritma Listesi: GPS Waypoint Navigator).
+        Node(
+            package="ika_navigation",
+            executable="gps_waypoint_navigator",
+            name="gps_waypoint_navigator",
+            output="screen",
+            parameters=[{"use_sim_time": use_sim_time}],
+            condition=launch.conditions.IfCondition(
+                LaunchConfiguration("enable_gps_waypoint")),
         ),
     ])

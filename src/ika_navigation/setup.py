@@ -21,5 +21,9 @@ setup(
     description="Navigation for IKA 2026",
     license="MIT",
     tests_require=["pytest"],
-    entry_points={"console_scripts": []},
+    entry_points={
+        "console_scripts": [
+            "gps_waypoint_navigator = ika_navigation.gps_waypoint_navigator:main",
+        ]
+    },
 )
