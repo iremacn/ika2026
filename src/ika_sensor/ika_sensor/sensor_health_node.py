@@ -11,7 +11,7 @@ from rclpy.node import Node
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from sensor_msgs.msg import LaserScan, Image, Imu, NavSatFix
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Header
+from std_msgs.msg import Header, Bool
 
 import time
 
@@ -82,12 +82,49 @@ class SensorHealthNode(Node):
 
         # Diagnostics publisher
         self.diag_pub = self.create_publisher(DiagnosticArray, "/diagnostics", 10)
+        # Otonom mod disable sinyali (EKF divergence durumunda)
+        self.autonomy_pub = self.create_publisher(Bool, "/autonomy_enable", 10)
+
+        # EKF kovaryans izleme
+        self.declare_parameter("ekf_pose_cov_threshold", 1.0)  # m^2
+        self.declare_parameter("ekf_yaw_cov_threshold", 0.5)   # rad^2
+        self.ekf_pose_thresh = self.get_parameter(
+            "ekf_pose_cov_threshold").value
+        self.ekf_yaw_thresh = self.get_parameter(
+            "ekf_yaw_cov_threshold").value
+        self.ekf_diverged = False
+        self.last_ekf_pose_cov = 0.0
+        self.last_ekf_yaw_cov = 0.0
+        self.create_subscription(
+            Odometry, "/odometry/filtered", self._ekf_cb, 10)
 
         # 1 Hz check timer
         self.check_interval = 1.0
         self.create_timer(self.check_interval, self._check_health)
 
         self.get_logger().info("Sensor health monitor started.")
+
+    def _ekf_cb(self, msg: Odometry):
+        """EKF kovaryans izle - divergence durumunda otonom mod disable."""
+        # 6x6 kovaryans matrisi: [x, y, z, roll, pitch, yaw]
+        cov = msg.pose.covariance
+        self.last_ekf_pose_cov = max(cov[0], cov[7])  # x, y diyagonali
+        self.last_ekf_yaw_cov = cov[35]               # yaw diyagonali
+
+        diverged = (self.last_ekf_pose_cov > self.ekf_pose_thresh
+                    or self.last_ekf_yaw_cov > self.ekf_yaw_thresh)
+
+        if diverged != self.ekf_diverged:
+            self.ekf_diverged = diverged
+            msg = Bool()
+            msg.data = not diverged
+            self.autonomy_pub.publish(msg)
+            if diverged:
+                self.get_logger().warn(
+                    f"EKF DIVERGENCE: pose_cov={self.last_ekf_pose_cov:.3f}, "
+                    f"yaw_cov={self.last_ekf_yaw_cov:.3f} - otonom DISABLE")
+            else:
+                self.get_logger().info("EKF kovaryans normal - otonom ENABLE")
 
     def _sensor_cb(self, sensor_name: str):
         """Sensör mesajı alındığında sayacı artır."""
@@ -136,6 +173,27 @@ class SensorHealthNode(Node):
 
             diag_msg.status.append(status)
 
+        # EKF kovaryans status
+        ekf_status = DiagnosticStatus()
+        ekf_status.name = "ika_sensor/ekf"
+        ekf_status.hardware_id = "robot_localization"
+        ekf_status.values = [
+            KeyValue(key="pose_cov_xy", value=f"{self.last_ekf_pose_cov:.4f}"),
+            KeyValue(key="yaw_cov", value=f"{self.last_ekf_yaw_cov:.4f}"),
+            KeyValue(key="pose_threshold",
+                     value=f"{self.ekf_pose_thresh:.4f}"),
+            KeyValue(key="yaw_threshold",
+                     value=f"{self.ekf_yaw_thresh:.4f}"),
+        ]
+        if self.ekf_diverged:
+            ekf_status.level = DiagnosticStatus.ERROR
+            ekf_status.message = "EKF DIVERGED - otonom mod disabled"
+            all_ok = False
+        else:
+            ekf_status.level = DiagnosticStatus.OK
+            ekf_status.message = "EKF kovaryans nominal"
+        diag_msg.status.append(ekf_status)
+
         # Genel durum
         summary = DiagnosticStatus()
         summary.name = "ika_sensor/overall"
@@ -145,8 +203,10 @@ class SensorHealthNode(Node):
             summary.message = "All sensors operational"
         else:
             failed = [n for n, c in self.sensors.items() if not c["ok"]]
+            if self.ekf_diverged:
+                failed.append("ekf")
             summary.level = DiagnosticStatus.ERROR
-            summary.message = f"Sensors down: {', '.join(failed)}"
+            summary.message = f"Issues: {', '.join(failed)}"
         diag_msg.status.insert(0, summary)
 
         self.diag_pub.publish(diag_msg)

@@ -3,7 +3,7 @@ Tüm sensör sürücülerini başlatan launch dosyası.
 
 Başlatılan node'lar:
   - RPLIDAR S2 (LaserScan)
-  - v4l2_camera (Image)
+  - 3 kamera (cameras.launch.py include) — front/aim/rear
   - EKF (robot_localization)
   - NavSat Transform (GPS → odom)
   - Sensor Health Monitor
@@ -12,7 +12,8 @@ Başlatılan node'lar:
 
 import os
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from ament_index_python.packages import get_package_share_directory
@@ -24,6 +25,7 @@ def generate_launch_description():
     ekf_config = os.path.join(pkg_sensor, "config", "ekf.yaml")
     navsat_config = os.path.join(pkg_sensor, "config", "navsat_transform.yaml")
     rplidar_config = os.path.join(pkg_sensor, "config", "rplidar.yaml")
+    cameras_launch = os.path.join(pkg_sensor, "launch", "cameras.launch.py")
 
     use_sim = LaunchConfiguration("use_sim_time")
 
@@ -39,23 +41,9 @@ def generate_launch_description():
             parameters=[rplidar_config, {"use_sim_time": use_sim}],
         ),
 
-        # --- Kamera (v4l2) ---
-        Node(
-            package="v4l2_camera",
-            executable="v4l2_camera_node",
-            name="v4l2_camera_node",
-            output="screen",
-            parameters=[{
-                "video_device": "/dev/video0",
-                "image_size": [640, 480],
-                "pixel_format": "YUYV",
-                "camera_frame_id": "camera_link",
-                "use_sim_time": use_sim,
-            }],
-            remappings=[
-                ("image_raw", "/camera/image_raw"),
-                ("camera_info", "/camera/camera_info"),
-            ],
+        # --- 3 Kamera (front/aim/rear) - TYF sec.3.1 sensor tablosu ---
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(cameras_launch),
         ),
 
         # --- EKF Sensör Füzyon ---
