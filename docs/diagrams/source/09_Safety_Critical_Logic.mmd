@@ -1,0 +1,63 @@
+---
+title: Güvenlik ve Acil Durdurma Sistemi
+---
+flowchart TD
+    %% GENEL AYARLAR VE RENKLER
+    classDef safeNode fill:#e1f5fe,stroke:#01579b,stroke-width:2px,color:#01579b;
+    classDef dangerNode fill:#ffebee,stroke:#b71c1c,stroke-width:2px,color:#b71c1c;
+    classDef logicNode fill:#fff9c4,stroke:#fbc02d,stroke-width:2px,color:#f57f17;
+    classDef powerNode fill:#e0e0e0,stroke:#424242,stroke-width:3px,color:#000;
+
+    subgraph Remote_Side [Uzaktan Kontrol İstasyonu]
+        direction TB
+        RemoteButton([Acil Stop Butonu]):::dangerNode
+        RF_Tx[RF Kumanda Vericisi]:::safeNode
+        RemoteButton -- "Basılmadı" --> RF_Tx
+    end
+
+    subgraph Robot_Side [İKA Donanımı]
+
+        
+        subgraph Power_Source [Güç Kaynağı]
+            Battery[(LiPo Batarya)]:::powerNode
+        end
+
+        subgraph Safety_Circuit [BAĞIMSIZ GÜVENLİK DEVRESİ]
+            direction TB
+            RF_Rx[RF Alıcı Modül]:::safeNode
+            Hardware_AND{DONANIMSAL VE KAPISI}:::logicNode
+            Contactor[Güç Kontaktörü / Röle]:::dangerNode
+            
+            NoteIndependent[Bu devre Jetson'dan tamamen bağımsızdır]:::logicNode
+        end
+
+        subgraph Main_Computer [Ana Kontrol Ünitesi]
+            Jetson[Jetson Orin]:::safeNode
+            Teensy[Teensy 4.1]:::safeNode
+        end
+
+        subgraph Actuators [Motor Sistemi]
+            MotorDriver[Motor Sürücü Kartı]:::powerNode
+            Motors((DC Motorlar)):::powerNode
+        end
+    end
+
+    %% SİNYAL AKIŞLARI (Kontrol Sinyalleri - İnce Çizgi)
+    RF_Tx -.->|RF Sinyali - Heartbeat| RF_Rx
+    RF_Rx -->|Sinyal VAR: 1| Hardware_AND
+    
+    Jetson -->|Sistem Sağlıklı: 1| Hardware_AND
+    
+    Hardware_AND -->|İKİSİ DE 1 İSE| Contactor
+    NoteIndependent -.- Hardware_AND
+
+    %% GÜÇ AKIŞI (Kalın Çizgi)
+    Battery ==>|Ana Güç Hattı| Contactor
+    Contactor ==>|Devre Kapalı - Güç Geçişi| MotorDriver
+    MotorDriver ==> Motors
+    Teensy -.->|PWM Hız Kontrolü| MotorDriver
+
+    %% DURUM AÇIKLAMALARI
+    RF_Rx -- Sinyal Koptu: 0 --> Hardware_AND
+    Hardware_AND -- ÇIKIŞ YOK: 0 --> Contactor
+    Contactor -- RÖLE AÇIK - Güç Kesildi --x MotorDriver

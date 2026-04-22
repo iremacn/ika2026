@@ -1,0 +1,44 @@
+@startuml Container_Diagram
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+TITLE Container Diagram - Donanım ve Yazılım Mimarisi
+
+Person(operator, "Operatör")
+
+System_Boundary(vehicle_boundary, "İnsansız Kara Aracı") {
+    
+    Container(jetson, "Ana Bilgisayar (AI & Nav)", "NVIDIA Jetson Orin Nano", "ROS 2 Humble, SLAM, YOLOv8, Path Planning.")
+    
+    Container(teensy, "Alt Seviye Kontrolcü", "Teensy 4.1", "Motor sürme, Encoder okuma, micro-ROS Agent.")
+    
+    Container(safety_unit, "Bağımsız Güvenlik Birimi (BYS)", "Harici MCU / Röle Devresi", "Şartname  gereği ana sistemden bağımsız acil durdurma ve batarya yönetimi.")
+    
+    Container(motor_driver, "Motor Sürücüler", "Cytron SmartDriveDuo-60", "Motorlara yüksek akım sağlar.")
+    
+    ContainerDb(storage, "Veri Kayıt Birimi", "Samsung 970 Evo Plus SSD", "Video ve Telemetri logları (ROS Bag).")
+    
+    Container(sensors_lidar, "Lidar Sensörü", "RPLIDAR S2", "18m menzilli 2D tarama.")
+    Container(sensors_cam, "Kamera Grubu", "IMX335, Arducam, RPi Global Shutter", "Şerit takibi ve hedef tespiti için 3 adet kamera.")
+    Container(sensors_gps, "Konumlandırma", "ZED-F9P & BNO085 IMU", "RTK GPS ve oryantasyon verisi.")
+}
+
+System_Ext(wifi_antenna, "Ubiquiti Loco M5", "5GHz Wi-Fi Köprüsü.")
+System_Ext(rf_receiver, "ELRS Alıcı", "Radio Master TX16S Alıcısı.")
+
+Rel(operator, wifi_antenna, "Bağlanır (GCS)")
+Rel(wifi_antenna, jetson, "Ethernet/Wi-Fi")
+
+Rel(jetson, teensy, "Seri Haberleşme / USB", "micro-ROS")
+Rel(jetson, sensors_lidar, "USB Verisi")
+Rel(jetson, sensors_cam, "CSI / USB")
+Rel(jetson, sensors_gps, "USB / UART")
+Rel(jetson, storage, "Veri Yazar", "NVMe")
+
+Rel(teensy, motor_driver, "PWM Sinyali", "GPIO")
+Rel(operator, rf_receiver, "RF Sinyali")
+
+' Güvenlik Kritiği
+Rel(rf_receiver, safety_unit, "Acil Durdurma Sinyali", "Doğrudan Bağlantı")
+Rel(safety_unit, motor_driver, "Gücü Keser (Hard Kill)", "Kontaktör/Röle")
+
+@enduml

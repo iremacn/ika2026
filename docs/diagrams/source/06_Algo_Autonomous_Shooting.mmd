@@ -1,0 +1,42 @@
+---
+title: Otonom Atış ve Hedefleme Algoritması
+---
+flowchart TD
+    
+    Start([Başla: Atış Alanına Giriş]) --> CamRead[Kamera Görüntüsü Al]
+    CamRead --> Detect{Hedef TespitiYOLO/Renk}
+    
+    Detect -->|Hayır| Scan[Pan/Tilt ile Çevreyi Tara]
+    Scan --> CamRead
+    
+    Detect -->|Evet| StopBot[Aracı Durdur ve Frenle]
+    
+    %% Not Eklemesi (Syntax Fix)
+    Note1[Not: Atış anında araç hareket etmemeli] -.-> StopBot
+
+    StopBot --> CalcError[Hata Hesapla:Hedef Merkezi - Görüntü Merkezi]
+    
+    CalcError --> PID[PID Kontrolcüye Gir]
+    PID --> ServoMove[Pan/Tilt Servolarını Sür]
+    
+    ServoMove --> Stable{Hata < Tolerans? Merkezlendi mi?}
+    Stable -->|Hayır| CalcError
+    
+    Stable -->|Evet| LaserOn[Lazeri AÇ]
+    LaserOn --> Wait[Timer Başlat: 1000ms Bekle]
+    
+    %% Not Eklemesi (Syntax Fix)
+    Note2[Not: Şartname KuralıEn az 1 sn hedefte kalmalı] -.-> Wait
+    
+    Wait --> CheckStill{Araç/Hedef Hareket etti mi?}
+    CheckStill -->|Evet| LaserOff[Lazeri KAPAT] 
+    LaserOff --> CalcError
+    
+    CheckStill -->|Hayır / 1sn Doldu| Fire[Sanal Ateşleme / Puan]
+    Fire --> Record[Görüntüyü KaydetVeri Paketi İçin]
+    
+    Record --> LaserOffFinal[Lazeri KAPAT]
+    LaserOffFinal --> Resume([Parkura Devam Et])
+
+    style Note1 fill:#ff9,stroke:#333,stroke-dasharray: 5 5
+    style Note2 fill:#ff9,stroke:#333,stroke-dasharray: 5 5
