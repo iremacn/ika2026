@@ -71,4 +71,15 @@ def generate_launch_description():
             condition=launch.conditions.IfCondition(
                 LaunchConfiguration("enable_gps_waypoint")),
         ),
+
+        # --- Speed Limit Adapter ---
+        # FSM /fsm/speed_limit_kmh -> Nav2 controller_server max_vel_x
+        # (Algoritma Listesi "Hizi 2 km/s limitine dusur" akisi)
+        Node(
+            package="ika_navigation",
+            executable="speed_limit_adapter",
+            name="speed_limit_adapter",
+            output="screen",
+            parameters=[{"use_sim_time": use_sim_time}],
+        ),
     ])

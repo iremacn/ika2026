@@ -24,6 +24,7 @@ setup(
     entry_points={
         "console_scripts": [
             "gps_waypoint_navigator = ika_navigation.gps_waypoint_navigator:main",
+            "speed_limit_adapter = ika_navigation.speed_limit_adapter:main",
         ]
     },
 )
