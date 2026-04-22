@@ -1,0 +1,44 @@
+; IKA 2026 - Jetson Orin Nano boot autostart
+;
+; Kurulum (Jetson uzerinde root):
+;     sudo cp scripts/ika-bringup.service /etc/systemd/system/
+;     sudo systemctl daemon-reload
+;     sudo systemctl enable ika-bringup.service
+;     sudo systemctl start ika-bringup.service
+;
+; Loglar:
+;     journalctl -u ika-bringup -f
+;
+; Durdurma:
+;     sudo systemctl stop ika-bringup.service
+;
+; NOT: User ve WorkingDirectory'yi kendi kuruluma gore guncelleyin.
+
+[Unit]
+Description=IKA 2026 ROS 2 Bringup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ika
+Group=ika
+WorkingDirectory=/home/ika/ika2026
+
+; ROS 2 Humble ortamini hazirla, ardindan robot.launch.py baslat
+ExecStartPre=/bin/bash -c 'source /opt/ros/humble/setup.bash'
+ExecStart=/bin/bash -c 'source /opt/ros/humble/setup.bash && source install/setup.bash && ros2 launch ika_bringup robot.launch.py'
+
+ExecStop=/bin/bash -c 'pkill -f robot.launch.py'
+
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+
+; Cikti journalctl'ye
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ika-bringup
+
+[Install]
+WantedBy=multi-user.target
