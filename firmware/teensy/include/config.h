@@ -36,9 +36,23 @@
 #define ENCODER_RIGHT_B_PIN 9
 #endif
 
-// --- Fren ---
+// --- Fren (24V elektromanyetik, NC: tahrik verildiginde acilir) ---
+// LOW = fren aktif (default, fail-safe), HIGH = fren cozuldu
 #ifndef BRAKE_PIN
 #define BRAKE_PIN 10
+#endif
+
+// --- BYS Saglik Sinyali (Jetson sagligini Bagimsiz Guvenlik Birimi'ne bildir) ---
+// 10 Hz nabiz: 50ms HIGH, 50ms LOW. BYS donanimsal AND kapisi izler.
+#ifndef BYS_HEARTBEAT_PIN
+#define BYS_HEARTBEAT_PIN 11
+#endif
+#define BYS_HEARTBEAT_HZ 10
+
+// --- Lazer / Atis GPIO (shooting_node -> /shoot/fire_gpio Bool) ---
+// HIGH = lazer ON (1 sn atis), LOW = OFF.
+#ifndef LASER_PIN
+#define LASER_PIN 12
 #endif
 
 // --- LED ---

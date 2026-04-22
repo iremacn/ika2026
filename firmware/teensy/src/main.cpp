@@ -23,6 +23,7 @@
 #include <rclc/executor.h>
 
 #include <std_msgs/msg/float32_multi_array.h>
+#include <std_msgs/msg/bool.h>
 #include <nav_msgs/msg/odometry.h>
 #include <geometry_msgs/msg/quaternion.h>
 
@@ -31,6 +32,8 @@
 
 // --- micro-ROS ---
 rcl_subscription_t motor_cmd_sub;
+rcl_subscription_t brake_cmd_sub;
+rcl_subscription_t laser_cmd_sub;
 rcl_publisher_t odom_pub;
 rcl_publisher_t feedback_pub;
 rcl_timer_t control_timer;
@@ -40,6 +43,8 @@ rcl_allocator_t allocator;
 rcl_node_t node;
 
 std_msgs__msg__Float32MultiArray motor_cmd_msg;
+std_msgs__msg__Bool brake_cmd_msg;
+std_msgs__msg__Bool laser_cmd_msg;
 nav_msgs__msg__Odometry odom_msg;
 std_msgs__msg__Float32MultiArray feedback_msg;
 
@@ -110,8 +115,10 @@ void stop_motors() {
 }
 
 void set_brake(bool engage) {
+    // 24V elektromanyetik fren NC: LOW = fren aktif (default), HIGH = fren cozuldu
+    // engage=true -> fren TUTUYOR -> bobinine guc YOK -> pin LOW
     brake_engaged = engage;
-    digitalWrite(BRAKE_PIN, engage ? HIGH : LOW);
+    digitalWrite(BRAKE_PIN, engage ? LOW : HIGH);
 }
 
 // ============================================================
@@ -127,6 +134,28 @@ void motor_cmd_callback(const void *msgin) {
     }
     last_cmd_time = millis();
     watchdog_ok = true;
+}
+
+// ============================================================
+// micro-ROS callback: /brake/command
+// ============================================================
+void brake_cmd_callback(const void *msgin) {
+    const std_msgs__msg__Bool *msg = (const std_msgs__msg__Bool *)msgin;
+    set_brake(msg->data);
+    if (msg->data) {
+        // Fren aktif olunca motorlar da hemen sifirlansin
+        target_left_mps = 0.0f;
+        target_right_mps = 0.0f;
+    }
+}
+
+// ============================================================
+// micro-ROS callback: /shoot/fire_gpio  (shooting_node -> lazer)
+// HIGH = lazer ON (1 sn), LOW = OFF. shooting_node atis suresi yonetir.
+// ============================================================
+void laser_cmd_callback(const void *msgin) {
+    const std_msgs__msg__Bool *msg = (const std_msgs__msg__Bool *)msgin;
+    digitalWrite(LASER_PIN, msg->data ? HIGH : LOW);
 }
 
 // ============================================================
@@ -164,7 +193,15 @@ void control_timer_callback(rcl_timer_t *timer, int64_t last_call_time) {
     if (dt <= 0.0f || dt > 0.1f) dt = 0.01f;  // sanity check
 
     // --- Watchdog ---
+    // 200 ms boyunca /cmd_vel gelmezse fail-safe:
+    //   - PWM sifir
+    //   - 24V NC fren AKTIF (mekanik durdurma)
+    //   - BYS heartbeat zaten otomatik kesilir (bys_heartbeat_tick watchdog_ok kontrol)
     if ((millis() - last_cmd_time) > WATCHDOG_TIMEOUT_MS) {
+        if (watchdog_ok) {
+            // Sadece ilk fail aninda fren kapat (idempotent, log spam yok)
+            set_brake(true);
+        }
         watchdog_ok = false;
         target_left_mps = 0.0f;
         target_right_mps = 0.0f;
@@ -253,15 +290,19 @@ void setup() {
     pinMode(MOTOR_RIGHT_PWM_PIN, OUTPUT);
     pinMode(MOTOR_RIGHT_DIR_PIN, OUTPUT);
     pinMode(BRAKE_PIN, OUTPUT);
+    pinMode(BYS_HEARTBEAT_PIN, OUTPUT);
+    pinMode(LASER_PIN, OUTPUT);
     pinMode(LED_PIN, OUTPUT);
     pinMode(ENCODER_LEFT_A_PIN, INPUT_PULLUP);
     pinMode(ENCODER_LEFT_B_PIN, INPUT_PULLUP);
     pinMode(ENCODER_RIGHT_A_PIN, INPUT_PULLUP);
     pinMode(ENCODER_RIGHT_B_PIN, INPUT_PULLUP);
 
-    // Motorları durdur, freni aç
+    // Boot'ta guvenli durum: motor durmus, fren AKTIF (NC default), BYS LOW, lazer OFF
     stop_motors();
-    set_brake(false);
+    set_brake(true);
+    digitalWrite(BYS_HEARTBEAT_PIN, LOW);
+    digitalWrite(LASER_PIN, LOW);
 
     // Encoder interrupt
     attachInterrupt(digitalPinToInterrupt(ENCODER_LEFT_A_PIN),
@@ -290,6 +331,18 @@ void setup() {
         ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Float32MultiArray),
         "/motor_cmd");
 
+    // Subscriber: /brake/command
+    rclc_subscription_init_default(
+        &brake_cmd_sub, &node,
+        ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Bool),
+        "/brake/command");
+
+    // Subscriber: /shoot/fire_gpio (shooting_node lazer kontrolu)
+    rclc_subscription_init_default(
+        &laser_cmd_sub, &node,
+        ROSIDL_GET_MSG_TYPE_SUPPORT(std_msgs, msg, Bool),
+        "/shoot/fire_gpio");
+
     // Publisher: /odom
     rclc_publisher_init_default(
         &odom_pub, &node,
@@ -308,11 +361,17 @@ void setup() {
         RCL_MS_TO_NS(1000 / PID_LOOP_HZ),
         control_timer_callback);
 
-    // Executor
-    rclc_executor_init(&executor, &support.context, 2, &allocator);
+    // Executor (4 handle: 3 sub + 1 timer)
+    rclc_executor_init(&executor, &support.context, 4, &allocator);
     rclc_executor_add_subscription(
         &executor, &motor_cmd_sub, &motor_cmd_msg,
         &motor_cmd_callback, ON_NEW_DATA);
+    rclc_executor_add_subscription(
+        &executor, &brake_cmd_sub, &brake_cmd_msg,
+        &brake_cmd_callback, ON_NEW_DATA);
+    rclc_executor_add_subscription(
+        &executor, &laser_cmd_sub, &laser_cmd_msg,
+        &laser_cmd_callback, ON_NEW_DATA);
     rclc_executor_add_timer(&executor, &control_timer);
 
     // motor_cmd mesaj belleği
@@ -340,8 +399,32 @@ void setup() {
 }
 
 // ============================================================
+// BYS heartbeat: 10 Hz (50ms HIGH, 50ms LOW) -> bagimsiz guvenlik devresi
+// AND kapisi: bu nabiz + RF heartbeat -> kontaktor kapali tutulur
+// Watchdog dustugunde nabiz kesilir -> BYS kontaktoru acar -> guc kesilir
+// ============================================================
+void bys_heartbeat_tick() {
+    static unsigned long last_toggle = 0;
+    static bool state = false;
+    const unsigned long half_period_ms = 1000UL / (BYS_HEARTBEAT_HZ * 2);
+
+    // Watchdog basarisizsa nabiz at degil, sabit LOW -> BYS guc keser
+    if (!watchdog_ok) {
+        digitalWrite(BYS_HEARTBEAT_PIN, LOW);
+        return;
+    }
+
+    if ((millis() - last_toggle) >= half_period_ms) {
+        state = !state;
+        digitalWrite(BYS_HEARTBEAT_PIN, state ? HIGH : LOW);
+        last_toggle = millis();
+    }
+}
+
+// ============================================================
 // Loop
 // ============================================================
 void loop() {
     rclc_executor_spin_some(&executor, RCL_MS_TO_NS(1));
+    bys_heartbeat_tick();
 }
