@@ -1,0 +1,40 @@
+# IKA 2026 - Code Owners
+#
+# Otomatik review ataması için her paket/dizine sorumlu üye.
+# Doc kaynagi: docs/IKA_Git_Repo_Strateji.md (Code Review Atamalari tablosu)
+#
+# !!! MANUEL: GitHub kullanici adlarini @username olarak guncelleyin
+# Su an placeholder olarak isim kullanildi - bunlari ekibinizin gercek
+# GitHub handle'lariyla degistirmeniz gerekiyor.
+
+# Varsayilan: tum reposu icin proje lideri
+*                                   @metehanulusoy
+
+# ROS 2 Paketleri (Reviewer = capraz denetim icin baska bir uye)
+/src/ika_perception/                @hikmet  @yasin
+/src/ika_navigation/                @yasin   @hikmet
+/src/ika_fsm/                       @berkant @muhammedemin
+/src/ika_shooting/                  @berkant @hikmet
+/src/ika_control/                   @muhammedemin @metehanulusoy
+/src/ika_sensor/                    @irem    @yasin
+/src/ika_msgs/                      @metehanulusoy
+/src/ika_description/               @metehanulusoy @yasin
+/src/ika_bringup/                   @metehanulusoy
+
+# Kok bringup (ika_bringup ikiligine kadar)
+/ika_bringup/                       @metehanulusoy
+
+# Firmware (Teensy)
+/firmware/teensy/                   @muhammedemin @berkant
+
+# Simulasyon
+/simulation/gazebo/                 @yasin   @metehanulusoy
+
+# Docker, CI/CD, scripts
+/docker/                            @metehanulusoy
+/.github/                           @metehanulusoy
+/scripts/                           @metehanulusoy
+/datasets/                          @hikmet  @irem
+
+# Dokumantasyon
+/docs/                              @metehanulusoy @irem
