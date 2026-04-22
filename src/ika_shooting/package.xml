@@ -14,6 +14,11 @@
   <depend>sensor_msgs</depend>
   <depend>cv_bridge</depend>
 
+  <!-- pip-only: opencv-python (cv_bridge cv2'yi pull eder; setup.py'de pinli) -->
+
+  <test_depend>python3-pytest</test_depend>
+  <test_depend>ament_flake8</test_depend>
+
   <export>
     <build_type>ament_python</build_type>
   </export>

@@ -12,7 +12,11 @@ setup(
         ("share/" + package_name, ["package.xml"]),
         ("share/" + package_name + "/launch", glob("launch/*.py")),
     ],
-    install_requires=["setuptools"],
+    install_requires=[
+        "setuptools",
+        "opencv-python>=4.5.0",   # cv2 - target detection (A3 hedef)
+        "numpy>=1.21.0",
+    ],
     zip_safe=True,
     maintainer="berkant",
     maintainer_email="berkant@todo.com",
