@@ -44,12 +44,28 @@ def generate_launch_description():
     pkg_shooting = get_package_share_directory("ika_shooting")
 
     use_mock = LaunchConfiguration("use_mock")
+    use_sim_time = LaunchConfiguration("use_sim_time")
+    autonomous = LaunchConfiguration("autonomous")
+    enable_shooting = LaunchConfiguration("enable_shooting")
+    enable_rosbag = LaunchConfiguration("enable_rosbag")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="true"),
         DeclareLaunchArgument(
             "use_mock", default_value="true",
             description="true: mock perception (simulasyon), false: gercek YOLO/Lane/Sign"
+        ),
+        DeclareLaunchArgument(
+            "autonomous", default_value="true",
+            description="false: sadece manuel mod (FSM start_auto otomatik gonderilmez)"
+        ),
+        DeclareLaunchArgument(
+            "enable_shooting", default_value="true",
+            description="Atis node'unu baslat"
+        ),
+        DeclareLaunchArgument(
+            "enable_rosbag", default_value="true",
+            description="rosbag2 otomatik kayit"
         ),
 
         # ========================================
@@ -73,7 +89,7 @@ def generate_launch_description():
                     name="mock_perception",
                     output="screen",
                     parameters=[
-                        {"use_sim_time": True},
+                        {"use_sim_time": use_sim_time},
                         {"objects_yaml": os.path.join(
                             pkg_perception, "config", "mock_objects.yaml"
                         )},
@@ -93,7 +109,7 @@ def generate_launch_description():
                     PythonLaunchDescriptionSource(
                         os.path.join(pkg_perception, "launch", "perception.launch.py")
                     ),
-                    launch_arguments={"use_sim_time": "true"}.items(),
+                    launch_arguments={"use_sim_time": use_sim_time}.items(),
                     condition=UnlessCondition(use_mock),
                 ),
             ],
@@ -109,7 +125,7 @@ def generate_launch_description():
                     PythonLaunchDescriptionSource(
                         os.path.join(pkg_navigation, "launch", "navigation.launch.py")
                     ),
-                    launch_arguments={"use_sim_time": "true"}.items(),
+                    launch_arguments={"use_sim_time": use_sim_time}.items(),
                 ),
             ],
         ),
@@ -124,13 +140,13 @@ def generate_launch_description():
                     PythonLaunchDescriptionSource(
                         os.path.join(pkg_fsm, "launch", "fsm.launch.py")
                     ),
-                    launch_arguments={"use_sim_time": "true"}.items(),
+                    launch_arguments={"use_sim_time": use_sim_time}.items(),
                 ),
             ],
         ),
 
         # ========================================
-        # 5. SHOOTING (8 sn gecikme)
+        # 5. SHOOTING (8 sn gecikme, enable_shooting=true ise)
         # ========================================
         TimerAction(
             period=8.0,
@@ -139,13 +155,15 @@ def generate_launch_description():
                     PythonLaunchDescriptionSource(
                         os.path.join(pkg_shooting, "launch", "shooting.launch.py")
                     ),
-                    launch_arguments={"use_sim_time": "true"}.items(),
+                    launch_arguments={"use_sim_time": use_sim_time}.items(),
+                    condition=IfCondition(enable_shooting),
                 ),
             ],
         ),
 
         # ========================================
-        # 6. ROSBAG KAYIT (otomatik)
+        # 6. ROSBAG KAYIT (enable_rosbag=true ise)
+        # 3 kamera + tum kritik topic'ler
         # ========================================
         TimerAction(
             period=3.0,
@@ -155,20 +173,32 @@ def generate_launch_description():
                         "ros2", "bag", "record",
                         "-o", "gazebo_test_recording",
                         "--use-sim-time",
-                        "/scan", "/camera/image_raw",
-                        "/imu/data", "/odom",
-                        "/cmd_vel", "/fsm/state",
+                        "/scan",
+                        "/camera/front/image_raw",
+                        "/camera/aim/image_raw",
+                        "/camera/rear/image_raw",
+                        "/imu/data", "/gps/fix",
+                        "/odom", "/odometry/filtered",
+                        "/cmd_vel", "/motor_cmd", "/motor_feedback",
+                        "/brake/command",
+                        "/fsm/state", "/fsm/speed_limit_kmh", "/run_mode",
+                        "/detections",
                         "/perception/obstacle_cloud",
+                        "/perception/obstacle_points",
                         "/lane/pointcloud", "/sign/command",
-                        "/tf", "/tf_static",
+                        "/shoot/trigger", "/shoot/status", "/shoot/fire_gpio",
+                        "/autonomy_enable", "/emergency_stop",
+                        "/diagnostics",
+                        "/tf", "/tf_static", "/map",
                     ],
                     output="screen",
+                    condition=IfCondition(enable_rosbag),
                 ),
             ],
         ),
 
         # ========================================
-        # 7. OTONOM BASLAT (10 sn sonra FSM'e komut gonder)
+        # 7. OTONOM BASLAT (10 sn sonra, autonomous=true ise)
         # ========================================
         TimerAction(
             period=10.0,
@@ -180,6 +210,7 @@ def generate_launch_description():
                         "{data: 'start_auto'}",
                     ],
                     output="screen",
+                    condition=IfCondition(autonomous),
                 ),
             ],
         ),
