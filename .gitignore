@@ -56,3 +56,7 @@ datasets/raw/
 # OS
 .DS_Store
 Thumbs.db
+
+# Yerel kaynak/referans arşivi - asla commit edilmez (PDF, foto, dataset ham veri)
+dökümanlar/
+dokumanlar/
