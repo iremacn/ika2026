@@ -11,7 +11,13 @@ from rclpy.node import Node
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from sensor_msgs.msg import LaserScan, Image, Imu, NavSatFix
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Header, Bool
+from std_msgs.msg import Header, Bool, String
+
+try:
+    from ika_msgs.msg import SystemStatus
+    _HAS_SYSTEM_STATUS = True
+except ImportError:
+    _HAS_SYSTEM_STATUS = False
 
 import time
 
@@ -84,6 +90,23 @@ class SensorHealthNode(Node):
         self.diag_pub = self.create_publisher(DiagnosticArray, "/diagnostics", 10)
         # Otonom mod disable sinyali (EKF divergence durumunda)
         self.autonomy_pub = self.create_publisher(Bool, "/autonomy_enable", 10)
+        # Konsolide sistem durumu (Foxglove/GCS dashboard icin)
+        if _HAS_SYSTEM_STATUS:
+            self.status_pub = self.create_publisher(
+                SystemStatus, "/system_status", 10)
+        else:
+            self.status_pub = None
+            self.get_logger().warn(
+                "ika_msgs SystemStatus bulunamadi - /system_status yayini atlandi")
+
+        # FSM state izle (SystemStatus.fsm_state alani icin)
+        self.last_fsm_state = ""
+        self.create_subscription(
+            String, "/fsm/state", self._fsm_state_cb, 10)
+        # Acil durdurma izle
+        self.emergency_active = False
+        self.create_subscription(
+            Bool, "/emergency_stop", self._emergency_cb, 10)
 
         # EKF kovaryans izleme
         self.declare_parameter("ekf_pose_cov_threshold", 1.0)  # m^2
@@ -210,6 +233,31 @@ class SensorHealthNode(Node):
         diag_msg.status.insert(0, summary)
 
         self.diag_pub.publish(diag_msg)
+
+        # Konsolide SystemStatus yayini (Foxglove/GCS dashboard icin)
+        if self.status_pub is not None:
+            sys_msg = SystemStatus()
+            sys_msg.header.stamp = self.get_clock().now().to_msg()
+            sys_msg.header.frame_id = "base_link"
+            sys_msg.sensors_ok = all_ok
+            # Battery / motor status'leri Teensy /motor_feedback'ten gelmeli
+            # (henuz subscribe edilmedi, default true) - TODO ROADMAP
+            sys_msg.battery_ok = True
+            sys_msg.motors_ok = True
+            sys_msg.emergency_stop = self.emergency_active
+            sys_msg.autonomous_mode = not self.ekf_diverged
+            sys_msg.battery_voltage = 0.0   # Teensy /motor_feedback bekleniyor
+            sys_msg.battery_percent = 0.0
+            sys_msg.fsm_state = self.last_fsm_state
+            sys_msg.jetson_temp_c = 0.0     # /sys/class/thermal okunmali
+            sys_msg.motor_temp_c = 0.0
+            self.status_pub.publish(sys_msg)
+
+    def _fsm_state_cb(self, msg: String):
+        self.last_fsm_state = msg.data
+
+    def _emergency_cb(self, msg: Bool):
+        self.emergency_active = msg.data
 
 
 def main(args=None):
