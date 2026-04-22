@@ -30,19 +30,24 @@ class ShootingNode(Node):
     def __init__(self):
         super().__init__("shooting_node")
 
-        # Parametreler
-        self.declare_parameter("aim_camera_topic", "/camera/image_raw")
-        self.declare_parameter("target_center_tolerance_px", 30)
+        # Parametreler (Algoritma Listesi PDF: ±5 piksel tol, 1sn lazer, 3 deneme)
+        self.declare_parameter("aim_camera_topic", "/camera/aim/image_raw")
+        self.declare_parameter("target_center_tolerance_px", 5)
         self.declare_parameter("servo_kp", 0.003)
         self.declare_parameter("servo_ki", 0.0001)
         self.declare_parameter("servo_kd", 0.001)
-        self.declare_parameter("fire_pin_topic", "/shoot/fire_gpio")
+        self.declare_parameter("laser_duration_sec", 1.0)
+        self.declare_parameter("max_attempts", 3)
+        self.declare_parameter("attempt_timeout_sec", 8.0)
 
         aim_topic = self.get_parameter("aim_camera_topic").value
         self.center_tol = self.get_parameter("target_center_tolerance_px").value
         self.kp = self.get_parameter("servo_kp").value
         self.ki = self.get_parameter("servo_ki").value
         self.kd = self.get_parameter("servo_kd").value
+        self.laser_duration = self.get_parameter("laser_duration_sec").value
+        self.max_attempts = self.get_parameter("max_attempts").value
+        self.attempt_timeout = self.get_parameter("attempt_timeout_sec").value
 
         self.bridge = CvBridge()
 
@@ -55,6 +60,13 @@ class ShootingNode(Node):
         self.error_sum_y = 0.0
         self.prev_error_x = 0.0
         self.prev_error_y = 0.0
+
+        # Retry logic durumu
+        self.attempt_count = 0
+        self.successful_shots = 0
+        self.attempt_start_time = None
+        self.firing = False
+        self.fire_start_time = None
 
         # Subscribers
         self.create_subscription(Bool, "/shoot/trigger", self._trigger_cb, 10)
@@ -69,15 +81,58 @@ class ShootingNode(Node):
         self.get_logger().info("Shooting node ready.")
 
     def _trigger_cb(self, msg: Bool):
-        """FSM atis komutu."""
-        self.armed = msg.data
+        """FSM atis komutu - tum sekansi (3 deneme) baslatir."""
+        if not msg.data:
+            self.armed = False
+            return
         if self.armed:
-            self.get_logger().info("ARMED - hedef aranıyor...")
-            self.error_sum_x = 0.0
-            self.error_sum_y = 0.0
+            return  # zaten armed, idempotent
+        self.armed = True
+        self.attempt_count = 0
+        self.successful_shots = 0
+        self.target_locked = False
+        self.firing = False
+        self._reset_pid_state()
+        self._begin_attempt()
+
+    def _reset_pid_state(self):
+        self.error_sum_x = 0.0
+        self.error_sum_y = 0.0
+        self.prev_error_x = 0.0
+        self.prev_error_y = 0.0
+
+    def _begin_attempt(self):
+        """Yeni deneme baslat."""
+        self.attempt_count += 1
+        self.attempt_start_time = self.get_clock().now()
+        self.target_locked = False
+        self.firing = False
+        self._reset_pid_state()
+        self.get_logger().info(
+            f"Deneme {self.attempt_count}/{self.max_attempts} - hedef araniyor")
+        self._publish_status(f"ATTEMPT_{self.attempt_count}_SEARCHING")
+
+    def _attempt_elapsed(self) -> float:
+        if self.attempt_start_time is None:
+            return 0.0
+        return (self.get_clock().now() - self.attempt_start_time).nanoseconds / 1e9
 
     def _aim_cb(self, msg: Image):
         if not self.armed:
+            return
+
+        # Atesleme suresi takibi (1sn boyunca lazer HIGH)
+        if self.firing:
+            elapsed = (self.get_clock().now() - self.fire_start_time).nanoseconds / 1e9
+            if elapsed >= self.laser_duration:
+                self._end_fire(success=True)
+            return
+
+        # Deneme timeout
+        if self._attempt_elapsed() > self.attempt_timeout:
+            self.get_logger().warn(
+                f"Deneme {self.attempt_count} timeout - basarisiz")
+            self._end_attempt(success=False)
             return
 
         try:
@@ -92,7 +147,8 @@ class ShootingNode(Node):
         target = self._detect_target(frame)
 
         if target is None:
-            self._publish_status("searching")
+            self._publish_status(
+                f"ATTEMPT_{self.attempt_count}_SEARCHING")
             return
 
         tx, ty = target
@@ -129,15 +185,17 @@ class ShootingNode(Node):
         tilt_msg.data = float(self.tilt_angle)
         self.tilt_pub.publish(tilt_msg)
 
-        # Hedef merkezde mi?
+        # Hedef merkezde mi? (±5 piksel tolerans - sartname/algoritma listesi)
         if abs(error_x) < self.center_tol and abs(error_y) < self.center_tol:
             if not self.target_locked:
                 self.target_locked = True
-                self.get_logger().info("TARGET LOCKED - ATES!")
+                self.get_logger().info(
+                    f"TARGET LOCKED - ATES (deneme {self.attempt_count})")
                 self._fire()
         else:
             self.target_locked = False
-            self._publish_status(f"tracking err=({error_x},{error_y})")
+            self._publish_status(
+                f"ATTEMPT_{self.attempt_count}_TRACKING_err=({error_x},{error_y})")
 
     def _detect_target(self, frame):
         """Beyaz A3 kagit tespiti."""
@@ -175,13 +233,45 @@ class ShootingNode(Node):
         return (cx, cy)
 
     def _fire(self):
-        """Atis mekanizmasini tetikle."""
+        """Lazer GPIO HIGH - 1sn boyunca atis pozisyonunda kal."""
+        self.firing = True
+        self.fire_start_time = self.get_clock().now()
         fire_msg = Bool()
         fire_msg.data = True
         self.fire_pub.publish(fire_msg)
-        self._publish_status("FIRED")
-        self.armed = False
-        self.target_locked = False
+        self._publish_status(f"ATTEMPT_{self.attempt_count}_FIRING")
+
+    def _end_fire(self, success: bool):
+        """Atis suresi doldu - lazer KAPAT, deneme sonucunu degerlendir."""
+        fire_msg = Bool()
+        fire_msg.data = False
+        self.fire_pub.publish(fire_msg)
+        self.firing = False
+        if success:
+            self.successful_shots += 1
+            self.get_logger().info(
+                f"Deneme {self.attempt_count} BASARILI")
+        self._end_attempt(success=success)
+
+    def _end_attempt(self, success: bool):
+        """Bir denemeyi sonlandir - kalan deneme varsa devam, yoksa bitir."""
+        if self.attempt_count < self.max_attempts:
+            self.get_logger().info(
+                f"Sonraki deneme: {self.attempt_count + 1}/{self.max_attempts}")
+            self._begin_attempt()
+        else:
+            # Tum denemeler bitti
+            self.armed = False
+            self.target_locked = False
+            self.firing = False
+            if self.successful_shots > 0:
+                self._publish_status(
+                    f"COMPLETED_{self.successful_shots}/{self.max_attempts}")
+                self.get_logger().info(
+                    f"Atis tamamlandi: {self.successful_shots}/{self.max_attempts} basarili")
+            else:
+                self._publish_status("FAILED_ALL")
+                self.get_logger().warn("Tum denemeler basarisiz")
 
     def _publish_status(self, status: str):
         msg = String()
