@@ -40,7 +40,8 @@ class SignReaderNode(Node):
     def __init__(self):
         super().__init__("sign_reader")
 
-        self.declare_parameter("input_topic", "/camera/image_raw")
+        # TYF sec.3.1 sensor tablosu: on kamera /camera/front/image_raw
+        self.declare_parameter("input_topic", "/camera/front/image_raw")
         self.declare_parameter("confidence_threshold", 0.6)
 
         input_topic = self.get_parameter("input_topic").value
@@ -76,6 +77,8 @@ class SignReaderNode(Node):
             cmd_msg = String()
             if sign_type == "parkur_sign":
                 cmd_msg.data = f"parkur_sign:{sign_value}"
+            elif sign_type == "speed_limit":
+                cmd_msg.data = f"speed_limit:{sign_value}"
             else:
                 cmd_msg.data = "stop"
             self.sign_pub.publish(cmd_msg)
@@ -88,6 +91,10 @@ class SignReaderNode(Node):
         1. Kirmizi daire bul (parkur asama tabelasi - sartname 6.2)
         2. Daire icindeki numarayi OCR ile oku
         3. Rampa stop isareti icin "STOP"/"DUR" yazisi ara
+        4. Hiz limiti tabelasi (km/h) -> PID max_velocity guncelleme
+
+        TYF Yazilim Taslagi sec 4.3 madde 11:
+            "Hizi 2 km/s limitine dusur" -> PID max_velocity konfigurasyonu
         """
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         h, w = frame.shape[:2]
@@ -111,12 +118,33 @@ class SignReaderNode(Node):
                     # Rampa stop isareti (sartname 6.10)
                     if "DUR" in text_upper or "STOP" in text_upper:
                         return "stop", "DUR"
+                    # Hiz tabelasi (km/h, KMH, KM/H formatlari)
+                    speed_kmh = self._extract_speed_kmh(text_upper)
+                    if speed_kmh is not None:
+                        return "speed_limit", str(speed_kmh)
                     # Parkur asama tabelasi - numara oku (sartname 6.2)
                     digits = "".join(c for c in text if c.isdigit())
                     if digits:
                         return "parkur_sign", digits
 
         return None, None
+
+    @staticmethod
+    def _extract_speed_kmh(text_upper: str):
+        """Hiz tabelasi yazisindan km/h degerini cikar.
+
+        Ornekler: "20 KM/H", "30KMH", "40 KM", "10"
+        Geri donus: int km/h veya None.
+        """
+        import re
+        # km/h kalibi var mi
+        m = re.search(r"(\d{1,3})\s*(?:KM\s*/?\s*H|KMH|KM)", text_upper)
+        if m:
+            try:
+                return int(m.group(1))
+            except ValueError:
+                return None
+        return None
 
     def _get_largest_contour_roi(self, mask, frame):
         """Maskeden en buyuk konturu bul ve ROI crop et."""

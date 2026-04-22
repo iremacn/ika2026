@@ -1,18 +1,32 @@
 # IKA 2026 YOLOv8 Dataset Konfigurasyonu
 #
-# Sartname bazli 4 sinif:
-#   0: cone          - trafik konisi (sartname 6.7)
-#   1: target        - atis hedefi A3 kagit (sartname 6.10)
-#   2: parkur_sign   - kirmizi daire numara tabelasi (sartname 6.2)
-#   3: stop_marking  - rampa stop isareti (sartname 6.10)
+# Kaynak otoriteler (TYF'de teslim edilmis vaat):
+#   - IKA_VeriSeti_Rehber.pdf  sec.2 SINIF LISTESI (9 sinif)
+#   - IKA_TYF_Yazilim_Taslak.pdf sec.3.2 (8 sinif - ramp_sign yok)
+#   - IKA_Algoritma_Listesi.pdf "YOLOv8" satiri (8 sinif)
 #
-# NOT: moving_obstacle (kayar engel) LIDAR + Nav2 ile algilanir, YOLO'ya gerek yok.
+# 9 sinif (VeriSeti Rehber tablosu - en kapsamli):
+#   0: cone           - Trafik konisi/duba (Asama 5)               [KRITIK 500+]
+#   1: stop_sign      - Kirmizi DUR tabelasi (Asama 8)             [KRITIK 500+]
+#   2: speed_sign     - Hiz limiti tabelasi (Asama 11)             [KRITIK 500+]
+#   3: direction_sign - Sag/sol/duz yon isareti (Asama 11)         [YUKSEK 300+]
+#   4: target         - A3 beyaz/kirmizi atis hedefi (Asama 9)     [KRITIK 500+]
+#   5: barrier        - Yol kenari bariyer                         [ORTA   200+]
+#   6: moving_obstacle- 1m genislik 20cm/s hareketli engel (Asama 6)[YUKSEK 300+]
+#   7: ramp_sign      - Rampa baslangic isareti (Asama 8)          [ORTA   200+]
+#   8: person         - Insan / acil durdurma                      [YUKSEK 300+]
 #
-# Veri Kaynaklari:
-#   cone: Roboflow traffic cone datasetleri
-#   target: Custom capture (A3 kagit hedef, farkli aci/mesafe)
-#   parkur_sign: Custom capture (60cm kirmizi daire, Arial Black numara)
-#   stop_marking: Custom capture (rampa uzerindeki stop yazisi)
+# moving_obstacle: Algoritma Listesi "Kayar Engel Gecis Algoritmasi" YOLOv8 + LIDAR fusion
+# bekliyor; sadece LIDAR ile sinif bilgisi (insan vs duba) cikmaz, bu yuzden YOLO sinifi sart.
+#
+# Veri Kaynaklari (VeriSeti Rehber sec.3):
+#   cone:             FSOCO Roboflow (9.467) + Traffic Cones (641)
+#   stop/speed/dir:   Traffic and Road Signs (10.000+) + Speed Signs (195)
+#   target:           Custom capture - A3 hedef, 10/15/20m, farkli aci/isik
+#   moving_obstacle:  Custom video, 20cm/s yatay hareket, frame extraction
+#   ramp_sign:        Custom + sentetik
+#   person:           COCO subset
+#   barrier:          Traffic Road Objects (Kaggle)
 #
 # Egitim:
 #   python datasets/train_yolov8.py --data datasets/ika_dataset.yaml --epochs 100
@@ -22,9 +36,14 @@ train: images/train
 val: images/val
 test: images/test
 
-nc: 4
+nc: 9
 names:
   0: cone
-  1: target
-  2: parkur_sign
-  3: stop_marking
+  1: stop_sign
+  2: speed_sign
+  3: direction_sign
+  4: target
+  5: barrier
+  6: moving_obstacle
+  7: ramp_sign
+  8: person

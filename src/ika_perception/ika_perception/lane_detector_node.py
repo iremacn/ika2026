@@ -27,7 +27,8 @@ class LaneDetectorNode(Node):
         super().__init__("lane_detector")
 
         # Parametreler
-        self.declare_parameter("input_topic", "/camera/image_raw")
+        # TYF sec.3.1 sensor tablosu: on kamera /camera/front/image_raw
+        self.declare_parameter("input_topic", "/camera/front/image_raw")
         self.declare_parameter("publish_debug", True)
 
         # HSV threshold (beyaz serit cizgileri)

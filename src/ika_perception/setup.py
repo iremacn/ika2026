@@ -13,7 +13,12 @@ setup(
         ("share/" + package_name + "/launch", glob("launch/*.py")),
         ("share/" + package_name + "/config", glob("config/*.yaml")),
     ],
-    install_requires=["setuptools"],
+    install_requires=[
+        "setuptools",
+        "ultralytics>=8.0.0",     # YOLOv8 - yolo_detector_node
+        "opencv-python>=4.5.0",   # cv2 - lane_detector, sign_reader
+        "numpy>=1.21.0",
+    ],
     zip_safe=True,
     maintainer="hikmet",
     maintainer_email="hikmet@todo.com",
