@@ -1,0 +1,148 @@
+# ADR-002: Şartname Sadık Sınıf Listesi (7 sınıf)
+
+**Durum**: Kabul edildi (2026-04-23, aynı gün revize edildi)
+**Tarih**: 2026-04-23
+**Karar veren**: Metehan (takım lideri)
+**Bağlam**: Sprint B dataset eğitimi başlangıcı
+**Üst-üste**: ADR-001 (tek model kararı korunur)
+
+> **Revizyon notu (2026-04-23)**: Bu ADR ilk yazıldığında 6 sınıf önerisiydi (`stop_sign` çıkarılmıştı). Şartname Şekil-1 kuşbakışı parkur görseli ve §6.10 satır 814-815 yeniden incelendiğinde **etap 8 ve 10 başlangıcında kırmızı yuvarlak 'stop' işaretleri bulunduğu** tespit edildi. `stop_sign` geri eklendi, **nihai 7 sınıf**.
+
+## Bağlam
+
+ADR-001 tek YOLOv8 modeli + 9 sınıf kararıydı. 9 sınıf listesi `IKA_VeriSeti_Rehber.pdf`
+ve `IKA_Algoritma_Listesi.pdf` (ekibimizin yorumları) referans alınarak hazırlandı.
+
+Dataset toplama hazırlığı sırasında şartname (`2026_İnsansız_Kara_Aracı_Türkçe_Şartname.pdf`)
+§6 ve Şekil-1 yeniden incelendi. **Sonuç**: 9 sınıflı liste ile şartname gerçeği farklı.
+
+## Karar
+
+Sınıf listesi şartname §6 nesne envanteri + Şekil-1 parkur görseli ile **birebir** hizalanır. **9 → 7 sınıf**.
+
+```yaml
+nc: 7
+names:
+  0: cone              # §6.7
+  1: stage_sign        # §6.2 - YENİ, OCR ile 1-11 numara okunur
+  2: stop_sign         # §6.10 + Şekil-1 - rampa girişlerinde (etap 8, 10)
+  3: target            # §6.9
+  4: barrier           # §6.1
+  5: moving_obstacle   # §6.8
+  6: person            # Emniyet
+```
+
+## Çıkarılan Sınıflar (gerekçe)
+
+| Sınıf | Şartname referansı | Karar |
+|-------|---------------------|-------|
+| `speed_sign` | YOK. §6.11 etap 11 = "hızlanma parkuru" (30m sıfırdan ivme). Hız tabelası bahsi yok, Şekil-1'de görünmüyor. | **Çıkarıldı** |
+| `direction_sign` | YOK. Şartname'de yön tabelası tanımı yok, Şekil-1'de görünmüyor. | **Çıkarıldı** |
+| `ramp_sign` | YOK. Rampa fiziksel olarak görünür. Ayrı uyarı tabelası Şekil-1'de yok. | **Çıkarıldı**. IMU pitch>15° ile algılanır. |
+
+## Korunan/Yeniden Eklenen Sınıflar
+
+### `stop_sign` — YENİ gerekçe (ilk ADR'da çıkarılmıştı)
+
+Şartname §6.10 satır 814-815 (birebir alıntı):
+> "Dik eğim aşamasında rampa çıkılırken ve inilirken rampa üzerindeki işaretli yerlerde (**'stop' ifadeleri ile gösterilmiştir**) araç tamamen durdurulacak, en az 2 s beklendikten sonra harekete devam ettirilecektir."
+
+**Şekil-1 kuşbakışı parkur görseli** (`/tmp/sartname_images/img-029.png` incelemesi):
+- Etap 8 başında kırmızı yuvarlak içinde "stop" yazısı
+- Etap 10 başında kırmızı yuvarlak içinde "stop" yazısı (etap 9 = atış bölgesi, iki dik eğim arasında)
+
+Yani "stop ifadeleri" = **yazılı/görsel STOP tabelası**, yalnızca zemin işareti değil.
+
+### `stage_sign` — Şartname §6.2 birebir
+
+Satır 735-737:
+> "Parkur kenarında her aşamayı belirtmek üzere Şekil-3'e benzer, yazı tipi olarak 'Arial Black' kullanan, **dış çapı 60 cm olan tabelalar** bulunacaktır. Otonom görevlerde yarışmacılar **bu tabelaları tanıyarak ilgili parkura geldiklerini algılayacaktır.**"
+
+**Şekil-2 örnek görseli** (`/tmp/sartname_images/img-032.png`): Kırmızı yuvarlak çerçeve + siyah Arial Black büyük "8" sayısı.
+
+**Pipeline**: YOLO stage_sign tespit → bbox crop → OCR (Tesseract `--psm 10` veya 11-sınıflı küçük CNN) → `/fsm/current_stage`.
+
+## GÖRSEL AYIRT ETME — KRİTİK
+
+**`stage_sign` ve `stop_sign` görsel olarak benzer**: ikisi de kırmızı yuvarlak çerçeveli.
+
+| Özellik | stage_sign | stop_sign |
+|---------|------------|-----------|
+| Çerçeve | Kırmızı yuvarlak, 60 cm | Kırmızı yuvarlak, muhtemelen daha küçük |
+| İçerik | Büyük Arial Black **SAYI** (1-11) | Küçük **"stop" YAZISI** |
+| Konum | Her etap başında (parkur kenarı) | Sadece etap 8, 10 (rampa üstü/girişi) |
+
+**Roboflow etiketlemede dikkat**:
+1. İki sınıfı karıştırma — hem yüksek bbox precision, hem doğru class label lazım
+2. Yakın mesafede hem "stop" hem stage numarası görünebilir → ikisini de etiketle
+3. Numaralar içinde "10, 11" iki hane — küçük bbox'ta OCR zor, mesafe/çözünürlük testi yap
+
+## Sınıf Hedef Örnek Sayıları
+
+| ID | Sınıf | Hedef | Kaynak |
+|----|-------|-------|--------|
+| 0 | cone | 600+ | FSOCO public + 536 HEIC |
+| 1 | stage_sign | **800+** | Custom çekim: 11 sayı × A3 print × 5 mesafe × 4 açı × 3 ışık (~660) + augment |
+| 2 | stop_sign | **400+** | Custom çekim: "stop" yazılı kırmızı yuvarlak print × 5 mesafe × 4 açı + public traffic sign dataset filtre |
+| 3 | target | 800+ | Custom A3 hedef seansı |
+| 4 | barrier | 200+ | 536 HEIC içinde + 100 ek çekim |
+| 5 | moving_obstacle | 400+ | Custom video frame extract |
+| 6 | person | 300+ | COCO subset |
+
+**Toplam**: ~3500 görsel (önceki 6-sınıflı planda ~3100, 9-sınıflı ilk planda ~3800).
+
+## DUR-KALK Mantığı (ÇİFT TETİK)
+
+```python
+# src/ika_fsm/state_machine.py - pseudo
+# Etap 8 veya 10 içindeyken çift tetik:
+
+if current_stage in (8, 10):
+    stop_detected_yolo  = 'stop_sign' in recent_detections
+    ramp_detected_imu   = imu_pitch_abs > 15.0
+    position_near_stop  = abs(odom.distance - expected_stop_pos) < 1.0
+
+    # Herhangi 2 kaynak doğrularsa DUR
+    confidence = sum([stop_detected_yolo, ramp_detected_imu, position_near_stop])
+    if confidence >= 2:
+        apply_brake()
+        wait(2.0)
+        release_brake()
+```
+
+**Avantaj**: Tek kaynak arıza ihtimali sıfırlanır (YOLO kaçırırsa IMU yakalar, IMU titrerse YOLO teyit eder).
+
+## Sonuçlar
+
+**Pozitif**
+- Her sınıf şartname satır numarası + Şekil referansıyla savunulabilir
+- 3 gereksiz sınıf düştü (speed/direction/ramp_sign) → dataset yükü azaldı
+- Stage_sign eklendi (şartname zorunlu, önceki listede atlanmıştı)
+- DUR-KALK çift tetik (YOLO + IMU + odom) güvenilirliği artırıyor
+- Daha az sınıf = sınıf başına daha fazla örnek = **mAP daha yüksek**
+
+**Negatif / risk**
+1. **TYF tutarsızlığı**: TYF (31 Mart) 9 sınıf vaat etti, şimdi 7.
+   → **Azaltma**: KTR §5'te açıklama notu, "şartname uyumu için revize".
+2. **stage_sign + stop_sign görsel benzerliği** → YOLO karıştırabilir.
+   → **Azaltma**: Etiketleme kalite kuralı + confusion matrix analizi + gerekirse post-processing (stage_sign bbox'ta sayı OCR çıkıyorsa stage_sign, çıkmıyorsa stop_sign).
+3. **stop_sign için public data az** (Türkiye'de kırmızı yuvarlak + "stop" yazılı standart trafik tabelası yok, 8'li DUR var).
+   → **Azaltma**: Custom çekim ağırlıklı, A4 print + Şekil-1'den türetilmiş sentetik.
+4. **Hakem heyeti sürpriz tabela koyabilir**.
+   → **Azaltma**: Mimari modüler, yeni sınıf eklemek ~1 günde yapılabilir.
+
+## Alternatifler (reddedildi)
+
+- **9 sınıfı koru (TYF sadık)**: TYF uyumlu kalır ama 3 sınıf (speed/direction/ramp) için boşa veri toplama riski + dataset dengesizliği artar. Reddedildi.
+- **6 sınıf (stop_sign çıkarılmış ilk ADR-002)**: Şartname Şekil-1 gerçeği ile uyumsuz. **Aynı gün revize edildi**.
+- **stop_sign için sadece IMU+odom (dataset'te yok)**: Şartname "stop ifadeleri ile gösterilmiştir" açıkça yazılı tabela diyor, görmezden gelmek juri savunmasında zayıf. Reddedildi.
+
+## Bağlı dökümanlar
+
+- `datasets/ika_dataset.yaml` — 7 sınıf
+- `docs/decisions/ADR-001-single-yolo-model.md` — tek model
+- `src/ika_perception/sign_reader.py` — stage_sign OCR + stop_sign template match
+- `src/ika_fsm/state_machine.py` — DUR-KALK çift tetik (YOLO + IMU + odom)
+- KTR §5 "Algoritma Tasarımı" — bu ADR'a referans
+- Şekil-1 (parkur kuşbakışı) — şartname sayfa 12, `img-029.png`
+- Şekil-2 (aşama tabelası örneği) — şartname sayfa 13, `img-032.png`

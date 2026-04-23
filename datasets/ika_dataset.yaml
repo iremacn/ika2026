@@ -1,32 +1,55 @@
-# IKA 2026 YOLOv8 Dataset Konfigurasyonu
+# IKA 2026 YOLOv8 Dataset Konfigurasyonu (sartname sadik 7 sinif)
 #
-# Kaynak otoriteler (TYF'de teslim edilmis vaat):
-#   - IKA_VeriSeti_Rehber.pdf  sec.2 SINIF LISTESI (9 sinif)
-#   - IKA_TYF_Yazilim_Taslak.pdf sec.3.2 (8 sinif - ramp_sign yok)
-#   - IKA_Algoritma_Listesi.pdf "YOLOv8" satiri (8 sinif)
+# Otorite kaynak: 2026_Insansiz_Kara_Araci_Turkce_Sartname_Onarildi.pdf
+# Karar dokumani: docs/decisions/ADR-001-single-yolo-model.md
+#                 docs/decisions/ADR-002-spec-driven-class-list.md
 #
-# 9 sinif (VeriSeti Rehber tablosu - en kapsamli):
-#   0: cone           - Trafik konisi/duba (Asama 5)               [KRITIK 500+]
-#   1: stop_sign      - Kirmizi DUR tabelasi (Asama 8)             [KRITIK 500+]
-#   2: speed_sign     - Hiz limiti tabelasi (Asama 11)             [KRITIK 500+]
-#   3: direction_sign - Sag/sol/duz yon isareti (Asama 11)         [YUKSEK 300+]
-#   4: target         - A3 beyaz/kirmizi atis hedefi (Asama 9)     [KRITIK 500+]
-#   5: barrier        - Yol kenari bariyer                         [ORTA   200+]
-#   6: moving_obstacle- 1m genislik 20cm/s hareketli engel (Asama 6)[YUKSEK 300+]
-#   7: ramp_sign      - Rampa baslangic isareti (Asama 8)          [ORTA   200+]
-#   8: person         - Insan / acil durdurma                      [YUKSEK 300+]
+# 7 sinif (sartname §6 nesne envanteri + Sekil-1 kusbakisi parkur):
 #
-# moving_obstacle: Algoritma Listesi "Kayar Engel Gecis Algoritmasi" YOLOv8 + LIDAR fusion
-# bekliyor; sadece LIDAR ile sinif bilgisi (insan vs duba) cikmaz, bu yuzden YOLO sinifi sart.
+#   0: cone           - §6.7 Trafik konisi (75±5cm yukseklik, 40±10cm taban,
+#                       kirmizi-beyaz veya turuncu-beyaz)            [Asama 5]
+#                       Hedef: 600+ ornek
 #
-# Veri Kaynaklari (VeriSeti Rehber sec.3):
-#   cone:             FSOCO Roboflow (9.467) + Traffic Cones (641)
-#   stop/speed/dir:   Traffic and Road Signs (10.000+) + Speed Signs (195)
-#   target:           Custom capture - A3 hedef, 10/15/20m, farkli aci/isik
-#   moving_obstacle:  Custom video, 20cm/s yatay hareket, frame extraction
-#   ramp_sign:        Custom + sentetik
-#   person:           COCO subset
-#   barrier:          Traffic Road Objects (Kaggle)
+#   1: stage_sign     - §6.2 Asama tabelasi (60cm dis cap, kirmizi cerceve,
+#                       Arial Black 1-11 numarasi). OCR ile sayi okunur.
+#                       Sekil-2: ornek "8" numarali tabela.           [Asama 1-11]
+#                       Hedef: 800+ ornek (her numara icin ~70)
+#
+#   2: stop_sign      - §6.10 Rampa stop isareti (kirmizi yuvarlak icinde "stop"
+#                       yazisi). Sekil-1 kusbakisi parkurda asama 8 ve 10
+#                       baslangicinda, dik egim girisinde konumlu. Sartname:
+#                       "rampa uzerindeki isaretli yerlerde ('stop' ifadeleri
+#                       ile gosterilmistir) arac tamamen durdurulacak, en az
+#                       2 s beklendikten sonra hareket".              [Asama 8, 10]
+#                       Hedef: 400+ ornek (2 konumda, yakin/uzak, acili)
+#
+#   3: target         - §6.9 Atis hedefi (A3 boyut, kirmizi/beyaz koncentrik
+#                       daire, Sekil-5, min 10m mesafe)              [Asama 9]
+#                       Hedef: 800+ ornek (mesafe/aci/isik varyasyonu)
+#
+#   4: barrier        - §6.1 Yol kenari bariyer (80±10cm, kirmizi-beyaz) [Her etap]
+#                       Hedef: 200+ ornek
+#
+#   5: moving_obstacle- §6.8 Kayar engel (1m genislik, ±20cm/s git-gel) [Asama 6]
+#                       Hedef: 400+ ornek (video frame extract)
+#
+#   6: person         - Emniyet sinifi (her etapta aktif, acil fren)
+#                       Hedef: 300+ ornek (COCO subset)
+#
+# Sartnamede OLMAYAN, dataset'e konmayan siniflar (gerekce: ADR-002):
+#   - speed_sign:     §6.11 = "hizlanma parkuru" (30m ivme), hiz tabelasi YOK.
+#   - direction_sign: Sartnamede yon tabelasi gecmiyor.
+#   - ramp_sign:      Rampa gorunur, IMU pitch>15° ile algilanir (ayri tabela yok).
+#
+# GORSEL AYIRT ETME KRITIK:
+#   stage_sign ve stop_sign ikisi de KIRMIZI YUVARLAK. Fark:
+#   - stage_sign: buyuk Arial Black SAYI (1-11)
+#   - stop_sign:  kucuk "stop" YAZISI
+#   Roboflow etiketlemede DIKKATLI ol, ornekler karismasin.
+#
+# Ek pipeline:
+#   stage_sign tespit  -> bbox crop -> OCR -> FSM /fsm/current_stage (1-11)
+#   stop_sign tespit   -> IMU pitch>15° dogrulamasi -> 2s dur + 2s bekle -> KALK
 #
 # Egitim:
 #   python datasets/train_yolov8.py --data datasets/ika_dataset.yaml --epochs 100
@@ -36,14 +59,12 @@ train: images/train
 val: images/val
 test: images/test
 
-nc: 9
+nc: 7
 names:
   0: cone
-  1: stop_sign
-  2: speed_sign
-  3: direction_sign
-  4: target
-  5: barrier
-  6: moving_obstacle
-  7: ramp_sign
-  8: person
+  1: stage_sign
+  2: stop_sign
+  3: target
+  4: barrier
+  5: moving_obstacle
+  6: person

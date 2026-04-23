@@ -31,7 +31,7 @@ Tarih: 2026-04-23 (KTR'ye 39 gün, AKV'ye 88 gün, yarışmaya 160+ gün)
 | Adım | İş | Süre | Sorumlu |
 |---|---|---|---|
 | D1 | `dökümanlar/İka-dataset/` 536 HEIC → JPG dönüşümü (`scripts/heic_to_jpg.py`) | 30dk | Hikmet |
-| D2 | Roboflow projesi oluştur, JPG yükle, 9 sınıfa etiketle | 8-10sa | Hikmet + 1 |
+| D2 | Roboflow projesi oluştur, JPG + custom çekim + public datasetleri yükle, **7 sınıfa** etiketle (ADR-002: cone, stage_sign, stop_sign, target, barrier, moving_obstacle, person) | 8-10sa | Hikmet + 1 |
 | D3 | `datasets/train_yolov8.py` Colab'da çalıştır (100 epoch) | 2-3sa GPU | Hikmet |
 | D4 | Jetson'da `scripts/export_tensorrt.py` (FP16 + INT8 .engine) | 1sa | Hikmet |
 | D5 | `models/best.pt` ve `best.engine` GitHub Releases'a upload | 30dk | Metehan |

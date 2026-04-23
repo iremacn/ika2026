@@ -133,23 +133,42 @@ python3 scripts/tune_pid.py    # yoksa Ziegler-Nichols manuel
 
 ### B.1 — YOLOv8 dataset etiketleme (Hikmet + 1 yardımcı, 28 Nis - 3 May, 5 gün)
 
+**Sınıf listesi: ADR-002 sadık 7 sınıf** (`datasets/ika_dataset.yaml`):
+`cone, stage_sign, stop_sign, target, barrier, moving_obstacle, person`
+
 ```bash
 # 1. HEIC → JPG dönüşüm
-python3 scripts/heic_to_jpg.py \
-    --input "dökümanlar/İka-dataset/" \
-    --output datasets/raw/
+python3 scripts/heic_to_jpg.py
+# Çıktı: datasets/raw/*.jpg (536 dosya)
 
-# 2. Roboflow projesi (https://roboflow.com)
-#    - "IKA-2026" projesi, "Object Detection", Public
-#    - 536 JPG yükle
-#    - 9 sınıfa etiketle: cone, stop_sign, speed_sign, direction_sign,
-#      target, barrier, moving_obstacle, ramp_sign, person
-#    - Augmentation: VeriSeti Rehber sec.5.6 (flip, ±15° rotate, ±%25 brightness)
+# 2. Eksik sınıflar için custom çekim (PARALEL):
+#    - stage_sign: 11 numara A4/A3 print (kırmızı yuvarlak + Arial Black), 5 mesafe × 4 açı × 3 ışık (~660 foto)
+#    - stop_sign:  "stop" yazılı kırmızı yuvarlak A4 print, 5 mesafe × 4 açı × 3 ışık (~240 foto)
+#    - target:     A3 hedef, 5/10/15/20m × 4 açı × 3 ışık (~800 foto)
+#    - moving_obstacle: 60sn video → ffmpeg fps=2 ile frame extract (~120 frame)
+
+# 3. Public dataset birleştir (eksik sınıflar için):
+export ROBOFLOW_API_KEY="..."
+bash datasets/download_datasets.sh --fsoco --traffic-signs
+# cone (FSOCO 9.467), person (COCO subset), stop_sign için traffic sign dataset
+
+# 4. Roboflow projesi (https://roboflow.com)
+#    - "ika2026-perception" projesi, Object Detection
+#    - Tüm JPG'leri yükle (raw + custom + public)
+#    - 7 sınıfa etiketle (ika_dataset.yaml ile birebir sıra)
+#    - DİKKAT: stage_sign ve stop_sign ikisi de kırmızı yuvarlak — karıştırma!
+#      stage_sign = büyük SAYI (1-11), stop_sign = "stop" YAZISI
+#    - Augmentation: HFlip, ±15° rotate, ±%25 brightness/saturation, blur 1.5px
 #    - Train/Val/Test 70/20/10 split
-#    - Export YOLOv8 format → zip indir
+#    - Export YOLOv8 format → zip indir → datasets/ika_dataset/
+
+# 5. Sınıf dağılım kontrol
+python3 scripts/audit_classes.py datasets/ika_dataset/labels/train
+# "EKSIK" veya "AZ" sınıf çıkarsa adım 2'ye dön
 ```
 
 **Yardımcı**: Berkant veya Yasin etiketlemeye yardım etsin (1 kişi 8 sa, 2 kişi 5 sa).
+**Notebook**: `notebooks/train_yolov8_colab.ipynb` (T4 GPU, ~2-3 sa).
 
 ### B.2 — YOLOv8 model eğitim (Hikmet, 4-5 May, GPU 2-3 sa) [B.1 sonrası]
 

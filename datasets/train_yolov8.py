@@ -1,72 +1,41 @@
 #!/usr/bin/env python3
 """
-IKA 2026 - YOLOv8 Egitim Scripti
+IKA 2026 - YOLOv8 Egitim Scripti (9 sinif, tek model)
 
-Kullanim (Google Colab veya lokal GPU):
+Mimari karar: docs/decisions/ADR-001-single-yolo-model.md
+Sinif tanimi: datasets/ika_dataset.yaml (otorite kaynak)
+
+Kullanim (Google Colab veya lokal NVIDIA GPU):
     python train_yolov8.py --data datasets/ika_dataset.yaml --epochs 100
 
-Bu script:
-  1. YOLOv8n modelini yukler (pretrained COCO)
-  2. IKA 4-sinif dataset ile fine-tune eder (sartname bazli)
-  3. En iyi modeli kaydeder
-  4. ONNX ve TensorRT INT8 export eder (opsiyonel)
-
-Dataset YAML formati (datasets/ika_dataset.yaml):
-    path: /path/to/dataset
-    train: images/train
-    val: images/val
-    test: images/test
-    nc: 4
-    names: [cone, target, parkur_sign, stop_marking]
+Mac (Apple Silicon) icin device=mps yavas, Colab T4 onerilir.
+TensorRT export Jetson uzerinde: scripts/export_tensorrt.py
 """
 
 import argparse
 from pathlib import Path
 
 
-def create_dataset_yaml(dataset_path: str, output_path: str = "ika_dataset.yaml"):
-    """Dataset YAML dosyasi olustur."""
-    yaml_content = f"""# IKA 2026 YOLOv8 Dataset (sartname bazli 4 sinif)
-path: {dataset_path}
-train: images/train
-val: images/val
-test: images/test
-
-nc: 4
-names:
-  0: cone
-  1: target
-  2: parkur_sign
-  3: stop_marking
-"""
-    with open(output_path, "w") as f:
-        f.write(yaml_content)
-    print(f"Dataset YAML yazildi: {output_path}")
-    return output_path
-
-
 def train(args):
     from ultralytics import YOLO
 
-    # Model yukle
     print(f"Model yukleniyor: {args.model}")
     model = YOLO(args.model)
 
-    # Egitim
-    print(f"Egitim basliyor: {args.epochs} epoch, imgsz={args.imgsz}")
-    _ = model.train(
+    print(f"Egitim basliyor: {args.epochs} epoch, imgsz={args.imgsz}, batch={args.batch}")
+    model.train(
         data=args.data,
         epochs=args.epochs,
         imgsz=args.imgsz,
         batch=args.batch,
         device=args.device,
         project="runs/detect",
-        name="ika_yolov8n",
-        patience=20,           # early stopping
+        name=args.name,
+        patience=20,
         save=True,
         save_period=10,
         plots=True,
-        # Augmentation
+        # Augmentation (Roboflow'da yapildiysa burada azaltilabilir)
         hsv_h=0.015,
         hsv_s=0.7,
         hsv_v=0.4,
@@ -78,21 +47,24 @@ def train(args):
         mixup=0.1,
     )
 
-    # En iyi model
-    best_path = Path("runs/detect/ika_yolov8n/weights/best.pt")
+    best_path = Path(f"runs/detect/{args.name}/weights/best.pt")
     print(f"\nEn iyi model: {best_path}")
 
-    # Validation
     print("\nValidation sonuclari:")
     metrics = model.val()
-    print(f"  mAP50:    {metrics.box.map50:.4f}")
-    print(f"  mAP50-95: {metrics.box.map:.4f}")
+    print(f"  mAP@0.5     : {metrics.box.map50:.4f}")
+    print(f"  mAP@0.5-0.95: {metrics.box.map:.4f}")
+
+    print("\nSinif bazli mAP@0.5 (dusuk olan sinifa veri ekle):")
+    for i, name in enumerate(metrics.names.values()):
+        per_class_map = metrics.box.maps[i] if i < len(metrics.box.maps) else 0.0
+        marker = " <-- DUSUK" if per_class_map < 0.60 else ""
+        print(f"  {name:20s}: {per_class_map:.3f}{marker}")
 
     return best_path
 
 
 def export_model(model_path: str, formats: list):
-    """Modeli farkli formatlara export et."""
     from ultralytics import YOLO
 
     model = YOLO(model_path)
@@ -102,45 +74,36 @@ def export_model(model_path: str, formats: list):
         if fmt == "onnx":
             model.export(format="onnx", imgsz=640, simplify=True)
         elif fmt == "engine":
-            # TensorRT INT8 (Jetson uzerinde calistirilmali)
-            model.export(
-                format="engine",
-                imgsz=640,
-                half=True,     # FP16
-                int8=True,     # INT8 quantization
-                device=0,
-            )
+            # TensorRT — Jetson uzerinde calistirilmali, Mac'te calismaz
+            model.export(format="engine", imgsz=640, half=True, device=0)
         print(f"  {fmt} export tamamlandi.")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="IKA 2026 YOLOv8 Egitim")
-    parser.add_argument("--model", default="yolov8n.pt", help="Base model")
-    parser.add_argument("--data", required=True, help="Dataset YAML dosyasi")
+    parser = argparse.ArgumentParser(description="IKA 2026 YOLOv8 Egitim (9 sinif)")
+    parser.add_argument("--model", default="yolov8n.pt",
+                        help="Base model (yolov8n.pt nano, Jetson Orin Nano icin onerilir)")
+    parser.add_argument("--data", default="datasets/ika_dataset.yaml",
+                        help="Dataset YAML (varsayilan ika_dataset.yaml, 9 sinif)")
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=16)
-    parser.add_argument("--device", default="0", help="GPU device (0, cpu)")
+    parser.add_argument("--device", default="0",
+                        help="GPU device: 0 (CUDA), mps (Apple), cpu")
+    parser.add_argument("--name", default="ika_v1",
+                        help="Run name (runs/detect/<name>)")
     parser.add_argument("--export", nargs="*", default=[],
                         choices=["onnx", "engine"],
-                        help="Export formatlari")
-    parser.add_argument("--create-yaml", type=str, default="",
-                        help="Dataset path verilirse YAML olusturur")
+                        help="Egitim sonrasi export formatlari")
 
     args = parser.parse_args()
 
-    # Opsiyonel: dataset YAML olustur
-    if args.create_yaml:
-        args.data = create_dataset_yaml(args.create_yaml)
-
-    # Egitim
     best_path = train(args)
 
-    # Export
     if args.export:
         export_model(str(best_path), args.export)
 
-    print("\nTamamlandi!")
+    print("\nTamamlandi.")
 
 
 if __name__ == "__main__":
