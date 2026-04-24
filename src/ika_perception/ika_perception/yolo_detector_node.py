@@ -1,9 +1,8 @@
 """
 YOLOv8 Nesne Algilama Node'u
 
-Kameradan gelen goruntulerde 9 sinif tespit eder (IKA_VeriSeti_Rehber.pdf sec.2):
-  cone, stop_sign, speed_sign, direction_sign, target,
-  barrier, moving_obstacle, ramp_sign, person
+Kameradan gelen goruntulerde 6 sinif tespit eder (ADR-002, sartname §6 sadik):
+  cone, stage_sign, stop_sign, target, barrier, moving_obstacle
 
 Ciktilar:
   /detections                    (vision_msgs/Detection2DArray)
@@ -44,23 +43,20 @@ def _get_model(model_path, device):
     return _yolo_model
 
 
-# 9 sinif - IKA_VeriSeti_Rehber.pdf sec.2 SINIF LISTESI tablosuna gore
+# 6 sinif - ADR-002 sartname §6 + Sekil-1 sadik (datasets/ika_dataset.yaml ile birebir)
 CLASS_NAMES = [
-    "cone",            # 0 - Trafik konisi/duba (Asama 5)
-    "stop_sign",       # 1 - Kirmizi DUR tabelasi (Asama 8)
-    "speed_sign",      # 2 - Hiz limiti tabelasi (Asama 11)
-    "direction_sign",  # 3 - Sag/sol/duz yon isareti (Asama 11)
-    "target",          # 4 - A3 beyaz/kirmizi atis hedefi (Asama 9)
-    "barrier",         # 5 - Yol kenari bariyer
-    "moving_obstacle", # 6 - 1m genislik 20cm/s hareketli engel (Asama 6)
-    "ramp_sign",       # 7 - Rampa baslangic isareti (Asama 8)
-    "person",          # 8 - Insan (acil durdurma)
+    "cone",            # 0 - §6.7 Trafik konisi (Asama 5)
+    "stage_sign",      # 1 - §6.2 Asama tabelasi 60cm yuvarlak, Arial Black 1-11 (Asama 1-11)
+    "stop_sign",       # 2 - §6.10 Rampa stop isareti, kirmizi yuvarlak "stop" (Asama 8, 10)
+    "target",          # 3 - §6.9 A3 beyaz/kirmizi atis hedefi (Asama 9)
+    "barrier",         # 4 - §6.1 Yol kenari bariyer
+    "moving_obstacle", # 5 - §6.8 Kayar engel 1m genislik, ±20cm/s (Asama 6)
 ]
 
 # Nav2 costmap'e engel olarak eklenmesi gereken siniflar (fiziksel engel olanlar)
-# Tabelalar (stop/speed/direction/ramp) FSM tetikleyicidir, costmap'e girmez.
+# Tabelalar (stage_sign, stop_sign) FSM tetikleyicidir, costmap'e girmez.
 # target atis hedefidir, engel degil.
-OBSTACLE_CLASSES = {"cone", "barrier", "moving_obstacle", "person"}
+OBSTACLE_CLASSES = {"cone", "barrier", "moving_obstacle"}
 
 
 class YoloDetectorNode(Node):

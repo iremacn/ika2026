@@ -1,10 +1,10 @@
-# IKA 2026 YOLOv8 Dataset Konfigurasyonu (sartname sadik 7 sinif)
+# IKA 2026 YOLOv8 Dataset Konfigurasyonu (sartname sadik 6 sinif)
 #
 # Otorite kaynak: 2026_Insansiz_Kara_Araci_Turkce_Sartname_Onarildi.pdf
 # Karar dokumani: docs/decisions/ADR-001-single-yolo-model.md
 #                 docs/decisions/ADR-002-spec-driven-class-list.md
 #
-# 7 sinif (sartname §6 nesne envanteri + Sekil-1 kusbakisi parkur):
+# 6 sinif (sartname §6 nesne envanteri + Sekil-1 kusbakisi parkur):
 #
 #   0: cone           - §6.7 Trafik konisi (75±5cm yukseklik, 40±10cm taban,
 #                       kirmizi-beyaz veya turuncu-beyaz)            [Asama 5]
@@ -33,13 +33,15 @@
 #   5: moving_obstacle- §6.8 Kayar engel (1m genislik, ±20cm/s git-gel) [Asama 6]
 #                       Hedef: 400+ ornek (video frame extract)
 #
-#   6: person         - Emniyet sinifi (her etapta aktif, acil fren)
-#                       Hedef: 300+ ornek (COCO subset)
-#
 # Sartnamede OLMAYAN, dataset'e konmayan siniflar (gerekce: ADR-002):
 #   - speed_sign:     §6.11 = "hizlanma parkuru" (30m ivme), hiz tabelasi YOK.
 #   - direction_sign: Sartnamede yon tabelasi gecmiyor.
 #   - ramp_sign:      Rampa gorunur, IMU pitch>15° ile algilanir (ayri tabela yok).
+#   - person:         Sartname §6 nesne envanterinde YOK. §6.13 + §6.15 parkur
+#                     izolasyonu + §7.8 acil durdurma butonu + BYS guvenlik
+#                     zinciri insan tespitini gereksiz kiliyor. LIDAR obstacle
+#                     layer (<1m mesafede nesne) + watchdog freni emniyeti
+#                     zaten sagliyor. ADR-002 Nisan-2 revizyonu: 7 -> 6 sinif.
 #
 # GORSEL AYIRT ETME KRITIK:
 #   stage_sign ve stop_sign ikisi de KIRMIZI YUVARLAK. Fark:
@@ -59,7 +61,7 @@ train: images/train
 val: images/val
 test: images/test
 
-nc: 7
+nc: 6
 names:
   0: cone
   1: stage_sign
@@ -67,4 +69,3 @@ names:
   3: target
   4: barrier
   5: moving_obstacle
-  6: person

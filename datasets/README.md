@@ -4,16 +4,17 @@ YOLOv8 eğitim verileri ve dataset konfigürasyonu.
 
 ## Otorite kaynaklar
 
-- **`ika_dataset.yaml`** — 9 sınıf tanımı (TYF'de teslim edilen sayı, geri dönüş yok)
-- **`docs/decisions/ADR-001-single-yolo-model.md`** — Tek model neden seçildi, sınıf başına hedef örnek sayıları
-- **`dökümanlar/İKA-2/Yazılım Algoritma/Dokümanlar/IKA_VeriSeti_Rehber.pdf`** — Resmi rehber (sınıf detayları, kaynak datasetler)
+- **`ika_dataset.yaml`** — 6 sınıf tanımı (ADR-002 Nisan-2 revizyonu: 9→7→6, şartname §6 sadık)
+- **`docs/decisions/ADR-001-single-yolo-model.md`** — Tek model neden seçildi
+- **`docs/decisions/ADR-002-spec-driven-class-list.md`** — Sınıf listesi otoritesi (6 sınıf)
+- **`dökümanlar/İKA-2/Yazılım Algoritma/Dokümanlar/IKA_VeriSeti_Rehber.pdf`** — Eski rehber (9 sınıf öneriyordu, ADR-002 ile değiştirildi)
 
 ## Klasör yapısı
 
 ```
 datasets/
 ├── README.md                  # bu dosya
-├── ika_dataset.yaml           # 9 sınıf tanımı (otorite)
+├── ika_dataset.yaml           # 6 sınıf tanımı (otorite, ADR-002)
 ├── train_yolov8.py            # eğitim scripti (lokal NVIDIA GPU veya Colab)
 ├── download_datasets.sh       # public dataset indirici (FSOCO + traffic signs)
 ├── raw/                       # dönüştürülmüş JPG (HEIC -> JPG sonucu, .gitignore)
@@ -39,21 +40,21 @@ python scripts/heic_to_jpg.py
 ### Adım 2 — Sınıf envanteri (Hikmet, ~1-2 sa)
 
 `datasets/raw/` altındaki fotoğrafları gözden geçir, hangi sınıfın yetersiz olduğunu çıkar.
-Eksik sınıflar (`target`, `ramp_sign`, `moving_obstacle` muhtemel) için:
+Eksik sınıflar (`barrier`, `moving_obstacle` kesin; `stage_sign` 1-11 numara kapsama, `target` mesafe varyasyonu) için:
 
 - **Public dataset**: `bash datasets/download_datasets.sh --fsoco` (cone)
 - **MacBook çekim**: `dökümanlar/.../macbook_veriset_rehber` adımları
-- **Roboflow Universe**: stop_sign, traffic_signs ara, CC-BY lisanslı al
+- **moving_obstacle**: Custom video çek → ffmpeg fps=2 frame extract
 
-Hedef sayılar: ADR-001 §3.
+Hedef sayılar: ADR-002 §"Sınıf Hedef Örnek Sayıları".
 
 ### Adım 3 — Roboflow upload + etiketleme (Hikmet + 1 yardımcı, ~2 gün)
 
 1. roboflow.com → ücretsiz hesap aç
 2. Yeni proje: `ika2026-perception`, Object Detection
 3. Tüm JPG'leri yükle (raw + ek çekimler + public)
-4. 9 sınıfı **ika_dataset.yaml ile birebir aynı sırada** tanımla (0=cone, ..., 8=person)
-5. Bbox çiz (W=yeni, 1-9=sınıf, Enter=kaydet)
+4. 6 sınıfı **ika_dataset.yaml ile birebir aynı sırada** tanımla (0=cone, 1=stage_sign, 2=stop_sign, 3=target, 4=barrier, 5=moving_obstacle)
+5. Bbox çiz (W=yeni, 1-6=sınıf, Enter=kaydet)
 
 **Etiket kalite kuralı**: bbox 3-5 piksel marjla nesneye otursun, kapalı nesne (>%50) etiketleme.
 
@@ -110,10 +111,10 @@ python scripts/export_tensorrt.py --weights models/best.pt
 | 3 | target | 800+ | §6.9, etap 9 | A3 beyaz/kırmızı, min 10m, atış hedefi |
 | 4 | barrier | 200+ | §6.1, her yer | 80±10cm, kırmızı-beyaz yol kenarı |
 | 5 | moving_obstacle | 400+ | §6.8, etap 6 | 1m genişlik, ±20 cm/s git-gel |
-| 6 | person | 300+ | emniyet | Her etap aktif, acil fren |
 
 **Çıkarılan sınıflar** (şartnamede yok, gerekçe ADR-002):
 - `speed_sign`, `direction_sign`, `ramp_sign` — şartnamede ve Şekil-1'de görünmüyor
+- `person` — §6 nesne envanterinde yok; §6.13+6.15 parkur izolasyonu + §7.8 hardware güvenlik donanımı (acil buton, BYS) yeterli; LIDAR <1m fren + watchdog fail-safe emniyeti sağlıyor
 
 **stage_sign özel pipeline**: YOLO bbox → crop → OCR (Tesseract veya küçük CNN) →
 `/fsm/current_stage` (1-11). Implementation: `src/ika_perception/sign_reader.py`.

@@ -44,7 +44,7 @@ TEKNOFEST 2026 İnsansız Kara Aracı yarışması için geliştirilen ROS 2 Hum
 - `src/ika_navigation/config/nav2_params.yaml` — costmap layers (static + obstacle + yolo + lane + inflation)
 - `src/ika_navigation/config/slam_params.yaml` — slam_toolbox online_async
 - `src/ika_sensor/config/ekf.yaml` — robot_localization füzyon (odom + IMU + GPS)
-- `datasets/ika_dataset.yaml` — YOLOv8 7 sınıf, **şartname §6 + Şekil-1 sadık** (cone, stage_sign, stop_sign, target, barrier, moving_obstacle, person). Karar: `docs/decisions/ADR-002-spec-driven-class-list.md`. Eski 9-sınıflı listeden speed/direction/ramp_sign çıkarıldı (şartnamede yok), stage_sign eklendi (§6.2 zorunlu).
+- `datasets/ika_dataset.yaml` — YOLOv8 6 sınıf, **şartname §6 + Şekil-1 sadık** (cone, stage_sign, stop_sign, target, barrier, moving_obstacle). Karar: `docs/decisions/ADR-002-spec-driven-class-list.md`. Eski 9-sınıflı listeden speed/direction/ramp_sign çıkarıldı (şartnamede yok), stage_sign eklendi (§6.2 zorunlu), person çıkarıldı (§6 envanterinde yok, §7.8 hardware güvenlik yeterli).
 - `docs/ktr/KTR_v0.md` — KTR raporu taslağı (1 Haziran teslim)
 
 ## Otorite Kaynaklar (drift olursa hangisine güven)
@@ -53,7 +53,7 @@ Dökümanlar `dökümanlar/` altında **yerel arşiv** (gitignore'da, push edilm
 
 1. **`İKA-2/Yazılım Algoritma/Dokümanlar/IKA_Algoritma_Listesi.pdf`** — sayısal parametreler için tek doğru kaynak
 2. **`İKA-2/Yazılım Algoritma/Dokümanlar/IKA_TYF_Yazilim_Taslak.pdf`** — TYF'de teslim edilmiş yazılım vaadi (19 sayfa, 31 Mart teslim)
-3. **`İKA-2/Yazılım Algoritma/Dokümanlar/IKA_VeriSeti_Rehber.pdf`** — YOLOv8 dataset (eski 9 sınıf önerisi; ADR-002 ile şartname §6 + Şekil-1 sadık 7 sınıfa indirildi)
+3. **`İKA-2/Yazılım Algoritma/Dokümanlar/IKA_VeriSeti_Rehber.pdf`** — YOLOv8 dataset (eski 9 sınıf önerisi; ADR-002 ile şartname §6 + Şekil-1 sadık 6 sınıfa indirildi — 9→7→6, person §7.8 hardware güvenlik ile karşılandı)
 4. **`İKA-2/Yazılım Algoritma/Dokümanlar/IKA_Yazilim_v3.pdf`** — faz/ekip planı
 5. **`2026_İnsansız_Kara_Aracı_Türkçe_Şartname_Onarıldı_ObswR.pdf`** — TEKNOFEST resmi şartname
 6. **`YAPILACAKLAR_PLANI.md`** — 810 satır resmi yol haritası (donanım kurulum sıralaması)
@@ -128,7 +128,7 @@ CI: `.github/workflows/build.yml` her PR'da flake8 + colcon build/test koşturuy
 ## Geliştirme Notları
 
 - **Topic adlandırma**: 3 kamera = `/camera/{front,aim,rear}/image_raw`. Tek `/camera/image_raw` kullanma.
-- **YOLO sınıfları**: **7** (ADR-002, şartname §6 + Şekil-1 sadık). Eski 9-sınıflı plandan `speed_sign`, `direction_sign`, `ramp_sign` çıkarıldı (şartnamede yok). `stage_sign` (§6.2, 60cm yuvarlak numaralı tabela, OCR ile 1-11) ve `stop_sign` (§6.10, etap 8/10 rampa girişinde "stop" yazılı kırmızı yuvarlak — Şekil-1'de teyit) korundu. TYF tutarsızlığı KTR §5'te savunulur.
+- **YOLO sınıfları**: **6** (ADR-002 Nisan-2 revizyonu, şartname §6 + Şekil-1 sadık). Eski 9-sınıflı plandan `speed_sign`, `direction_sign`, `ramp_sign` çıkarıldı (şartnamede yok), sonra `person` da çıkarıldı (§6 envanterinde yok, §7.8 hardware güvenlik donanımı zaten mevcut). `stage_sign` (§6.2, 60cm yuvarlak numaralı tabela, OCR ile 1-11) ve `stop_sign` (§6.10, etap 8/10 rampa girişinde "stop" yazılı kırmızı yuvarlak — Şekil-1'de teyit) korundu. TYF tutarsızlığı KTR §5'te savunulur.
 - **moving_obstacle**: Hem YOLO sınıfı hem LIDAR füzyonu — PDF'lerin ortak gereği.
 - **Fren mantığı**: 24V NC (LOW=fren aktif, HIGH=fren çözüldü, fail-safe). Watchdog fail'de Teensy fren'i otomatik aktive eder.
 - **BYS**: Donanımsal AND gate — RF heartbeat + Jetson health (10 Hz GPIO pin 11) + fiziksel buton. Teensy `bys_heartbeat_tick` 50ms HIGH/50ms LOW.

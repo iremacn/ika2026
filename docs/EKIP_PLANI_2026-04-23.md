@@ -133,8 +133,8 @@ python3 scripts/tune_pid.py    # yoksa Ziegler-Nichols manuel
 
 ### B.1 — YOLOv8 dataset etiketleme (Hikmet + 1 yardımcı, 28 Nis - 3 May, 5 gün)
 
-**Sınıf listesi: ADR-002 sadık 7 sınıf** (`datasets/ika_dataset.yaml`):
-`cone, stage_sign, stop_sign, target, barrier, moving_obstacle, person`
+**Sınıf listesi: ADR-002 sadık 6 sınıf** (`datasets/ika_dataset.yaml`, Nisan-2 revizyonu):
+`cone, stage_sign, stop_sign, target, barrier, moving_obstacle`
 
 ```bash
 # 1. HEIC → JPG dönüşüm
@@ -149,13 +149,14 @@ python3 scripts/heic_to_jpg.py
 
 # 3. Public dataset birleştir (eksik sınıflar için):
 export ROBOFLOW_API_KEY="..."
-bash datasets/download_datasets.sh --fsoco --traffic-signs
-# cone (FSOCO 9.467), person (COCO subset), stop_sign için traffic sign dataset
+bash datasets/download_datasets.sh --fsoco
+# cone (FSOCO 9.467). stop_sign için YUVARLAK "stop" gerekli - public trafik tabelaları sekizgen
+# olduğu için uyumsuz; kendi Colab eğitimi (yuvarlak A4 print) yapılacak.
 
 # 4. Roboflow projesi (https://roboflow.com)
 #    - "ika2026-perception" projesi, Object Detection
 #    - Tüm JPG'leri yükle (raw + custom + public)
-#    - 7 sınıfa etiketle (ika_dataset.yaml ile birebir sıra)
+#    - 6 sınıfa etiketle (ika_dataset.yaml ile birebir sıra)
 #    - DİKKAT: stage_sign ve stop_sign ikisi de kırmızı yuvarlak — karıştırma!
 #      stage_sign = büyük SAYI (1-11), stop_sign = "stop" YAZISI
 #    - Augmentation: HFlip, ±15° rotate, ±%25 brightness/saturation, blur 1.5px

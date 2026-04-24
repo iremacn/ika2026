@@ -1,12 +1,14 @@
-# ADR-002: Şartname Sadık Sınıf Listesi (7 sınıf)
+# ADR-002: Şartname Sadık Sınıf Listesi (6 sınıf)
 
-**Durum**: Kabul edildi (2026-04-23, aynı gün revize edildi)
+**Durum**: Kabul edildi (2026-04-23, aynı gün iki kez revize edildi)
 **Tarih**: 2026-04-23
 **Karar veren**: Metehan (takım lideri)
 **Bağlam**: Sprint B dataset eğitimi başlangıcı
 **Üst-üste**: ADR-001 (tek model kararı korunur)
 
-> **Revizyon notu (2026-04-23)**: Bu ADR ilk yazıldığında 6 sınıf önerisiydi (`stop_sign` çıkarılmıştı). Şartname Şekil-1 kuşbakışı parkur görseli ve §6.10 satır 814-815 yeniden incelendiğinde **etap 8 ve 10 başlangıcında kırmızı yuvarlak 'stop' işaretleri bulunduğu** tespit edildi. `stop_sign` geri eklendi, **nihai 7 sınıf**.
+> **Revizyon tarihçesi (2026-04-23, iki aşama)**:
+> 1. **İlk yazım (9 → 7)**: `speed_sign`, `direction_sign`, `ramp_sign` çıkarıldı (şartnamede yok). İlk taslakta `stop_sign` de çıkarılmıştı (6 sınıf); Şekil-1 ve §6.10 satır 814-815 yeniden incelenince etap 8 ve 10'da kırmızı yuvarlak "stop" işaretleri tespit edildi → `stop_sign` geri eklendi (7 sınıf).
+> 2. **İkinci revizyon (7 → 6, aynı gün akşam)**: `person` çıkarıldı. Şartname §6 nesne envanterinde (6.1-6.12) insan tespiti yok; §6.13 "yarışacağı alan izleyicilerden kısmen izole" + §6.15 "takım üyesi ve danışmanı haricinde kimse bulunamayacaktır" + §7.8 acil durdurma butonu zorunluluğu → parkurda insan senaryosu şartname kapsamı dışı. Emniyet zaten 4 katmanlı (LIDAR <1m fren + watchdog fail-safe + acil durdurma butonu + BYS heartbeat). Kullanıcı onayı ile 6 sınıfa indirildi.
 
 ## Bağlam
 
@@ -18,18 +20,17 @@ Dataset toplama hazırlığı sırasında şartname (`2026_İnsansız_Kara_Arac�
 
 ## Karar
 
-Sınıf listesi şartname §6 nesne envanteri + Şekil-1 parkur görseli ile **birebir** hizalanır. **9 → 7 sınıf**.
+Sınıf listesi şartname §6 nesne envanteri + Şekil-1 parkur görseli ile **birebir** hizalanır. **9 → 6 sınıf** (iki aşamada: önce 9→7, sonra 7→6).
 
 ```yaml
-nc: 7
+nc: 6
 names:
   0: cone              # §6.7
-  1: stage_sign        # §6.2 - YENİ, OCR ile 1-11 numara okunur
+  1: stage_sign        # §6.2 - OCR ile 1-11 numara okunur
   2: stop_sign         # §6.10 + Şekil-1 - rampa girişlerinde (etap 8, 10)
   3: target            # §6.9
   4: barrier           # §6.1
   5: moving_obstacle   # §6.8
-  6: person            # Emniyet
 ```
 
 ## Çıkarılan Sınıflar (gerekçe)
@@ -39,6 +40,7 @@ names:
 | `speed_sign` | YOK. §6.11 etap 11 = "hızlanma parkuru" (30m sıfırdan ivme). Hız tabelası bahsi yok, Şekil-1'de görünmüyor. | **Çıkarıldı** |
 | `direction_sign` | YOK. Şartname'de yön tabelası tanımı yok, Şekil-1'de görünmüyor. | **Çıkarıldı** |
 | `ramp_sign` | YOK. Rampa fiziksel olarak görünür. Ayrı uyarı tabelası Şekil-1'de yok. | **Çıkarıldı**. IMU pitch>15° ile algılanır. |
+| `person` | YOK. §6 nesne envanterinde insan tespiti yok. §6.13 "izleyicilerden kısmen izole", §6.15 "takım üyesi/danışman haricinde kimse bulunamayacaktır". Güvenlik §7.8'deki hardware (acil durdurma butonu, haberleşme kesintisi fren, BMS) ile sağlanıyor. | **Çıkarıldı** (7→6 revizyonu). Emniyet 4 katmanlı: LIDAR <1m fren + watchdog + acil buton + BYS heartbeat. |
 
 ## Korunan/Yeniden Eklenen Sınıflar
 
@@ -83,13 +85,12 @@ Satır 735-737:
 |----|-------|-------|--------|
 | 0 | cone | 600+ | FSOCO public + 536 HEIC |
 | 1 | stage_sign | **800+** | Custom çekim: 11 sayı × A3 print × 5 mesafe × 4 açı × 3 ışık (~660) + augment |
-| 2 | stop_sign | **400+** | Custom çekim: "stop" yazılı kırmızı yuvarlak print × 5 mesafe × 4 açı + public traffic sign dataset filtre |
+| 2 | stop_sign | **400+** | Custom çekim: "stop" yazılı kırmızı yuvarlak print × 5 mesafe × 4 açı (yuvarlak şekil, sekizgen değil) |
 | 3 | target | 800+ | Custom A3 hedef seansı |
 | 4 | barrier | 200+ | 536 HEIC içinde + 100 ek çekim |
 | 5 | moving_obstacle | 400+ | Custom video frame extract |
-| 6 | person | 300+ | COCO subset |
 
-**Toplam**: ~3500 görsel (önceki 6-sınıflı planda ~3100, 9-sınıflı ilk planda ~3800).
+**Toplam**: ~3200 görsel (7-sınıflı planda ~3500 idi; person çıkarılınca 300 azaldı, 9-sınıflı ilk planda ~3800).
 
 ## DUR-KALK Mantığı (ÇİFT TETİK)
 
@@ -122,8 +123,8 @@ if current_stage in (8, 10):
 - Daha az sınıf = sınıf başına daha fazla örnek = **mAP daha yüksek**
 
 **Negatif / risk**
-1. **TYF tutarsızlığı**: TYF (31 Mart) 9 sınıf vaat etti, şimdi 7.
-   → **Azaltma**: KTR §5'te açıklama notu, "şartname uyumu için revize".
+1. **TYF tutarsızlığı**: TYF (31 Mart) 9 sınıf vaat etti, şimdi 6.
+   → **Azaltma**: KTR §5'te açıklama notu, "şartname §6 nesne envanteri ile birebir uyum için revize; person sınıfı §7.8 hardware güvenlik donanımı ile karşılandığı için çıkarıldı".
 2. **stage_sign + stop_sign görsel benzerliği** → YOLO karıştırabilir.
    → **Azaltma**: Etiketleme kalite kuralı + confusion matrix analizi + gerekirse post-processing (stage_sign bbox'ta sayı OCR çıkıyorsa stage_sign, çıkmıyorsa stop_sign).
 3. **stop_sign için public data az** (Türkiye'de kırmızı yuvarlak + "stop" yazılı standart trafik tabelası yok, 8'li DUR var).
@@ -134,12 +135,13 @@ if current_stage in (8, 10):
 ## Alternatifler (reddedildi)
 
 - **9 sınıfı koru (TYF sadık)**: TYF uyumlu kalır ama 3 sınıf (speed/direction/ramp) için boşa veri toplama riski + dataset dengesizliği artar. Reddedildi.
-- **6 sınıf (stop_sign çıkarılmış ilk ADR-002)**: Şartname Şekil-1 gerçeği ile uyumsuz. **Aynı gün revize edildi**.
+- **6 sınıf (stop_sign çıkarılmış ilk ADR-002)**: Şartname Şekil-1 gerçeği ile uyumsuz (farklı 6 sınıf listesi idi). **Aynı gün revize edildi** (7'ye çıkıldı, sonra person çıkarılarak tekrar 6'ya düşüldü ama farklı 6).
+- **7 sınıf (person korunmuş)**: Otonom araç best-practice diye eklenmişti. Şartnamede zorunluluk yok, parkur §6.13+6.15 ile izole, §7.8 hardware güvenlik (acil durdurma + BYS) yeterli. LIDAR + watchdog ile insan da obstacle layer'da yakalanır. Reddedildi (7→6).
 - **stop_sign için sadece IMU+odom (dataset'te yok)**: Şartname "stop ifadeleri ile gösterilmiştir" açıkça yazılı tabela diyor, görmezden gelmek juri savunmasında zayıf. Reddedildi.
 
 ## Bağlı dökümanlar
 
-- `datasets/ika_dataset.yaml` — 7 sınıf
+- `datasets/ika_dataset.yaml` — 6 sınıf
 - `docs/decisions/ADR-001-single-yolo-model.md` — tek model
 - `src/ika_perception/sign_reader.py` — stage_sign OCR + stop_sign template match
 - `src/ika_fsm/state_machine.py` — DUR-KALK çift tetik (YOLO + IMU + odom)

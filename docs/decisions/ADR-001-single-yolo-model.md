@@ -5,11 +5,14 @@
 **Karar veren**: Metehan (takım lideri), Hikmet (perception sorumlu)
 **Bağlam**: KTR'ye 39 gün, Sprint B dataset eğitimi başlangıcı
 
-> **NOT (2026-04-23 revize)**: Sınıf sayısı bu ADR yazıldıktan kısa süre sonra
-> ADR-002 (`docs/decisions/ADR-002-spec-driven-class-list.md`) ile **9 → 6**
-> sınıfa indirildi. Bu dokümanın "tek model" ve "etap başına model değil"
-> kararı **geçerlidir**. Sınıf listesi ve hedef örnek sayıları için **ADR-002
-> otorite**dir; bu dokümandaki sınıf bölümleri tarihsel referans olarak kalır.
+> **NOT (2026-04-23 revize, iki aşama)**: Sınıf sayısı bu ADR yazıldıktan kısa
+> süre sonra ADR-002 (`docs/decisions/ADR-002-spec-driven-class-list.md`) ile
+> **9 → 7** sınıfa indirildi (speed/direction/ramp_sign çıkarıldı), ardından
+> aynı gün **7 → 6** revize edildi (person çıkarıldı — şartname §6 nesne
+> envanterinde yok, §7.8 hardware güvenlik donanımı zaten mevcut). Bu
+> dokümanın "tek model" ve "etap başına model değil" kararı **geçerlidir**.
+> Sınıf listesi ve hedef örnek sayıları için **ADR-002 otorite**dir; bu
+> dokümandaki sınıf bölümleri tarihsel referans olarak kalır.
 
 ## Bağlam
 

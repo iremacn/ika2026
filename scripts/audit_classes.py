@@ -16,7 +16,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-# ADR-002 hedef ornek sayilari (sartname sadik 7 sinif)
+# ADR-002 hedef ornek sayilari (sartname sadik 6 sinif)
+# Nisan-2 revizyonu: person cikarildi (sartname §6 envanterinde yok, guvenlik
+# LIDAR + BYS + acil durdurma butonu ile saglaniyor).
 TARGET_COUNTS = {
     "cone": 600,
     "stage_sign": 800,    # Numarali asama tabelasi (1-11), OCR ile okunur
@@ -24,7 +26,6 @@ TARGET_COUNTS = {
     "target": 800,
     "barrier": 200,
     "moving_obstacle": 400,
-    "person": 300,
 }
 
 
