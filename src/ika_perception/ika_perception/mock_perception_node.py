@@ -1,18 +1,23 @@
 """
-Mock Perception Node - Simulasyon icin sahte algilama
+Mock Perception Node - Simulasyon icin sahte algilama (ADR-002 6-sinif uyumlu)
 
-Gercek YOLO/Lane/Sign node'lari yerine koordinat bazli
-sahte algilama yapar. Aracin odom pozisyonuna gore
-parkurdaki objelerin yakininda ilgili topic'lere publish eder.
+Gercek YOLO/Lane/Sign node'lari yerine koordinat bazli sahte algilama yapar.
+Aracin odom pozisyonuna gore parkurdaki objelerin yakininda ilgili
+topic'lere publish eder.
+
+Yayinlanan topicler (gercek node'larla ayni):
+  /detections                   vision_msgs/Detection2DArray  (YOLO formati)
+  /perception/obstacle_cloud    sensor_msgs/PointCloud2       (Nav2 costmap)
+  /perception/obstacle_points   sensor_msgs/PointCloud2       (alias)
+  /sign/command                 std_msgs/String               (stage_sign + stop)
+  /mock/target_detected         std_msgs/Bool                 (atis tetigi)
+
+ADR-002 6 sinif:
+  cone, stage_sign, stop_sign, target, barrier, moving_obstacle
 
 Kullanim:
-  ros2 run ika_perception mock_perception --ros-args \
-    -p objects_yaml:=path/to/mock_objects.yaml
-
-Topic ciktilari (gercek node'larla ayni):
-  /perception/obstacle_cloud (PointCloud2)
-  /sign/command (String)
-  /fsm/command (String) - atis modu tetikleme
+  ros2 run ika_perception mock_perception --ros-args \\
+    -p objects_yaml:=/path/to/mock_objects.yaml
 """
 
 import math
@@ -24,25 +29,66 @@ from nav_msgs.msg import Odometry
 from sensor_msgs.msg import PointCloud2, PointField
 from std_msgs.msg import Header, String, Bool
 
+try:
+    from vision_msgs.msg import Detection2DArray, Detection2D, ObjectHypothesisWithPose
+    _HAS_VISION_MSGS = True
+except ImportError:
+    _HAS_VISION_MSGS = False
+
 import yaml
 
 
-# Varsayilan parkur objeleri (odom frame) - sartname bazli 4 sinif
-# Her obje: type, x, y, radius (algilama mesafesi)
+# ADR-002 sinif ID eslesmesi (datasets/ika_dataset.yaml ile birebir)
+CLASS_IDS = {
+    "cone": 0,
+    "stage_sign": 1,
+    "stop_sign": 2,
+    "target": 3,
+    "barrier": 4,
+    "moving_obstacle": 5,
+}
+
+# Nav2 costmap'e engel olarak giden siniflar (fiziksel engel)
+# stage_sign/stop_sign FSM tetikleyicidir, costmap'e girmez.
+# target atis hedefidir, engel degil.
+OBSTACLE_CLASSES = {"cone", "barrier", "moving_obstacle"}
+
+
+# ika_parkur_demo.world ile uyumlu varsayilan objeler
+# Her obje: type (ADR-002 sinif), x, y, radius (algilama mesafesi), value (opsiyonel)
 DEFAULT_OBJECTS = [
-    # Koni slalomu (sartname 6.7)
-    {"type": "cone", "x": 4.0, "y": -9.0, "radius": 3.0},
-    {"type": "cone", "x": 6.0, "y": -10.0, "radius": 3.0},
-    {"type": "cone", "x": 8.0, "y": -9.0, "radius": 3.0},
-    {"type": "cone", "x": 10.0, "y": -10.0, "radius": 3.0},
-    # Parkur asama tabelasi (sartname 6.2 - kirmizi daire + numara)
-    {"type": "parkur_sign", "x": -1.5, "y": -11.0, "radius": 3.0, "value": "5"},
-    {"type": "parkur_sign", "x": -2.5, "y": -15.0, "radius": 3.0, "value": "8"},
-    # Rampa stop isareti (sartname 6.10)
-    {"type": "stop_marking", "x": -1.0, "y": -18.5, "radius": 3.0},
-    # Atis hedefi (sartname 6.10)
-    {"type": "target", "x": 10.0, "y": -19.0, "radius": 5.0},
-    # NOT: moving_obstacle LIDAR + Nav2 ile algilanir, mock'a gerek yok
+    # ETAP 1: Baslangic tabelasi
+    {"type": "stage_sign", "x": 2.0, "y": 2.0, "radius": 5.0, "value": "1"},
+    {"type": "barrier", "x": 0.0, "y": 1.5, "radius": 3.0},
+    {"type": "barrier", "x": 0.0, "y": -1.5, "radius": 3.0},
+
+    # ETAP 5: Koni slalom
+    {"type": "stage_sign", "x": 6.0, "y": 2.0, "radius": 5.0, "value": "5"},
+    {"type": "cone", "x": 8.0, "y": 0.8, "radius": 4.0},
+    {"type": "cone", "x": 10.0, "y": -0.8, "radius": 4.0},
+    {"type": "cone", "x": 12.0, "y": 0.8, "radius": 4.0},
+    {"type": "cone", "x": 14.0, "y": -0.8, "radius": 4.0},
+
+    # ETAP 6: Hareketli engel
+    {"type": "stage_sign", "x": 17.0, "y": 2.0, "radius": 5.0, "value": "6"},
+    {"type": "moving_obstacle", "x": 19.0, "y": 0.0, "radius": 4.0},
+
+    # ETAP 8: Rampa + stop
+    {"type": "stage_sign", "x": 23.0, "y": 2.0, "radius": 5.0, "value": "8"},
+    {"type": "stop_sign", "x": 25.5, "y": 0.8, "radius": 4.0},
+
+    # ETAP 9: Atis hedefi
+    {"type": "stage_sign", "x": 38.0, "y": 2.0, "radius": 5.0, "value": "9"},
+    {"type": "target", "x": 52.0, "y": 0.0, "radius": 15.0},
+    {"type": "barrier", "x": 42.0, "y": 2.5, "radius": 3.0},
+    {"type": "barrier", "x": 42.0, "y": -2.5, "radius": 3.0},
+
+    # ETAP 10: Ikinci rampa + stop
+    {"type": "stage_sign", "x": 60.0, "y": 2.0, "radius": 5.0, "value": "10"},
+    {"type": "stop_sign", "x": 62.5, "y": 0.8, "radius": 4.0},
+
+    # ETAP 11: Bitis
+    {"type": "stage_sign", "x": 75.0, "y": 2.0, "radius": 5.0, "value": "11"},
 ]
 
 
@@ -54,6 +100,8 @@ class MockPerceptionNode(Node):
 
         self.declare_parameter("objects_yaml", "")
         self.declare_parameter("publish_rate", 10.0)
+        self.declare_parameter("image_width", 1280)
+        self.declare_parameter("image_height", 720)
 
         # Objeleri yukle
         yaml_path = self.get_parameter("objects_yaml").value
@@ -62,13 +110,17 @@ class MockPerceptionNode(Node):
         else:
             self.objects = DEFAULT_OBJECTS
 
+        self.image_width = self.get_parameter("image_width").value
+        self.image_height = self.get_parameter("image_height").value
+
         self.get_logger().info(
-            f"Mock perception: {len(self.objects)} obje tanimli"
+            f"Mock perception (ADR-002 6-sinif): {len(self.objects)} obje tanimli"
         )
         for obj in self.objects:
+            extra = f" value={obj.get('value')}" if "value" in obj else ""
             self.get_logger().info(
-                f"  {obj['type']} @ ({obj['x']:.1f}, {obj['y']:.1f}) "
-                f"r={obj['radius']:.1f}m"
+                f"  {obj['type']:15s} @ ({obj['x']:+6.1f}, {obj['y']:+6.1f}) "
+                f"r={obj['radius']:.1f}m{extra}"
             )
 
         # Arac pozisyonu
@@ -77,27 +129,40 @@ class MockPerceptionNode(Node):
         self.car_yaw = 0.0
         self.pose_received = False
 
-        # Cooldown: ayni objeyi surekli publish etmesin
+        # Cooldown: ayni tetikleyici mesaj ucuksek (stage/stop/target)
         self._last_trigger = {}  # obj_index -> timestamp
 
         # Subscribers
         self.create_subscription(Odometry, "/odom", self._odom_cb, 10)
 
-        # Publishers (gercek node'larla ayni topic isimleri)
+        # Publishers
         self.cloud_pub = self.create_publisher(
             PointCloud2, "/perception/obstacle_cloud", 10
         )
+        self.cloud_alias_pub = self.create_publisher(
+            PointCloud2, "/perception/obstacle_points", 10
+        )
         self.sign_pub = self.create_publisher(String, "/sign/command", 10)
         self.target_pub = self.create_publisher(Bool, "/mock/target_detected", 10)
+
+        if _HAS_VISION_MSGS:
+            self.detections_pub = self.create_publisher(
+                Detection2DArray, "/detections", 10
+            )
+        else:
+            self.detections_pub = None
+            self.get_logger().warn(
+                "vision_msgs yok - /detections Detection2DArray yayin atlanacak. "
+                "Kurulum: sudo apt install ros-humble-vision-msgs"
+            )
 
         # Ana dongu
         rate = self.get_parameter("publish_rate").value
         self.create_timer(1.0 / rate, self._tick)
 
-        self.get_logger().info("Mock perception node baslatildi.")
+        self.get_logger().info("Mock perception node baslatildi (6-sinif).")
 
     def _load_objects(self, yaml_path):
-        """YAML dosyasindan obje listesi yukle."""
         try:
             with open(yaml_path) as f:
                 data = yaml.safe_load(f) or {}
@@ -122,6 +187,16 @@ class MockPerceptionNode(Node):
         now_sec = self.get_clock().now().nanoseconds / 1e9
         obstacle_points = []
 
+        # /detections mesaj iskeleti
+        detections_array = None
+        header = Header()
+        header.stamp = self.get_clock().now().to_msg()
+        header.frame_id = "camera_front_link"
+
+        if self.detections_pub is not None:
+            detections_array = Detection2DArray()
+            detections_array.header = header
+
         for i, obj in enumerate(self.objects):
             dx = obj["x"] - self.car_x
             dy = obj["y"] - self.car_y
@@ -130,59 +205,109 @@ class MockPerceptionNode(Node):
             if dist > obj["radius"]:
                 continue
 
-            # Cooldown kontrolu (3 saniye)
-            last = self._last_trigger.get(i, 0.0)
-            if now_sec - last < 3.0:
+            # Araç yönüne göre nesne önümüzde mi?
+            rel_x, rel_y = self._world_to_body(dx, dy)
+            if rel_x < 0:  # Arkada — kamera görmez
                 continue
 
             obj_type = obj["type"]
 
-            if obj_type == "cone":
-                # Koniyi PointCloud2 engel olarak ekle (sartname 6.7)
-                rel_x, rel_y = self._world_to_body(dx, dy)
-                obstacle_points.append((rel_x, rel_y, 0.0))
-                self.get_logger().info(
-                    f"[MOCK] Koni algilandi @ dist={dist:.1f}m"
-                )
+            # 1) /detections (Detection2DArray) - YOLO formati
+            if detections_array is not None:
+                det = self._make_detection(obj_type, rel_x, rel_y, dist, header)
+                if det is not None:
+                    detections_array.detections.append(det)
 
-            elif obj_type == "parkur_sign":
-                # Parkur asama tabelasi (sartname 6.2)
+            # 2) Costmap obstacle cloud (fiziksel engel siniflari)
+            if obj_type in OBSTACLE_CLASSES:
+                obstacle_points.append((rel_x, rel_y, 0.0))
+
+            # 3) FSM tetikleyici topic'ler (cooldown'li)
+            last = self._last_trigger.get(i, 0.0)
+            if now_sec - last < 3.0:
+                continue
+
+            if obj_type == "stage_sign":
                 value = obj.get("value", "0")
                 msg = String()
-                msg.data = f"parkur_sign:{value}"
+                msg.data = f"stage_sign:{value}"
                 self.sign_pub.publish(msg)
                 self._last_trigger[i] = now_sec
                 self.get_logger().info(
-                    f"[MOCK] Parkur tabelasi: etap {value} @ dist={dist:.1f}m"
+                    f"[MOCK] stage_sign etap={value} @ dist={dist:.1f}m"
                 )
 
-            elif obj_type == "stop_marking":
-                # Rampa stop isareti (sartname 6.10)
+            elif obj_type == "stop_sign":
                 msg = String()
                 msg.data = "stop"
                 self.sign_pub.publish(msg)
                 self._last_trigger[i] = now_sec
                 self.get_logger().info(
-                    f"[MOCK] Stop isareti algilandi @ dist={dist:.1f}m"
+                    f"[MOCK] stop_sign @ dist={dist:.1f}m"
                 )
 
             elif obj_type == "target":
-                # Atis hedefi (sartname 6.10)
                 msg = Bool()
                 msg.data = True
                 self.target_pub.publish(msg)
                 self._last_trigger[i] = now_sec
                 self.get_logger().info(
-                    f"[MOCK] Atis hedefi algilandi @ dist={dist:.1f}m"
+                    f"[MOCK] target @ dist={dist:.1f}m"
                 )
 
-        # Engel noktalarini PointCloud2 olarak yayinla
+        # /detections yayinla
+        if detections_array is not None and detections_array.detections:
+            self.detections_pub.publish(detections_array)
+
+        # PointCloud2 yayinla
         if obstacle_points:
             cloud = self._make_cloud(obstacle_points)
             self.cloud_pub.publish(cloud)
+            self.cloud_alias_pub.publish(cloud)
+
+    def _make_detection(self, obj_type, rel_x, rel_y, dist, header):
+        """ObjeType -> Detection2D mesaji (bbox tahmini pinhole ile)."""
+        if not _HAS_VISION_MSGS:
+            return None
+        if obj_type not in CLASS_IDS:
+            return None
+
+        # Basit pinhole projeksiyon: focal = image_width (1 rad yaklasim)
+        # Nesne ~0.5m boyut varsayimi; bbox boyu = boyut/mesafe * focal
+        fx = float(self.image_width)
+        focal_m = max(dist, 1.0)
+
+        # Sinif bazli nesne boyut tahmini (m)
+        size_y_map = {
+            "cone": 0.75,
+            "stage_sign": 0.60,
+            "stop_sign": 0.40,
+            "target": 0.42,
+            "barrier": 0.80,
+            "moving_obstacle": 1.00,
+        }
+        nominal = size_y_map.get(obj_type, 0.5)
+        bbox_h = (nominal / focal_m) * fx
+        bbox_w = bbox_h * 0.6  # yaklasik oran
+
+        # Ekran merkezi offset: rel_y -> horizontal piksel
+        cx = self.image_width / 2.0 - (rel_y / focal_m) * fx
+        cy = self.image_height / 2.0  # merkeze yakin yerlestir
+
+        det = Detection2D()
+        det.header = header
+        det.bbox.center.position.x = float(cx)
+        det.bbox.center.position.y = float(cy)
+        det.bbox.size_x = float(bbox_w)
+        det.bbox.size_y = float(bbox_h)
+
+        hyp = ObjectHypothesisWithPose()
+        hyp.hypothesis.class_id = obj_type
+        hyp.hypothesis.score = max(0.6, 1.0 - dist / 30.0)  # uzaklastikça düser
+        det.results.append(hyp)
+        return det
 
     def _world_to_body(self, dx, dy):
-        """World frame delta -> body frame (aracin bakis yonune gore)."""
         cos_a = math.cos(-self.car_yaw)
         sin_a = math.sin(-self.car_yaw)
         bx = cos_a * dx - sin_a * dy
@@ -190,7 +315,6 @@ class MockPerceptionNode(Node):
         return bx, by
 
     def _make_cloud(self, points):
-        """PointCloud2 mesaji olustur (Nav2 costmap uyumlu)."""
         msg = PointCloud2()
         msg.header = Header()
         msg.header.stamp = self.get_clock().now().to_msg()

@@ -1,9 +1,9 @@
 import os
 
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetEnvironmentVariable
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command
+from launch.substitutions import Command, LaunchConfiguration, PythonExpression
 from launch_ros.parameter_descriptions import ParameterValue
 
 from launch_ros.actions import Node
@@ -19,17 +19,11 @@ def generate_launch_description():
     gazebo_models_dir = os.path.join(ws_root, "simulation", "gazebo", "models")
     gazebo_plugin_dir = os.path.join(ws_root, "install", "lib")
 
-    # Use the existing Gazebo world that already includes teknofest_parkur_u
-    # and the sliding obstacle:
-    #   simulation/gazebo/plugins/sliding_obstacle/worlds/sliding_obstacle.world
-    world_file = os.path.join(
-        ws_root,
-        "simulation",
-        "gazebo",
-        "plugins",
-        "sliding_obstacle",
-        "worlds",
-        "sliding_obstacle.world",
+    # World secimi - launch argumani ile degistirilebilir.
+    # Varsayilan: ika_parkur_demo.world (6-sinif kapsama, 11 etap basitlestirilmis).
+    # Eski legacy: simulation/gazebo/plugins/sliding_obstacle/worlds/sliding_obstacle.world
+    default_world = os.path.join(
+        ws_root, "simulation", "gazebo", "worlds", "ika_parkur_demo.world"
     )
 
     gazebo_model_path = SetEnvironmentVariable(
@@ -58,11 +52,17 @@ def generate_launch_description():
         value="",
     )
 
+    world_arg = DeclareLaunchArgument(
+        "world",
+        default_value=default_world,
+        description="Gazebo world dosyasi (default: ika_parkur_demo.world)",
+    )
+
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(gazebo_ros_dir, "launch", "gazebo.launch.py")
         ),
-        launch_arguments={"world": world_file, "verbose": "true"}.items(),
+        launch_arguments={"world": LaunchConfiguration("world"), "verbose": "true"}.items(),
     )
 
     # Robot description from xacro (expand macros so mesh_scale is numeric)
@@ -81,33 +81,35 @@ def generate_launch_description():
         parameters=[{"robot_description": robot_description}],
     )
 
+    spawn_x = DeclareLaunchArgument("spawn_x", default_value="0.0")
+    spawn_y = DeclareLaunchArgument("spawn_y", default_value="0.0")
+    spawn_z = DeclareLaunchArgument("spawn_z", default_value="0.2")
+    spawn_yaw = DeclareLaunchArgument("spawn_yaw", default_value="0.0")
+
     spawn_car = Node(
         package="gazebo_ros",
         executable="spawn_entity.py",
         name="spawn_ika_car",
         output="screen",
         arguments=[
-            "-entity",
-            "ika_car",
-            "-topic",
-            "robot_description",
-            "-x",
-            "29.344196",
-            "-y",
-            "21.818209",
-            "-z",
-            "1.683849",
-            "-R",
-            "0.0",
-            "-P",
-            "0.0",
-            "-Y",
-            "-1.57079632679",
+            "-entity", "ika_car",
+            "-topic", "robot_description",
+            "-x", LaunchConfiguration("spawn_x"),
+            "-y", LaunchConfiguration("spawn_y"),
+            "-z", LaunchConfiguration("spawn_z"),
+            "-R", "0.0",
+            "-P", "0.0",
+            "-Y", LaunchConfiguration("spawn_yaw"),
         ],
     )
 
     return LaunchDescription(
         [
+            world_arg,
+            spawn_x,
+            spawn_y,
+            spawn_z,
+            spawn_yaw,
             gazebo_model_path,
             gazebo_plugin_path,
             disable_model_db,
