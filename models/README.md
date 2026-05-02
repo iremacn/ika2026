@@ -1,38 +1,63 @@
-# IKA 2026 - YOLOv8 Modelleri
+# IKA 2026 — YOLOv8 Model Dosyaları
 
-Bu klasor egitilenYOLOv8 model dosyalarini icerir.
-Model dosyalari buyuk oldugu icin Git'e **eklenmez**, GitHub Releases ile paylasılır.
+Bu klasör eğitilmiş YOLO ağırlıklarını içerir. Model dosyaları **takım içi**
+dağıtılır; repo'ya commit'lenmez (`*.pt` `.gitignore`'da, public surface
+olmamalı — rakip TEKNOFEST takımları için sızıntı riski).
 
-## Model Yukleme (Jetson veya baska bilgisayar)
+## Beklenen dosyalar (ADR-004)
 
-```bash
-# En son modeli indir
-gh release download --repo iremacn/ika2026 --pattern "*.pt" --dir models/
+| Dosya | Boyut | Sınıf | İçerik |
+|---|---|---|---|
+| `cone_best.pt` | ~6 MB | 1 | `Cone` (model iç adı, config tarafında `cone`'a eşlenir) |
+| `barrier_best.pt` | ~6 MB | 1 | `barrier` |
+| `best-3.pt` | ~6 MB | 15 | `sign_01..sign_11`, `sign_11_end`, `sign_stop`, `slider`, `target` |
 
-# Belirli versiyon
-gh release download v0.1.0-model --repo iremacn/ika2026 --dir models/
-```
+## Dağıtım — Takım Içi (paylaşma kanalı)
 
-## Model Yukle (egitim sonrasi)
+Modeller **WhatsApp / Google Drive** ile takım üyelerine ulaştırılır.
+Public GitHub Release **kullanılmaz** (yarış öncesi sızıntı riski).
 
-```bash
-# best.pt'yi GitHub Release olarak yukle
-gh release create v0.1.0-model models/best.pt \
-  --repo iremacn/ika2026 \
-  --title "YOLOv8 v1 - ilk egitim" \
-  --notes "mAP50: XX%, 8 sinif, 100 epoch"
-```
+> **Drive klasör linki:** _(Metehan ekleyecek — paylaşım sonrası)_
+> **WhatsApp grup notu:** _(en son sürüm bilgisi)_
 
-## Dosyalar
-
-| Dosya | Aciklama |
-|-------|----------|
-| `best.pt` | En iyi YOLOv8 modeli (egitim sonrasi) |
-| `best.onnx` | ONNX export (platform bagimsiz) |
-| `best.engine` | TensorRT engine (Jetson'a ozel, orada olusturulur) |
-
-## TensorRT Donusum (Jetson uzerinde)
+## Dosyaları yerine koy
 
 ```bash
-python3 scripts/export_tensorrt.py --model models/best.pt --half
+# 3 .pt dosyasını models/ klasörüne yerleştir
+ls models/
+# Beklenen: cone_best.pt, barrier_best.pt, best-3.pt
 ```
+
+## Doğrulama (kurulum sonrası)
+
+```bash
+python3 -c "
+from ultralytics import YOLO
+for p in ['models/cone_best.pt', 'models/barrier_best.pt', 'models/best-3.pt']:
+    print(p, '->', YOLO(p).names)
+"
+```
+
+Beklenen çıktı:
+```
+models/cone_best.pt    -> {0: 'Cone'}
+models/barrier_best.pt -> {0: 'barrier'}
+models/best-3.pt       -> {0: 'sign_01', ..., 14: 'target'}  # 15 sınıf
+```
+
+## TensorRT Dönüşüm (Jetson Orin Nano üzerinde, hız için)
+
+```bash
+yolo export model=models/cone_best.pt    format=engine half=True
+yolo export model=models/barrier_best.pt format=engine half=True
+yolo export model=models/best-3.pt       format=engine half=True
+```
+
+Sonra `src/ika_perception/config/perception_params.yaml`'da `.pt` →
+`.engine` değiştir (multi-model loader otomatik tanır).
+
+## Bağlı dökümanlar
+
+- `docs/decisions/ADR-004-hikmet-ensemble.md` — 17 sınıflı ensemble mimari kararı
+- `src/ika_perception/config/perception_params.yaml` — model→sınıf mapping
+- `datasets/ika_dataset.yaml` — 15 sınıf manifest (best-3.pt için)
