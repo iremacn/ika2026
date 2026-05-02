@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""
+Saf-Python offline smoke test (ROS 2 ortamı GEREKMEZ).
+
+ROS modülleri stub'lanır, sadece pure-Python kritik mantık doğrulanır.
+colcon test'in tam karşılığı DEĞİL — entegrasyon testi için Docker veya
+Linux + ROS 2 Humble gerekir.
+
+Kapsama:
+  1. yolo_detector_node — _parse_model_spec, CLASS_NAMES tutarlılığı
+  2. sign_reader_node   — _class_to_command 13 senaryo
+  3. fsm_node           — State enum, _handle_tabela parkur_sign:end → YARIS_TAMAMLANDI
+  4. Config↔Model uyumu — perception_params.yaml ↔ best-3.pt names
+
+Çalıştırma:
+  python3 scripts/smoke_test_offline.py
+"""
+
+import os
+import sys
+import types
+import importlib.util
+from unittest.mock import MagicMock
+
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PASS = 0
+FAIL = 0
+
+
+def check(name, cond, detail=""):
+    global PASS, FAIL
+    if cond:
+        PASS += 1
+        print(f"  OK   {name}")
+    else:
+        FAIL += 1
+        print(f"  FAIL {name}  {detail}")
+
+
+def stub_ros_modules():
+    """ROS 2 paketlerini stub'la — import edilebilir hale gelsin."""
+    rclpy = types.ModuleType("rclpy")
+    rclpy.node = types.ModuleType("rclpy.node")
+
+    class _Node:
+        def __init__(self, *_, **__):
+            self._params = {}
+
+        def declare_parameter(self, name, default=None, *_a, **_k):
+            self._params[name] = default
+            return MagicMock(value=default)
+
+        def get_parameter(self, name):
+            return MagicMock(value=self._params.get(name))
+
+        def create_subscription(self, *_a, **_k):
+            return None
+
+        def create_publisher(self, *_a, **_k):
+            return MagicMock()
+
+        def create_timer(self, *_a, **_k):
+            return MagicMock()
+
+        def get_logger(self):
+            return MagicMock()
+
+        def get_clock(self):
+            clock = MagicMock()
+            clock.now.return_value.nanoseconds = 0
+            return clock
+
+        def destroy_node(self):
+            pass
+
+    rclpy.node.Node = _Node
+    rclpy.init = lambda *_a, **_k: None
+    rclpy.shutdown = lambda *_a, **_k: None
+    rclpy.spin = lambda *_a, **_k: None
+
+    sys.modules["rclpy"] = rclpy
+    sys.modules["rclpy.node"] = rclpy.node
+
+    # std_msgs / sensor_msgs / geometry_msgs / vision_msgs stub
+    for pkg in ("std_msgs", "sensor_msgs", "geometry_msgs", "vision_msgs"):
+        sys.modules[pkg] = types.ModuleType(pkg)
+        msg_mod = types.ModuleType(f"{pkg}.msg")
+        sys.modules[f"{pkg}.msg"] = msg_mod
+
+    msg_classes = {
+        "std_msgs.msg": ["String", "Bool", "Float32", "Header"],
+        "sensor_msgs.msg": ["Imu", "Image", "PointCloud2", "PointField"],
+        "geometry_msgs.msg": ["Twist", "Quaternion"],
+        "vision_msgs.msg": [
+            "Detection2DArray", "Detection2D", "ObjectHypothesisWithPose"
+        ],
+    }
+    for mod_name, cls_names in msg_classes.items():
+        for cls_name in cls_names:
+            cls = type(cls_name, (), {
+                "__init__": lambda self, **kw: self.__dict__.update(kw or {}),
+                "data": "",
+            })
+            setattr(sys.modules[mod_name], cls_name, cls)
+
+    # cv_bridge
+    cv_bridge = types.ModuleType("cv_bridge")
+    cv_bridge.CvBridge = MagicMock
+    sys.modules["cv_bridge"] = cv_bridge
+
+    # ika_fsm package path için sys.path ekle
+    sys.path.insert(0, os.path.join(REPO_ROOT, "src/ika_fsm"))
+    sys.path.insert(0, os.path.join(REPO_ROOT, "src/ika_perception"))
+
+
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ---------------------------------------------------------------------------
+def test_yolo_detector():
+    print("\n[1] yolo_detector_node")
+    yd = load_module(
+        "yolo_detector_node",
+        os.path.join(REPO_ROOT,
+                     "src/ika_perception/ika_perception/yolo_detector_node.py"),
+    )
+    # _parse_model_spec
+    p, c = yd._parse_model_spec("models/foo.pt:cone")
+    check("parse_model_spec basit", p == "models/foo.pt" and c == ["cone"])
+    p, c = yd._parse_model_spec(
+        "models/best-3.pt:sign_01,sign_02,target"
+    )
+    check("parse_model_spec çoklu", c == ["sign_01", "sign_02", "target"])
+    try:
+        yd._parse_model_spec("invalid_no_colon")
+        check("parse_model_spec geçersiz raises", False, "raise olmadı")
+    except ValueError:
+        check("parse_model_spec geçersiz raises", True)
+
+    # CLASS_NAMES
+    expected_17 = {
+        "cone", "barrier",
+        "sign_01", "sign_02", "sign_03", "sign_04", "sign_05",
+        "sign_06", "sign_07", "sign_08", "sign_09", "sign_10",
+        "sign_11", "sign_11_end", "sign_stop",
+        "slider", "target",
+    }
+    check("CLASS_NAMES 17 sınıf", len(yd.CLASS_NAMES) == 17,
+          f"got {len(yd.CLASS_NAMES)}")
+    check("CLASS_NAMES içerik birebir", set(yd.CLASS_NAMES) == expected_17,
+          f"diff={expected_17.symmetric_difference(set(yd.CLASS_NAMES))}")
+    check("OBSTACLE_CLASSES = {cone, barrier, slider}",
+          yd.OBSTACLE_CLASSES == {"cone", "barrier", "slider"})
+
+
+# ---------------------------------------------------------------------------
+def test_sign_reader():
+    print("\n[2] sign_reader_node")
+    sr = load_module(
+        "sign_reader_node",
+        os.path.join(REPO_ROOT,
+                     "src/ika_perception/ika_perception/sign_reader_node.py"),
+    )
+    fn = sr.SignReaderNode._class_to_command
+    cases = [
+        ("sign_01", "parkur_sign:1"),
+        ("sign_05", "parkur_sign:5"),
+        ("sign_10", "parkur_sign:10"),
+        ("sign_11", "parkur_sign:11"),
+        ("sign_11_end", "parkur_sign:end"),
+        ("sign_stop", "stop"),
+        ("cone", None),
+        ("barrier", None),
+        ("slider", None),
+        ("target", None),
+        ("sign_99", None),  # range dışı (>11)
+        ("sign_00", None),  # range dışı (<1)
+        ("garbage", None),
+    ]
+    for inp, exp in cases:
+        got = fn(inp)
+        check(f"_class_to_command({inp!r})", got == exp,
+              f"got={got!r} exp={exp!r}")
+
+
+# ---------------------------------------------------------------------------
+def test_fsm():
+    print("\n[3] fsm_node")
+    fsm_pkg_init = os.path.join(REPO_ROOT, "src/ika_fsm/ika_fsm/__init__.py")
+    if not os.path.exists(fsm_pkg_init):
+        # Boş __init__ değilse oluşturma — yine de import için dosya gerekir
+        pass
+
+    # Paketi import edelim (sys.path'e eklendi)
+    fsm = load_module(
+        "fsm_node_test",
+        os.path.join(REPO_ROOT, "src/ika_fsm/ika_fsm/fsm_node.py"),
+    )
+    State = fsm.State
+    check("State.YARIS_TAMAMLANDI var",
+          hasattr(State, "YARIS_TAMAMLANDI"))
+    # 7 top-level + 6 TAM_OTONOM substate + 1 YARI_OTONOM substate = 14
+    check("State sayısı 14", len(State) == 14,
+          f"got {len(State)}")
+
+    # FSMNode instance oluştur — ROS stub'lar sayesinde
+    node = fsm.FSMNode()
+
+    # _handle_tabela: parkur_sign:end → YARIS_TAMAMLANDI
+    node.state = State.TABELA_OKUMA
+    node.sign_command = "parkur_sign:end"
+    node._handle_tabela()
+    check("parkur_sign:end → YARIS_TAMAMLANDI",
+          node.state == State.YARIS_TAMAMLANDI,
+          f"got state={node.state.name}")
+    check("parkur_sign:end sign_command temizlendi",
+          node.sign_command == "")
+
+    # parkur_sign:5 → SERIT_TAKIP (etap girişi normal)
+    node.state = State.TABELA_OKUMA
+    node.sign_command = "parkur_sign:5"
+    node._handle_tabela()
+    check("parkur_sign:5 → SERIT_TAKIP",
+          node.state == State.SERIT_TAKIP)
+
+
+# ---------------------------------------------------------------------------
+def test_config_model_consistency():
+    print("\n[4] config↔model tutarlılığı")
+    try:
+        import yaml
+    except ImportError:
+        check("PyYAML kurulu", False, "pip install pyyaml")
+        return
+
+    cfg_path = os.path.join(
+        REPO_ROOT, "src/ika_perception/config/perception_params.yaml")
+    cfg = yaml.safe_load(open(cfg_path))
+    specs = cfg["yolo_detector"]["ros__parameters"]["models"]
+    check("3 model tanımlı", len(specs) == 3, f"got {len(specs)}")
+
+    # best-3.pt yerel mevcutsa names ile karşılaştır
+    best3 = os.path.join(REPO_ROOT, "models/best-3.pt")
+    if not os.path.exists(best3):
+        print("  SKIP best-3.pt yerel yok, model↔config karşılaştırma atlandı")
+        return
+
+    try:
+        import torch
+    except ImportError:
+        print("  SKIP torch yok, model isim doğrulaması atlandı")
+        return
+
+    ck = torch.load(best3, map_location="cpu", weights_only=False)
+    real_names = ck["model"].names
+    expected = [c.strip() for c in specs[2].split(":", 1)[1].split(",")]
+    mismatch = [(i, real_names[i], expected[i])
+                for i in range(len(expected)) if real_names[i] != expected[i]]
+    check("best-3.pt names ↔ config birebir", not mismatch,
+          f"mismatch={mismatch}")
+
+
+# ---------------------------------------------------------------------------
+def main():
+    print(f"IKA 2026 offline smoke test")
+    print(f"Repo: {REPO_ROOT}")
+    stub_ros_modules()
+
+    test_yolo_detector()
+    test_sign_reader()
+    test_fsm()
+    test_config_model_consistency()
+
+    total = PASS + FAIL
+    print(f"\n{'=' * 60}")
+    print(f"Sonuç: {PASS}/{total} geçti, {FAIL} başarısız")
+    return 0 if FAIL == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
