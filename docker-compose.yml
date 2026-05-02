@@ -1,0 +1,30 @@
+# IKA 2026 — Docker Compose: ROS 2 Humble build/test ortami
+#
+# Hizli kullanim:
+#   docker compose build              # imaji ilk seferde (~5-10 dk)
+#   docker compose run --rm ros       # default CMD: build + test + result
+#   docker compose run --rm ros bash  # interaktif kabuk
+#
+# Volume mount: workspace bind edilir — host'taki src/ degisikligi container'a
+# anlik yansir, --symlink-install ile yeniden build gerekmez (sadece launch).
+
+services:
+  ros:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ika2026-ros:humble
+    container_name: ika2026-ros
+    working_dir: /workspace
+    volumes:
+      # Host src degisikligi anlik yansisin
+      - ./src:/workspace/src
+      - ./datasets:/workspace/datasets:ro
+      - ./scripts:/workspace/scripts:ro
+      - ./docs:/workspace/docs:ro
+      # Build/install/log container icinde tutulur (host'a yazilmaz)
+    environment:
+      - ROS_DOMAIN_ID=42
+      - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+    network_mode: host
+    # CMD Dockerfile'da; override istersen `docker compose run --rm ros bash -lc "..."`
