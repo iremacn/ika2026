@@ -12,18 +12,12 @@ olmamalı — rakip TEKNOFEST takımları için sızıntı riski).
 | `barrier_best.pt` | ~6 MB | 1 | `barrier` |
 | `best-3.pt` | ~6 MB | 15 | `sign_01..sign_11`, `sign_11_end`, `sign_stop`, `slider`, `target` |
 
-## Dağıtım — Takım Içi (paylaşma kanalı)
+## Yerel Kurulum
 
-Modeller **WhatsApp / Google Drive** ile takım üyelerine ulaştırılır.
-Public GitHub Release **kullanılmaz** (yarış öncesi sızıntı riski).
-
-> **Drive klasör linki:** _(Metehan ekleyecek — paylaşım sonrası)_
-> **WhatsApp grup notu:** _(en son sürüm bilgisi)_
-
-## Dosyaları yerine koy
+Modeller `.gitignore`'da — git'e girmez. Yerel makinede `models/` klasöründe
+tutulur. Public GitHub Release **kullanılmaz** (yarış öncesi sızıntı riski).
 
 ```bash
-# 3 .pt dosyasını models/ klasörüne yerleştir
 ls models/
 # Beklenen: cone_best.pt, barrier_best.pt, best-3.pt
 ```
