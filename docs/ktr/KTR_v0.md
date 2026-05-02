@@ -90,21 +90,43 @@
 
 ## 4. BİLGİSAYAR GÖRÜSÜ
 
-### 4.1 YOLOv8
-- **YOLOv8n**, TensorRT INT8 export
-- **4 sınıf** (şartname bazlı): cone, target, parkur_sign, stop_marking
-- **NOT**: `moving_obstacle` (kayar engel) LIDAR + Nav2 fusion ile algılanır — YOLO'dan çıkarıldı
-- Hedef: **mAP50 > 85 %**, **inference < 33 ms (>30 FPS)**
-- Çıktı: `/perception/obstacle_cloud` (PointCloud2) → Nav2 costmap
+### 4.1 YOLOv8 — 3-Modelli Ensemble (ADR-004)
+
+**Mimari sapma (ADR-001..004 zinciri):** TYF (31 Mart) tek model 9 sınıf vaat etti. Sonra şartname §6 + Şekil-1 ile birebir hizalanma için **ADR-002** (6 sınıf), **ADR-003** (`moving_obstacle` LIDAR-only, 5 sınıf) ve nihayet Hikmet'in eğitim çıktısına göre **ADR-004** (3-modelli ensemble, **17 sınıf**) kabul edildi.
+
+**Modeller:**
+
+| Dosya | Sınıf | Görev |
+|---|---|---|
+| `models/cone_best.pt` | 1 (`cone`) | §6.7 trafik konisi uzman modeli |
+| `models/barrier_best.pt` | 1 (`barrier`) | §6.1 yol kenarı bariyer |
+| `models/best-3.pt` | 15 | `sign_01..sign_11`, `sign_11_end`, `sign_stop`, `slider`, `target` |
+
+**§6.2 mantığı (Şekil-1'de teyit):** Her etap için **2 tabela** var — "etap girişi" (düz numara) ve "etap bitişi" (üzeri kırmızı çizgili numara). `sign_11_end` = etap 11 bitişi = **yarış sonu tetikleyici** (FSM `YARIS_TAMAMLANDI` state).
+
+**Etap algılama:** OCR yerine **doğrudan sınıflandırma** (`sign_NN`). OCR güvenilmezliği (uzak mesafe + açı + ışık varyasyonunda <%70) eğitime taşındı.
+
+- **YOLOv8n** mimari, **TensorRT INT8** export hedefi (Jetson Orin Nano 8GB, 3 model paralel)
+- Hedef: **mAP50 > 85 %** (her model için), **toplam inference < 33 ms (>30 FPS)**
+- Çıktı: `/detections` (Detection2DArray, 17 sınıf birleşik), `/perception/obstacle_cloud` (PointCloud2 — `cone, barrier, slider`) → Nav2 costmap
+
+**Slider çift kayıt (ADR-003 revizyonu):** §6.8 kayar engel hem LIDAR tracker hem kamera (`slider`) ile algılanır. LIDAR primary (geometri + hareket bilgisi), kamera secondary (FOV/occlusion redundancy).
 
 ### 4.2 Lane Detection
 - HSV beyaz/sarı maske → **Canny 75-150** → HoughLinesP → merkez şerit + sanal duvar PointCloud2
 - Nav2 costmap'e semi-statik katman
 
-### 4.3 Sign Reader (OCR)
-- YOLO tabela tespiti → ROI crop → EasyOCR (GPU) veya Tesseract (CPU fallback)
-- **Komut tipleri**: `parkur_sign:N` (etap numarası), `stop` (rampa DUR), `speed_limit:K` (PID max_velocity güncelleme)
-- 3 saniye cooldown (aynı tabelayı tekrar okumamak için)
+### 4.3 Sign Reader (YOLO-Based, OCR'sız)
+
+**ADR-004 sonrası refactor:** OCR/HSV pipeline tamamen kaldırıldı. Node `/detections` (Detection2DArray) dinler, sınıf adlarını FSM komutuna çevirir.
+
+| YOLO sınıfı | `/sign/command` çıktısı | Anlam |
+|---|---|---|
+| `sign_01..sign_11` | `parkur_sign:N` | Etap N başladı |
+| `sign_11_end` | `parkur_sign:end` | **Yarış sonu** → FSM `YARIS_TAMAMLANDI` |
+| `sign_stop` | `stop` | Rampa DUR (§6.10, etap 8/10) |
+
+3 saniye cooldown korundu. `speed_limit` komut tipi YOLO ensemble'da olmadığı için şu an üretilmez (FSM handler ileriye dönük korunuyor).
 
 ---
 
@@ -115,8 +137,10 @@
 BASLANGIC_KONTROL → BEKLEME_IDLE → ┬→ MANUEL_MOD     (1. Koşu)
                                     ├→ YARI_OTONOM   (2. Koşu, atışta operatör handover)
                                     └→ TAM_OTONOM    (3. Koşu, alt FSM)
-                       ↓
-                  ACIL_DURDURMA (her yerden)
+                       ↓                              ↓
+                  ACIL_DURDURMA (her yerden)    YARIS_TAMAMLANDI
+                                                (sign_11_end → terminal,
+                                                 fren kilitli, ADR-004)
 ```
 
 ### 5.2 BASLANGIC_KONTROL Alt Akış
@@ -130,7 +154,8 @@ SERIT_TAKIP, ENGEL_ALGILAMA, TABELA_OKUMA, RAMPA_MODU, ATIS_MODU, HIZLANMA
 |-------------|-------------|
 | `/run_mode = "manuel"/"yari_otonom"/"tam_otonom"` | İlgili top-level |
 | IMU pitch > 15° | RAMPA_MODU |
-| `/sign/command` (parkur_sign/stop/speed_limit) | TABELA_OKUMA |
+| `/sign/command` (parkur_sign:N / stop) | TABELA_OKUMA |
+| `/sign/command = parkur_sign:end` (sign_11_end) | **YARIS_TAMAMLANDI** (terminal, fren kilitli) |
 | YOLO target tespiti (yari_otonom) | HANDOVER_OPERATOR |
 | YOLO target (tam_otonom) | ATIS_MODU |
 | `/emergency_stop=true` | ACIL_DURDURMA |
@@ -205,14 +230,18 @@ SERIT_TAKIP, ENGEL_ALGILAMA, TABELA_OKUMA, RAMPA_MODU, ATIS_MODU, HIZLANMA
 ### 10.1 Birim Testleri
 | Paket | Test Sayısı | Durum |
 |-------|-------------|-------|
-| ika_perception | 17 (lane detector pipeline) | ✅ geçiyor |
+| ika_perception | 17 (lane detector pipeline) + 13 (sign_reader `_class_to_command` smoke) | ✅ geçiyor |
 | ika_control | 4 (teleop bridge) | ✅ geçiyor |
-| ika_fsm | _____ (test_fsm.py) | _____ |
+| ika_fsm | test_fsm.py — `test_parkur_sign_end_terminates_race` dahil | ✅ saf-Python smoke geçti, `colcon test` Linux'ta doğrulanacak |
 | ika_sensor | _____ (test_sensor_health.py) | _____ |
 | ika_navigation | 10 (haversine, delta, tolerans) | ✅ geçiyor |
 | ika_shooting | 13 (PID, target, retry) | ✅ geçiyor |
 | ika_msgs | 7 (msg dosya formatı) | ✅ geçiyor |
 | Teensy firmware | 12 (PID C++) | ✅ geçiyor |
+
+**Offline smoke test** (`scripts/smoke_test_offline.py`): ROS 2 ortamı olmadan saf-Python ile **26/26** kritik yol doğrulaması — yolo_detector multi-model parsing, sign_reader 13 senaryo, fsm `parkur_sign:end → YARIS_TAMAMLANDI`, config↔best-3.pt names birebir uyum. Mac/Windows üzerinde `python3 scripts/smoke_test_offline.py` ile koşar.
+
+**Docker test ortamı** (`Dockerfile` + `docker-compose.yml`): ROS 2 Humble base + ament + vision_msgs/cv_bridge/rclpy. Mac/Windows üzerinde `./scripts/docker_test.sh` ile `colcon build --symlink-install && colcon test` çalıştırır (GPU yok, YOLO inference için Jetson gerekir).
 
 ### 10.2 Simülasyon Testleri
 | Test | Sonuç | Tarih |
@@ -233,7 +262,10 @@ SERIT_TAKIP, ENGEL_ALGILAMA, TABELA_OKUMA, RAMPA_MODU, ATIS_MODU, HIZLANMA
 |------|----------|------|-------|
 | Sensor arızası | Orta | Yüksek | EKF 2/3 sensörle çalışır + sensor_health uyarı |
 | GPS RTK sinyal kaybı | Düşük | Orta | SLAM + encoder fallback (EKF kovaryans threshold) |
-| YOLOv8 false positive | Orta | Orta | Conf threshold + 4-sınıf sadeleştirme |
+| YOLOv8 false positive | Orta | Orta | Conf threshold + per-class uzman model (cone, barrier ayrı) |
+| 3-modelli ensemble FPS düşük (Jetson Orin Nano 8GB) | Orta | Orta | TensorRT INT8 export (`.engine`), gerekirse cone+barrier tek modelde birleştir |
+| `slider` çift kayıt costmap'te tekrar | Düşük | Düşük | Nav2 inflation layer + voxel obstacle_layer tekrarı emer; saha test ile doğrulanacak |
+| `sign_NN` 11 ayrı sınıf görsel benzerliği (1↔11, 6↔9 ters) | Orta | Orta | Hikmet dataset Roboflow QA + KTR §5'te confusion matrix raporu |
 | Motor aşırı ısınma | Düşük | Yüksek | Sıcaklık izleme + Cytron akım limiti |
 | Yazılım crash | Düşük | Yüksek | Watchdog 200ms + systemd restart on failure |
 | micro-ROS bağlantı koparsa | Orta | Yüksek | Teensy local fallback: PWM=0 + fren |
@@ -257,10 +289,18 @@ SERIT_TAKIP, ENGEL_ALGILAMA, TABELA_OKUMA, RAMPA_MODU, ATIS_MODU, HIZLANMA
 ## 13. EK GELİŞTİRMELER (KTR Sürümünde Yenilik)
 
 Bu KTR sürümünde aşağıdaki yenilikler eklendi:
+- **ADR-001..004 karar zinciri** (sınıf listesi 9→6→5→17 evrim, KTR §5'te ana savunma)
+- **3-modelli YOLO ensemble** (`cone_best.pt` + `barrier_best.pt` + `best-3.pt`, **17 sınıf**) — Hikmet eğitim teslim
+- **Etap tabelası ayrı sınıf** (`sign_01..sign_11`) — OCR yerine doğrudan sınıflandırma, güvenilirlik ↑
+- **`sign_11_end` yarış sonu tetikleyici** — şartname §6.2 Şekil-1 "üzeri kırmızı çizgili etap bitişi" mantığına uyum
+- **FSM `YARIS_TAMAMLANDI` terminal state** — etap 11 bitişinde fren kilitli, motor sıfır
+- **`moving_obstacle` LIDAR tracker** (DBSCAN + Kalman, `moving_obstacle_tracker.py`) + kamera `slider` çift kayıt
+- **Multi-model loader graceful skip** — eksik `.pt` dosyaları başlangıçta WARN ile atlanır
+- **Offline smoke test** (`scripts/smoke_test_offline.py`) — ROS 2 olmadan 26/26 kritik yol doğrulaması
+- **Docker build/test ortamı** (`Dockerfile` + `docker-compose.yml` + `scripts/docker_test.sh`)
 - **FSM 3 koşu modu** (MANUEL/YARI_OTONOM/TAM_OTONOM hiyerarşik)
 - **BASLANGIC_KONTROL alt akış** (sensor/motor/battery/connection ardışık)
 - **Shooting retry** (3 deneme + attempt timeout + COMPLETED/FAILED_ALL status)
-- **OCR speed_limit** komutu (PID max_velocity dinamik güncelleme)
 - **EKF divergence detection** → otonom mod auto-disable
 - **GPS Waypoint Navigator** node (Nav2 action client)
 - **3 kamera launch** (USB front + 2 CSI: aim + rear)
@@ -272,6 +312,13 @@ Bu KTR sürümünde aşağıdaki yenilikler eklendi:
 
 ## 14. REFERANSLAR
 
+### Mimari Karar Kayıtları (ADR'ler)
+- `docs/decisions/ADR-001-single-yolo-model.md` — tek YOLO modeli (artık 3-modelli ensemble'a evrildi, ADR-004)
+- `docs/decisions/ADR-002-spec-driven-class-list.md` — 9→6 sınıf şartname sadık (superseded by ADR-004)
+- `docs/decisions/ADR-003-moving-obstacle-lidar-only.md` — LIDAR tracker (revised by ADR-004: çift kayıt)
+- `docs/decisions/ADR-004-hikmet-ensemble.md` — **mevcut ana karar**, 17 sınıflı 3-modelli ensemble + per-stage tabela + slider çift kayıt + YARIS_TAMAMLANDI
+
+### Dış Kaynaklar
 - ROS 2 Humble: https://docs.ros.org/en/humble/
 - Nav2: https://navigation.ros.org/
 - YOLOv8: https://docs.ultralytics.com/
