@@ -40,4 +40,13 @@ def generate_launch_description():
             output="screen",
             parameters=[config, {"use_sim_time": use_sim}],
         ),
+
+        # ADR-003: moving_obstacle YOLO yerine LIDAR cluster + Kalman
+        Node(
+            package="ika_perception",
+            executable="moving_obstacle_tracker",
+            name="moving_obstacle_tracker",
+            output="screen",
+            parameters=[config, {"use_sim_time": use_sim}],
+        ),
     ])

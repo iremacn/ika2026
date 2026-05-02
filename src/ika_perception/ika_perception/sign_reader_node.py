@@ -1,181 +1,118 @@
 """
-Tabela Okuma Node'u (Sartname Bazli)
+Tabela Yorumlayici Node'u
 
-Sartname 6.2: Parkur kenarinda her asamayi belirtmek uzere
-  kirmizi daire (dis cap 60cm), Arial Black yazi tipi, numara iceren
-  tabelalar bulunacaktir.
+YOLO detection'larini FSM komutlarina cevirir. OCR yok — Hikmet'in egittigi
+17 sinifli ensemble (sign_01..sign_11, sign_11_end, sign_stop) etap numarasini
+ve bitis tabelasini dogrudan saglar.
 
-Sartname 6.10: Rampa uzerinde 'stop' ifadeli isaretler bulunacaktir.
+Sartname §6.2: Her etap icin "giris" tabelasi (duz numara) + "bitis" tabelasi
+(uzeri kirmizi cizgili) — Sekil 1'de teyit. Etap 11 bitisi = yaris sonu.
+Sartname §6.10: Rampa stop tabelasi.
 
-Yayinlar:
-  /sign/command (String) -> "parkur_sign:X" veya "stop"
+Subscriber:
+  /detections (vision_msgs/Detection2DArray) — yolo_detector_node ciktisi
+
+Yayin:
+  /sign/command (String):
+    "parkur_sign:N"   N = 1..11 (etap girisi)
+    "parkur_sign:end" (etap 11 bitisi = yaris sonu)
+    "stop"            (rampa stop)
 """
+
+import re
 
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import Image
 from std_msgs.msg import String
-from cv_bridge import CvBridge
 
-import cv2
-import numpy as np
+try:
+    from vision_msgs.msg import Detection2DArray
+    _HAS_VISION_MSGS = True
+except ImportError:
+    _HAS_VISION_MSGS = False
 
-# OCR lazy import
-_ocr_reader = None
 
-
-def _get_ocr():
-    global _ocr_reader
-    if _ocr_reader is None:
-        try:
-            import easyocr
-            _ocr_reader = easyocr.Reader(["tr", "en"], gpu=True)
-        except ImportError:
-            # Fallback: Tesseract
-            _ocr_reader = "tesseract"
-    return _ocr_reader
+SIGN_RE = re.compile(r"^sign_(\d{2})$")
 
 
 class SignReaderNode(Node):
     def __init__(self):
         super().__init__("sign_reader")
 
-        # TYF sec.3.1 sensor tablosu: on kamera /camera/front/image_raw
-        self.declare_parameter("input_topic", "/camera/front/image_raw")
+        self.declare_parameter("detections_topic", "/detections")
         self.declare_parameter("confidence_threshold", 0.6)
+        self.declare_parameter("cooldown_sec", 3.0)
 
-        input_topic = self.get_parameter("input_topic").value
+        det_topic = self.get_parameter("detections_topic").value
         self.conf_thresh = self.get_parameter("confidence_threshold").value
+        self.cooldown_sec = self.get_parameter("cooldown_sec").value
 
-        self.bridge = CvBridge()
-
-        self.create_subscription(Image, input_topic, self._image_cb, 5)
-
-        # Komut publisher (FSM dinler)
         self.sign_pub = self.create_publisher(String, "/sign/command", 10)
 
-        # Throttle: ayni tabelayi surekli okumamak icin
+        if not _HAS_VISION_MSGS:
+            self.get_logger().error(
+                "vision_msgs yok — sign_reader devre disi. "
+                "Kurulum: sudo apt install ros-humble-vision-msgs"
+            )
+            return
+
+        self.create_subscription(
+            Detection2DArray, det_topic, self._det_cb, 10
+        )
+
         self._last_sign_time = self.get_clock().now()
-        self._cooldown_sec = 3.0
+        self._last_sign_cmd = ""
 
-        self.get_logger().info("Sign reader started (sartname bazli).")
+        self.get_logger().info(
+            f"Sign reader (YOLO-based) baslatildi. Topic: {det_topic} "
+            f"conf>={self.conf_thresh} cooldown={self.cooldown_sec}s"
+        )
 
-    def _image_cb(self, msg: Image):
-        # Cooldown kontrolu
+    def _det_cb(self, msg):
         elapsed = (self.get_clock().now() - self._last_sign_time).nanoseconds / 1e9
-        if elapsed < self._cooldown_sec:
+        if elapsed < self.cooldown_sec:
             return
 
-        try:
-            frame = self.bridge.imgmsg_to_cv2(msg, "bgr8")
-        except Exception:
+        # En yuksek confidence'a sahip ilgili sign tespiti
+        best_cmd = None
+        best_score = 0.0
+        for det in msg.detections:
+            if not det.results:
+                continue
+            hyp = det.results[0].hypothesis
+            score = float(hyp.score)
+            if score < self.conf_thresh:
+                continue
+            cmd = self._class_to_command(hyp.class_id)
+            if cmd and score > best_score:
+                best_cmd = cmd
+                best_score = score
+
+        if best_cmd is None:
             return
 
-        sign_type, sign_value = self._detect_sign(frame)
-
-        if sign_type:
-            cmd_msg = String()
-            if sign_type == "parkur_sign":
-                cmd_msg.data = f"parkur_sign:{sign_value}"
-            elif sign_type == "speed_limit":
-                cmd_msg.data = f"speed_limit:{sign_value}"
-            else:
-                cmd_msg.data = "stop"
-            self.sign_pub.publish(cmd_msg)
-            self._last_sign_time = self.get_clock().now()
-            self.get_logger().info(f"Sign detected: {sign_type} = {sign_value}")
-
-    def _detect_sign(self, frame):
-        """
-        Sartname bazli tabela tespiti:
-        1. Kirmizi daire bul (parkur asama tabelasi - sartname 6.2)
-        2. Daire icindeki numarayi OCR ile oku
-        3. Rampa stop isareti icin "STOP"/"DUR" yazisi ara
-        4. Hiz limiti tabelasi (km/h) -> PID max_velocity guncelleme
-
-        TYF Yazilim Taslagi sec 4.3 madde 11:
-            "Hizi 2 km/s limitine dusur" -> PID max_velocity konfigurasyonu
-        """
-        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-        h, w = frame.shape[:2]
-
-        # --- Kirmizi maske (parkur tabelasi = kirmizi daire) ---
-        red_lower1 = np.array([0, 100, 100])
-        red_upper1 = np.array([10, 255, 255])
-        red_lower2 = np.array([160, 100, 100])
-        red_upper2 = np.array([180, 255, 255])
-        red_mask = (cv2.inRange(hsv, red_lower1, red_upper1) |
-                    cv2.inRange(hsv, red_lower2, red_upper2))
-
-        # Kirmizi alan kontrol
-        red_ratio = cv2.countNonZero(red_mask) / (h * w)
-        if red_ratio > 0.01:
-            sign_roi = self._get_largest_contour_roi(red_mask, frame)
-            if sign_roi is not None:
-                text = self._ocr_read(sign_roi)
-                if text:
-                    text_upper = text.upper().strip()
-                    # Rampa stop isareti (sartname 6.10)
-                    if "DUR" in text_upper or "STOP" in text_upper:
-                        return "stop", "DUR"
-                    # Hiz tabelasi (km/h, KMH, KM/H formatlari)
-                    speed_kmh = self._extract_speed_kmh(text_upper)
-                    if speed_kmh is not None:
-                        return "speed_limit", str(speed_kmh)
-                    # Parkur asama tabelasi - numara oku (sartname 6.2)
-                    digits = "".join(c for c in text if c.isdigit())
-                    if digits:
-                        return "parkur_sign", digits
-
-        return None, None
+        out = String()
+        out.data = best_cmd
+        self.sign_pub.publish(out)
+        self._last_sign_time = self.get_clock().now()
+        self._last_sign_cmd = best_cmd
+        self.get_logger().info(
+            f"Sign yayinlandi: {best_cmd} (score={best_score:.2f})"
+        )
 
     @staticmethod
-    def _extract_speed_kmh(text_upper: str):
-        """Hiz tabelasi yazisindan km/h degerini cikar.
-
-        Ornekler: "20 KM/H", "30KMH", "40 KM", "10"
-        Geri donus: int km/h veya None.
-        """
-        import re
-        # km/h kalibi var mi
-        m = re.search(r"(\d{1,3})\s*(?:KM\s*/?\s*H|KMH|KM)", text_upper)
+    def _class_to_command(class_id: str):
+        """YOLO sinif adini /sign/command formatina cevir."""
+        if class_id == "sign_stop":
+            return "stop"
+        if class_id == "sign_11_end":
+            return "parkur_sign:end"
+        m = SIGN_RE.match(class_id)
         if m:
-            try:
-                return int(m.group(1))
-            except ValueError:
-                return None
+            n = int(m.group(1))
+            if 1 <= n <= 11:
+                return f"parkur_sign:{n}"
         return None
-
-    def _get_largest_contour_roi(self, mask, frame):
-        """Maskeden en buyuk konturu bul ve ROI crop et."""
-        contours, _ = cv2.findContours(
-            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        if not contours:
-            return None
-        largest = max(contours, key=cv2.contourArea)
-        if cv2.contourArea(largest) < 500:
-            return None
-        x, y, cw, ch = cv2.boundingRect(largest)
-        return frame[y:y + ch, x:x + cw]
-
-    def _ocr_read(self, roi):
-        """ROI uzerinde OCR calistir."""
-        reader = _get_ocr()
-        if reader == "tesseract":
-            try:
-                import pytesseract
-                gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-                return pytesseract.image_to_string(gray, lang="tur").strip()
-            except Exception:
-                return ""
-        else:
-            try:
-                results = reader.readtext(roi)
-                if results:
-                    return " ".join([r[1] for r in results])
-            except Exception:
-                return ""
-        return ""
 
 
 def main(args=None):
@@ -188,3 +125,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

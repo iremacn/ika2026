@@ -1,71 +1,51 @@
-# IKA 2026 YOLOv8 Dataset Konfigurasyonu (sartname sadik 6 sinif)
+# IKA 2026 YOLOv8 Dataset Konfigurasyonu (Hikmet ensemble — 17 sinif)
 #
 # Otorite kaynak: 2026_Insansiz_Kara_Araci_Turkce_Sartname_Onarildi.pdf
-# Karar dokumani: docs/decisions/ADR-001-single-yolo-model.md
-#                 docs/decisions/ADR-002-spec-driven-class-list.md
+# Karar dokumani: docs/decisions/ADR-004-hikmet-ensemble.md
 #
-# 6 sinif (sartname §6 nesne envanteri + Sekil-1 kusbakisi parkur):
+# 3 model x 17 sinif (toplamda):
+#   models/cone_best.pt    : 1 sinif — cone (model ic adi 'Cone')
+#   models/barrier_best.pt : 1 sinif — barrier
+#   models/best-3.pt       : 15 sinif — sign_01..sign_11, sign_11_end,
+#                            sign_stop, slider, target
 #
-#   0: cone           - §6.7 Trafik konisi (75±5cm yukseklik, 40±10cm taban,
-#                       kirmizi-beyaz veya turuncu-beyaz)            [Asama 5]
-#                       Hedef: 600+ ornek
+# Sartname §6.2 mantigi (Sekil-1'de teyit): Her etap icin "giris" tabelasi
+# (duz numara) ve "bitis" tabelasi (uzeri kirmizi cizgili) var. Hikmet sadece
+# sign_11_end icin ayri sinif egitmis (etap 11 bitis = yaris sonu, en kritik
+# FSM tetikleyici).
 #
-#   1: stage_sign     - §6.2 Asama tabelasi (60cm dis cap, kirmizi cerceve,
-#                       Arial Black 1-11 numarasi). OCR ile sayi okunur.
-#                       Sekil-2: ornek "8" numarali tabela.           [Asama 1-11]
-#                       Hedef: 800+ ornek (her numara icin ~70)
+# 'slider' = §6.8 kayar engel (moving_obstacle Turkce karsiligi). LIDAR tracker
+# primary, kamera redundant validation (a sikki / cift kayit, ADR-003 revizyonu).
 #
-#   2: stop_sign      - §6.10 Rampa stop isareti (kirmizi yuvarlak icinde "stop"
-#                       yazisi). Sekil-1 kusbakisi parkurda asama 8 ve 10
-#                       baslangicinda, dik egim girisinde konumlu. Sartname:
-#                       "rampa uzerindeki isaretli yerlerde ('stop' ifadeleri
-#                       ile gosterilmistir) arac tamamen durdurulacak, en az
-#                       2 s beklendikten sonra hareket".              [Asama 8, 10]
-#                       Hedef: 400+ ornek (2 konumda, yakin/uzak, acili)
+# Egitim notu: best-3.pt halihazirda Hikmet tarafindan egitildi. Yeni veri
+# eklenirse RE-train icin asagidaki yaml referans alinir (sira KORUNMALI):
 #
-#   3: target         - §6.9 Atis hedefi (A3 boyut, kirmizi/beyaz koncentrik
-#                       daire, Sekil-5, min 10m mesafe)              [Asama 9]
-#                       Hedef: 800+ ornek (mesafe/aci/isik varyasyonu)
-#
-#   4: barrier        - §6.1 Yol kenari bariyer (80±10cm, kirmizi-beyaz) [Her etap]
-#                       Hedef: 200+ ornek
-#
-#   5: moving_obstacle- §6.8 Kayar engel (1m genislik, ±20cm/s git-gel) [Asama 6]
-#                       Hedef: 400+ ornek (video frame extract)
-#
-# Sartnamede OLMAYAN, dataset'e konmayan siniflar (gerekce: ADR-002):
-#   - speed_sign:     §6.11 = "hizlanma parkuru" (30m ivme), hiz tabelasi YOK.
-#   - direction_sign: Sartnamede yon tabelasi gecmiyor.
-#   - ramp_sign:      Rampa gorunur, IMU pitch>15° ile algilanir (ayri tabela yok).
-#   - person:         Sartname §6 nesne envanterinde YOK. §6.13 + §6.15 parkur
-#                     izolasyonu + §7.8 acil durdurma butonu + BYS guvenlik
-#                     zinciri insan tespitini gereksiz kiliyor. LIDAR obstacle
-#                     layer (<1m mesafede nesne) + watchdog freni emniyeti
-#                     zaten sagliyor. ADR-002 Nisan-2 revizyonu: 7 -> 6 sinif.
-#
-# GORSEL AYIRT ETME KRITIK:
-#   stage_sign ve stop_sign ikisi de KIRMIZI YUVARLAK. Fark:
-#   - stage_sign: buyuk Arial Black SAYI (1-11)
-#   - stop_sign:  kucuk "stop" YAZISI
-#   Roboflow etiketlemede DIKKATLI ol, ornekler karismasin.
-#
-# Ek pipeline:
-#   stage_sign tespit  -> bbox crop -> OCR -> FSM /fsm/current_stage (1-11)
-#   stop_sign tespit   -> IMU pitch>15° dogrulamasi -> 2s dur + 2s bekle -> KALK
-#
-# Egitim:
-#   python datasets/train_yolov8.py --data datasets/ika_dataset.yaml --epochs 100
+# python datasets/train_yolov8.py --data datasets/ika_dataset.yaml --epochs 100
 
 path: ./datasets
 train: images/train
 val: images/val
 test: images/test
 
-nc: 6
+# best-3.pt ic sinif sirasi (modelin gercek 'names' dict'i — bkz.
+# `python -c "from ultralytics import YOLO; print(YOLO('models/best-3.pt').names)"`)
+nc: 15
 names:
-  0: cone
-  1: stage_sign
-  2: stop_sign
-  3: target
-  4: barrier
-  5: moving_obstacle
+  0: sign_01       # §6.2 Etap 1 girisi
+  1: sign_02       # §6.2 Etap 2 girisi
+  2: sign_03       # §6.2 Etap 3 girisi
+  3: sign_04       # §6.2 Etap 4 girisi
+  4: sign_05       # §6.2 Etap 5 girisi
+  5: sign_06       # §6.2 Etap 6 girisi
+  6: sign_07       # §6.2 Etap 7 girisi
+  7: sign_08       # §6.2 Etap 8 girisi
+  8: sign_09       # §6.2 Etap 9 girisi
+  9: sign_10       # §6.2 Etap 10 girisi
+  10: sign_11      # §6.2 Etap 11 girisi
+  11: sign_11_end  # §6.2 Etap 11 bitisi (uzeri kirmizi cizgili) = yaris sonu
+  12: sign_stop    # §6.10 Rampa stop isareti (Asama 8, 10)
+  13: slider       # §6.8 Kayar engel (LIDAR primary + kamera redundant)
+  14: target       # §6.9 Atis hedefi (A3 boyut, kirmizi/beyaz koncentrik)
+
+# cone_best.pt ve barrier_best.pt ayri data.yaml'lar (her biri 1 sinif).
+# Birlestirilmis CLASS_NAMES: src/ika_perception/ika_perception/yolo_detector_node.py

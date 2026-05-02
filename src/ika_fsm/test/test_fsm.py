@@ -279,6 +279,14 @@ class TestTabelaOkuma:
         fsm_node._handle_tabela()
         assert fsm_node.state == State.TABELA_OKUMA
 
+    def test_parkur_sign_end_terminates_race(self, fsm_node):
+        """sign_11_end -> YARIS_TAMAMLANDI terminal state."""
+        fsm_node._change_state(State.TABELA_OKUMA)
+        fsm_node.sign_command = "parkur_sign:end"
+        fsm_node._handle_tabela()
+        assert fsm_node.state == State.YARIS_TAMAMLANDI
+        assert fsm_node.sign_command == ""
+
 
 # ------------------------------------------------------------------ #
 # State change mechanics

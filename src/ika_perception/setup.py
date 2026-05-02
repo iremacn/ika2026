@@ -18,6 +18,7 @@ setup(
         "ultralytics>=8.0.0",     # YOLOv8 - yolo_detector_node
         "opencv-python>=4.5.0",   # cv2 - lane_detector, sign_reader
         "numpy>=1.21.0",
+        "scikit-learn>=1.0.0",    # DBSCAN - moving_obstacle_tracker (ADR-003)
     ],
     zip_safe=True,
     maintainer="hikmet",
@@ -31,6 +32,7 @@ setup(
             "lane_detector = ika_perception.lane_detector_node:main",
             "sign_reader = ika_perception.sign_reader_node:main",
             "mock_perception = ika_perception.mock_perception_node:main",
+            "moving_obstacle_tracker = ika_perception.moving_obstacle_tracker:main",
         ],
     },
 )

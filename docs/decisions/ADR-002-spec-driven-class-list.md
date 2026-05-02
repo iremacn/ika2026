@@ -1,6 +1,14 @@
 # ADR-002: Şartname Sadık Sınıf Listesi (6 sınıf)
 
-**Durum**: Kabul edildi (2026-04-23, aynı gün iki kez revize edildi)
+> **REVİZE EDİLDİ — 2026-05-02**: ADR-004 ile değiştirildi.
+> Hikmet'in eğittiği 3-modelli ensemble (`cone_best.pt` + `barrier_best.pt` + `best-3.pt`) toplam **17 sınıf** sağlıyor:
+> - Etap tabelaları **ayrı sınıflar** olarak eğitildi (`sign_01..sign_11`) — OCR pipeline gereksiz, doğrudan etap algılanır.
+> - `sign_11_end` (etap 11 bitiş, üzeri kırmızı çizgili) = **yarış sonu tetikleyici**. Şartname §6.2 + Şekil-1'de "etap girişi" + "etap bitişi" tabela ayrımı teyit edildi.
+> - `slider` (§6.8 kayar engel) kamera modelinde de var — ADR-003 LIDAR-only kararı **çift kayıt** olarak gevşetildi (a şıkkı).
+>
+> Bu ADR'nin "6 sınıf" sınırı geçersizdir; sınıf gerekçeleri ve şartname referansları (özellikle §6.2 stage_sign mantığı, §6.10 stop_sign, §6.8 slider) aşağıda referans olarak korunur.
+
+**Durum**: Superseded by ADR-004 (2026-05-02). Orijinal kabul: 2026-04-23.
 **Tarih**: 2026-04-23
 **Karar veren**: Metehan (takım lideri)
 **Bağlam**: Sprint B dataset eğitimi başlangıcı

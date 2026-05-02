@@ -41,6 +41,7 @@ class State(Enum):
     YARI_OTONOM = auto()
     TAM_OTONOM = auto()
     ACIL_DURDURMA = auto()
+    YARIS_TAMAMLANDI = auto()  # sign_11_end algilandi — fren kilitli, terminal
 
     # TAM_OTONOM alt-state'leri (substates)
     SERIT_TAKIP = auto()
@@ -295,6 +296,7 @@ class FSMNode(Node):
             State.ATIS_MODU: self._handle_atis,
             State.HIZLANMA: self._handle_hizlanma,
             State.ACIL_DURDURMA: self._handle_acil,
+            State.YARIS_TAMAMLANDI: self._handle_yaris_tamamlandi,
         }.get(self.state)
 
         if handler:
@@ -386,7 +388,17 @@ class FSMNode(Node):
                 self._change_state(State.SERIT_TAKIP)
 
         elif sign_type == "parkur_sign":
-            # Parkur asama tabelasi (sartname 6.2) - etap numarasi logla
+            # Parkur asama tabelasi (sartname 6.2)
+            if sign_value == "end":
+                # Etap 11 bitisi (uzeri kirmizi cizgili) = yaris sonu
+                self.get_logger().info(
+                    "Etap 11 bitis tabelasi algilandi — YARIS TAMAMLANDI"
+                )
+                self.sign_command = ""
+                self._stop_vehicle()
+                self._set_brake(True)
+                self._change_state(State.YARIS_TAMAMLANDI)
+                return
             self.get_logger().info(f"Parkur etap tabelasi: {sign_value}")
             self.sign_command = ""
             self._change_state(State.SERIT_TAKIP)
@@ -473,6 +485,11 @@ class FSMNode(Node):
 
     def _handle_acil(self):
         """Acil durdurma - motorsuz, frenli."""
+        self._stop_vehicle()
+        self._set_brake(True)
+
+    def _handle_yaris_tamamlandi(self):
+        """Etap 11 bitis tabelasi sonrasi terminal durum: arac kilitli durur."""
         self._stop_vehicle()
         self._set_brake(True)
 

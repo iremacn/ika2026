@@ -1,18 +1,35 @@
 """
-YOLOv8 Nesne Algilama Node'u
+YOLOv8 Nesne Algilama Node'u — Multi-Model Loader
 
-Kameradan gelen goruntulerde 6 sinif tespit eder (ADR-002, sartname §6 sadik):
-  cone, stage_sign, stop_sign, target, barrier, moving_obstacle
+17 sinif (Hikmet'in egittigi 3 modelin birlesimi):
+  cone, barrier,
+  sign_01..sign_11, sign_11_end, sign_stop,
+  slider, target
+
+Sartname §6.2: her etap icin "giris" + "bitis" (uzeri kirmizi cizgili) tabelasi
+var — Hikmet sadece sign_11_end ayri egitmis (etap 11 bitisi = yaris sonu).
+'slider' = §6.8 kayar engel (moving_obstacle Turkce karsiligi).
+
+Mimari: 3 paralel model
+  cone_best.pt     : cone uzman modeli (1 sinif)
+  barrier_best.pt  : barrier uzman modeli (1 sinif)
+  best-3.pt        : genel model (15 sinif — tum tabelalar + slider + target)
+
+Her frame icin tum modeller sirayla cagrilir, sonuclar birlestirilir.
+Eksik .pt dosyalari baslangicta uyari ile atlanir (graceful skip).
 
 Ciktilar:
   /detections                    (vision_msgs/Detection2DArray)
   /perception/detection_image    (gorsellestirme)
-  /perception/obstacle_cloud     (PointCloud2 - Nav2 costmap icin)
-  /perception/obstacle_points    (PointCloud2 alias - Algoritma Listesi adlandirmasi)
+  /perception/obstacle_cloud     (PointCloud2 - Nav2 costmap)
+  /perception/obstacle_points    (PointCloud2 alias - Algoritma Listesi)
 
-TensorRT INT8 destegi: model_path .engine dosyasi verilirse otomatik kullanilir.
-Hedef: 55-60 FPS Jetson Orin Nano (VeriSeti Rehber sec.7.3 INT8 satiri).
+TensorRT INT8: model_path .engine olursa otomatik kullanilir.
+Hedef: 55-60 FPS Jetson Orin Nano (VeriSeti Rehber sec.7.3).
 """
+
+import os
+import struct
 
 import rclpy
 from rclpy.node import Node
@@ -26,53 +43,54 @@ try:
 except ImportError:
     _HAS_VISION_MSGS = False
 
-import struct
 
-# ultralytics lazy import (Jetson'da TensorRT ile calisir)
-_yolo_model = None
-
-
-def _get_model(model_path, device):
-    global _yolo_model
-    if _yolo_model is None:
-        from ultralytics import YOLO
-        _yolo_model = YOLO(model_path)
-        # TensorRT/ONNX engine ise device belirtmeye gerek yok
-        if not model_path.endswith((".engine", ".onnx")):
-            _yolo_model.to(device)
-    return _yolo_model
-
-
-# 6 sinif - ADR-002 sartname §6 + Sekil-1 sadik (datasets/ika_dataset.yaml ile birebir)
+# 17 sinif — Hikmet'in egittigi 3 modelin birlesimi (cone + barrier + best-3)
+# Tabelalar §6.2 mantigi: 11 etap, sign_NN giris + sign_11_end bitis.
 CLASS_NAMES = [
-    "cone",            # 0 - §6.7 Trafik konisi (Asama 5)
-    "stage_sign",      # 1 - §6.2 Asama tabelasi 60cm yuvarlak, Arial Black 1-11 (Asama 1-11)
-    "stop_sign",       # 2 - §6.10 Rampa stop isareti, kirmizi yuvarlak "stop" (Asama 8, 10)
-    "target",          # 3 - §6.9 A3 beyaz/kirmizi atis hedefi (Asama 9)
-    "barrier",         # 4 - §6.1 Yol kenari bariyer
-    "moving_obstacle", # 5 - §6.8 Kayar engel 1m genislik, ±20cm/s (Asama 6)
+    "cone",         # §6.7 Trafik konisi (Asama 5)
+    "barrier",      # §6.1 Yol kenari bariyer
+    "sign_01", "sign_02", "sign_03", "sign_04", "sign_05",
+    "sign_06", "sign_07", "sign_08", "sign_09", "sign_10",
+    "sign_11",      # §6.2 Etap girisi tabelalari (Arial Black 60cm)
+    "sign_11_end",  # §6.2 Etap 11 bitisi (uzeri kirmizi cizgili) = yaris sonu
+    "sign_stop",    # §6.10 Rampa stop isareti (Asama 8, 10)
+    "slider",       # §6.8 Kayar engel = moving_obstacle (kamera dogrulama)
+    "target",       # §6.9 A3 atis hedefi (Asama 9)
 ]
 
-# Nav2 costmap'e engel olarak eklenmesi gereken siniflar (fiziksel engel olanlar)
-# Tabelalar (stage_sign, stop_sign) FSM tetikleyicidir, costmap'e girmez.
+# Nav2 costmap'e eklenen fiziksel engel siniflari.
+# Tabelalar (sign_*) FSM tetikleyicidir, costmap'e girmez.
 # target atis hedefidir, engel degil.
-OBSTACLE_CLASSES = {"cone", "barrier", "moving_obstacle"}
+# slider (kayar engel) costmap'e girer — LIDAR tracker primary, kamera redundant.
+OBSTACLE_CLASSES = {"cone", "barrier", "slider"}
+
+
+def _parse_model_spec(spec: str):
+    """\"path:cls1,cls2\" -> (path, [cls1, cls2])"""
+    if ":" not in spec:
+        raise ValueError(f"Model spec format hatali (path:cls1,cls2,...): {spec}")
+    path, cls_str = spec.split(":", 1)
+    classes = [c.strip() for c in cls_str.split(",") if c.strip()]
+    return path.strip(), classes
 
 
 class YoloDetectorNode(Node):
     def __init__(self):
         super().__init__("yolo_detector")
 
-        # Parametreler
-        self.declare_parameter("model_path", "models/ika_yolov8n.pt")
+        # Geriye uyum: model_path tek string verilmisse onu da kabul et
+        self.declare_parameter("models", [
+            "models/cone_best.pt:cone",
+            "models/barrier_best.pt:barrier",
+            "models/ika_yolov8n.pt:stage_sign,stop_sign,target",
+        ])
         self.declare_parameter("confidence_threshold", 0.5)
-        self.declare_parameter("device", "0")  # "0" = GPU, "cpu" = CPU
-        # TYF sec.3.1 sensor tablosu: on kamera /camera/front/image_raw
+        self.declare_parameter("device", "0")
         self.declare_parameter("input_topic", "/camera/front/image_raw")
         self.declare_parameter("publish_viz", True)
         self.declare_parameter("obstacle_depth_m", 5.0)
 
-        self.model_path = self.get_parameter("model_path").value
+        model_specs = self.get_parameter("models").value
         self.conf_thresh = self.get_parameter("confidence_threshold").value
         self.device = self.get_parameter("device").value
         input_topic = self.get_parameter("input_topic").value
@@ -81,15 +99,22 @@ class YoloDetectorNode(Node):
 
         self.bridge = CvBridge()
 
-        # Subscribers
-        self.create_subscription(Image, input_topic, self._image_cb, 5)
+        # Modelleri yukle (eksikleri atla)
+        # _models: list of (model, local_id_to_global_name_map, path)
+        self._models = []
+        self._load_models(model_specs)
 
-        # Publishers
+        if not self._models:
+            self.get_logger().error(
+                "Hicbir YOLO modeli yuklenemedi — perception inference devre disi."
+            )
+
+        # I/O
+        self.create_subscription(Image, input_topic, self._image_cb, 5)
         self.det_pub = self.create_publisher(Image, "/perception/detection_image", 5)
         self.cloud_pub = self.create_publisher(
             PointCloud2, "/perception/obstacle_cloud", 5
         )
-        # Algoritma Listesi adlandirmasi: /detections -> /obstacle_points
         self.cloud_alias_pub = self.create_publisher(
             PointCloud2, "/perception/obstacle_points", 5
         )
@@ -100,99 +125,141 @@ class YoloDetectorNode(Node):
         else:
             self.detections_pub = None
             self.get_logger().warn(
-                "vision_msgs yok - /detections Detection2DArray yayin atlanacak. "
-                "Kurulum: sudo apt install ros-humble-vision-msgs")
+                "vision_msgs yok - /detections yayini atlanacak. "
+                "Kurulum: sudo apt install ros-humble-vision-msgs"
+            )
 
+        loaded = ", ".join(os.path.basename(p) for _, _, p in self._models)
         self.get_logger().info(
-            f"YOLOv8 detector: model={self.model_path}, "
-            f"conf={self.conf_thresh}, device={self.device}, "
-            f"classes={len(CLASS_NAMES)}")
+            f"YOLOv8 multi-model: [{loaded}] conf={self.conf_thresh} "
+            f"device={self.device} sinif={len(CLASS_NAMES)}"
+        )
+
+    def _load_models(self, specs):
+        try:
+            from ultralytics import YOLO
+        except ImportError:
+            self.get_logger().error(
+                "ultralytics paketi yok — pip install ultralytics"
+            )
+            return
+
+        for spec in specs:
+            try:
+                path, class_names = _parse_model_spec(spec)
+            except ValueError as e:
+                self.get_logger().warn(str(e))
+                continue
+
+            if not os.path.exists(path):
+                self.get_logger().warn(
+                    f"Model dosyasi yok, atlaniyor: {path} "
+                    f"(siniflar: {class_names})"
+                )
+                continue
+
+            try:
+                model = YOLO(path)
+                if not path.endswith((".engine", ".onnx")):
+                    model.to(self.device)
+            except Exception as e:
+                self.get_logger().error(f"Model yuklenemedi {path}: {e}")
+                continue
+
+            # local_id -> global CLASS_NAMES indexi
+            id_map = {}
+            for local_id, cname in enumerate(class_names):
+                if cname not in CLASS_NAMES:
+                    self.get_logger().warn(
+                        f"Bilinmeyen sinif '{cname}' ({path}) — atlandi"
+                    )
+                    continue
+                id_map[local_id] = cname
+
+            if not id_map:
+                self.get_logger().warn(f"Gecerli sinif yok, model atlandi: {path}")
+                continue
+
+            self._models.append((model, id_map, path))
 
     def _image_cb(self, msg: Image):
+        if not self._models:
+            return
+
         try:
             cv_image = self.bridge.imgmsg_to_cv2(msg, "bgr8")
         except Exception as e:
             self.get_logger().error(f"Image conversion failed: {e}")
             return
 
-        model = _get_model(self.model_path, self.device)
-
-        results = model.predict(
-            cv_image,
-            conf=self.conf_thresh,
-            verbose=False,
-            imgsz=640,
-        )
-
-        if not results or len(results) == 0:
-            return
-
-        result = results[0]
-        boxes = result.boxes
+        h, w = cv_image.shape[:2]
+        fx = w  # basit pinhole
 
         obstacle_points = []
         detections_array = Detection2DArray() if self.detections_pub else None
         if detections_array is not None:
             detections_array.header = msg.header
 
-        h, w = cv_image.shape[:2]
-        fx = w  # basit pinhole model yaklasimi
+        last_result = None  # gorsellestirme icin son modelin plot()'u
 
-        for box in boxes:
-            cls_id = int(box.cls[0])
-            conf = float(box.conf[0])
-            x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
-
-            if cls_id >= len(CLASS_NAMES):
+        for model, id_map, _path in self._models:
+            results = model.predict(
+                cv_image, conf=self.conf_thresh, verbose=False, imgsz=640
+            )
+            if not results:
+                continue
+            result = results[0]
+            last_result = result
+            boxes = result.boxes
+            if boxes is None:
                 continue
 
-            cls_name = CLASS_NAMES[cls_id]
+            for box in boxes:
+                local_cls_id = int(box.cls[0])
+                if local_cls_id not in id_map:
+                    continue
+                cls_name = id_map[local_cls_id]
+                conf = float(box.conf[0])
+                x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
 
-            if detections_array is not None:
-                det = Detection2D()
-                det.header = msg.header
-                det.bbox.center.position.x = float((x1 + x2) / 2.0)
-                det.bbox.center.position.y = float((y1 + y2) / 2.0)
-                det.bbox.size_x = float(x2 - x1)
-                det.bbox.size_y = float(y2 - y1)
-                hyp = ObjectHypothesisWithPose()
-                hyp.hypothesis.class_id = cls_name
-                hyp.hypothesis.score = conf
-                det.results.append(hyp)
-                detections_array.detections.append(det)
+                if detections_array is not None:
+                    det = Detection2D()
+                    det.header = msg.header
+                    det.bbox.center.position.x = float((x1 + x2) / 2.0)
+                    det.bbox.center.position.y = float((y1 + y2) / 2.0)
+                    det.bbox.size_x = float(x2 - x1)
+                    det.bbox.size_y = float(y2 - y1)
+                    hyp = ObjectHypothesisWithPose()
+                    hyp.hypothesis.class_id = cls_name
+                    hyp.hypothesis.score = conf
+                    det.results.append(hyp)
+                    detections_array.detections.append(det)
 
-            # Engel siniflarini PointCloud2'ye ekle (Nav2 icin)
-            if cls_name in OBSTACLE_CLASSES:
-                cx = (x1 + x2) / 2.0
-                cy = (y1 + y2) / 2.0
-                # Basit derinlik tahmini: bbox genisligi ile ters orantili
-                bbox_w = x2 - x1
-                depth = max(1.0, self.obstacle_depth * (100.0 / max(bbox_w, 1.0)))
-                depth = min(depth, 15.0)
-
-                # Piksel -> 3D nokta (basit pinhole)
-                px = (cx - w / 2.0) / fx * depth
-                py = (cy - h / 2.0) / fx * depth
-                obstacle_points.append((depth, -px, -py))
+                if cls_name in OBSTACLE_CLASSES:
+                    cx = (x1 + x2) / 2.0
+                    cy = (y1 + y2) / 2.0
+                    bbox_w = x2 - x1
+                    depth = max(1.0, self.obstacle_depth * (100.0 / max(bbox_w, 1.0)))
+                    depth = min(depth, 15.0)
+                    px = (cx - w / 2.0) / fx * depth
+                    py = (cy - h / 2.0) / fx * depth
+                    obstacle_points.append((depth, -px, -py))
 
         if detections_array is not None:
             self.detections_pub.publish(detections_array)
 
-        # Gorsellestirme yayinla
-        if self.publish_viz and boxes is not None:
-            viz_img = result.plot()
+        if self.publish_viz and last_result is not None:
+            viz_img = last_result.plot()
             viz_msg = self.bridge.cv2_to_imgmsg(viz_img, "bgr8")
             viz_msg.header = msg.header
             self.det_pub.publish(viz_msg)
 
-        # PointCloud2 yayinla (Nav2 obstacle layer icin)
         if obstacle_points:
             cloud_msg = self._make_pointcloud(obstacle_points, msg.header)
             self.cloud_pub.publish(cloud_msg)
             self.cloud_alias_pub.publish(cloud_msg)
 
     def _make_pointcloud(self, points, header):
-        """3D noktalardan PointCloud2 mesaji olustur."""
         msg = PointCloud2()
         msg.header = Header()
         msg.header.stamp = header.stamp
@@ -213,7 +280,6 @@ class YoloDetectorNode(Node):
         for x, y, z in points:
             buf += struct.pack("fff", x, y, z)
         msg.data = bytes(buf)
-
         return msg
 
 
@@ -227,3 +293,7 @@ def main(args=None):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
