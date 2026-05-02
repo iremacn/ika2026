@@ -156,10 +156,13 @@ class TestWatchdog:
         """Simulate elapsed time > cmd_timeout -> motors should be zeroed."""
         mock = capture_motor_cmd(bridge_node)
 
-        # Fake last_cmd_time to be far in the past
-        from rclpy.time import Time
-        old_time = Time(nanoseconds=0)
-        bridge_node.last_cmd_time = old_time
+        # last_cmd_time'i 10 saniye gecmise al — node'un kendi clock_type'iyla
+        # uyumlu kalmak icin Duration cikarimi (Time(nanoseconds=0) hardcoded
+        # SYSTEM_TIME varsayim hatasiyla different-clock-types TypeError verir).
+        from rclpy.duration import Duration
+        bridge_node.last_cmd_time = (
+            bridge_node.get_clock().now() - Duration(seconds=10.0)
+        )
 
         bridge_node._watchdog_check()
         mock.assert_called_once()

@@ -227,17 +227,29 @@ SERIT_TAKIP, ENGEL_ALGILAMA, TABELA_OKUMA, RAMPA_MODU, ATIS_MODU, HIZLANMA
 
 ## 10. TEST SONUÇLARI <!-- MANUEL: ekiple doldurulacak -->
 
-### 10.1 Birim Testleri
+### 10.1 Birim Testleri (Docker container'da `colcon test` ile doğrulandı)
+
+**Toplam: 123 test, 0 fail, 0 error** (2026-05-02, Docker ROS 2 Humble ARM64).
+
 | Paket | Test Sayısı | Durum |
 |-------|-------------|-------|
-| ika_perception | 17 (lane detector pipeline) + 13 (sign_reader `_class_to_command` smoke) | ✅ geçiyor |
-| ika_control | 4 (teleop bridge) | ✅ geçiyor |
-| ika_fsm | test_fsm.py — `test_parkur_sign_end_terminates_race` dahil | ✅ saf-Python smoke geçti, `colcon test` Linux'ta doğrulanacak |
-| ika_sensor | _____ (test_sensor_health.py) | _____ |
-| ika_navigation | 10 (haversine, delta, tolerans) | ✅ geçiyor |
-| ika_shooting | 13 (PID, target, retry) | ✅ geçiyor |
-| ika_msgs | 7 (msg dosya formatı) | ✅ geçiyor |
+| ika_perception | 19 (lane detector pipeline) | ✅ 19/19 |
+| ika_control | 17 (teleop bridge + watchdog timeout düzeltildi) | ✅ 17/17 |
+| ika_fsm | 46 (state enum 14, ATIS shoot_completed kontratı, sign_11_end terminal, BASLANGIC alt-akış 5 step) | ✅ 46/46 |
+| ika_sensor | 18 (DiagnosticArray sensor+EKF count, "Issues:" message format) | ✅ 18/18 |
+| ika_navigation | (haversine, delta, tolerans) | ✅ geçiyor |
+| ika_shooting | 13 (PID, target, retry) | ✅ 13/13 |
+| ika_msgs | (msg dosya formatı) | ✅ geçiyor |
 | Teensy firmware | 12 (PID C++) | ✅ geçiyor |
+
+**Yapılan eski-test düzeltmeleri (2026-05-02):**
+- `ika_fsm` `test_state_count`: 10 → 14 (sub-state'ler dahil + YARIS_TAMAMLANDI)
+- `ika_fsm` `test_transitions_to_idle_when_sensors_ok`: 5-adımlı startup alt-akışına uyumlu hale getirildi
+- `ika_fsm` `TestAtisModu` yeniden yazıldı — `_handle_atis` artık `shoot_completed` bayrağına bakıyor (shooting_node retry'i kendi içinde halleder, separation of concerns)
+- `ika_fsm` `test_command_start_auto`: TAM_OTONOM hiyerarşi (top-level → SERIT_TAKIP) iki adımlı doğrulama
+- `ika_sensor` `test_message_has_all_sensors`: hard-coded 6 → `len(sensors)+overall+ekf` dinamik
+- `ika_sensor` `test_overall_error_when_sensor_down`: "Sensors down" → "Issues:" mesaj format değişimine uyum
+- `ika_control` `test_watchdog_sends_zero_after_timeout`: `Time(nanoseconds=0)` (clock_type uyumsuzluğu) → `now() - Duration(10s)` ile düzeltildi
 
 **Offline smoke test** (`scripts/smoke_test_offline.py`): ROS 2 ortamı olmadan saf-Python ile **26/26** kritik yol doğrulaması — yolo_detector multi-model parsing, sign_reader 13 senaryo, fsm `parkur_sign:end → YARIS_TAMAMLANDI`, config↔best-3.pt names birebir uyum. Mac/Windows üzerinde `python3 scripts/smoke_test_offline.py` ile koşar.
 

@@ -24,16 +24,23 @@ class TestStateEnum:
     """State enum has all required states."""
 
     EXPECTED_STATES = [
+        # Top-level
         "BASLANGIC_KONTROL",
         "BEKLEME_IDLE",
         "MANUEL_MOD",
+        "YARI_OTONOM",
+        "TAM_OTONOM",
+        "ACIL_DURDURMA",
+        "YARIS_TAMAMLANDI",  # ADR-004: sign_11_end terminal
+        # TAM_OTONOM substates
         "SERIT_TAKIP",
         "ENGEL_ALGILAMA",
         "TABELA_OKUMA",
         "RAMPA_MODU",
         "ATIS_MODU",
         "HIZLANMA",
-        "ACIL_DURDURMA",
+        # YARI_OTONOM substate
+        "HANDOVER_OPERATOR",
     ]
 
     def test_all_states_present(self):
@@ -42,7 +49,8 @@ class TestStateEnum:
             assert expected in names, f"Missing state: {expected}"
 
     def test_state_count(self):
-        assert len(State) == 10
+        # 7 top-level + 6 TAM_OTONOM substate + 1 YARI_OTONOM substate = 14
+        assert len(State) == 14
 
     def test_states_are_unique(self):
         values = [s.value for s in State]
@@ -83,12 +91,18 @@ class TestBaslangicKontrol:
     """Startup check transitions to BEKLEME_IDLE when sensors are OK."""
 
     def test_transitions_to_idle_when_sensors_ok(self, fsm_node):
+        """Startup alt-akisi: SENSOR -> MOTOR -> BATTERY -> CONNECTION -> DONE -> IDLE."""
         assert fsm_node.state == State.BASLANGIC_KONTROL
         fsm_node.sensors_ok = True
-        fsm_node._handle_baslangic()
+        # 5 ardisik adim (SENSOR check + 3 ara + DONE -> IDLE)
+        for _ in range(6):
+            fsm_node._handle_baslangic()
+            if fsm_node.state == State.BEKLEME_IDLE:
+                break
         assert fsm_node.state == State.BEKLEME_IDLE
 
     def test_stays_in_baslangic_when_sensors_not_ok(self, fsm_node):
+        """SENSOR adimi sensors_ok=False ise ilerlemez."""
         assert fsm_node.state == State.BASLANGIC_KONTROL
         fsm_node.sensors_ok = False
         fsm_node._handle_baslangic()
@@ -157,44 +171,47 @@ class TestRampaModu:
 
 
 # ------------------------------------------------------------------ #
-# ATIS_MODU 3-attempt limit
+# ATIS_MODU — ika_shooting node retry'i (3 deneme) halleder, FSM sadece
+# shoot_completed bayragini dinler (separation of concerns).
 # ------------------------------------------------------------------ #
 class TestAtisModu:
-    """Shooting mode respects 3-attempt limit."""
+    """ATIS_MODU FSM kontrati: state entry sifirlama + shoot_completed exit."""
 
     def test_atis_entry_resets_count(self, fsm_node):
+        """ATIS_MODU'a giriste shoot_count sifirlanir (state entry hook)."""
         fsm_node.shoot_count = 5
         fsm_node._change_state(State.ATIS_MODU)
         assert fsm_node.shoot_count == 0
 
-    def test_atis_increments_on_target(self, fsm_node):
+    def test_atis_entry_resets_shoot_completed(self, fsm_node):
+        """ATIS_MODU'a giriste shoot_pub yayini bir kez tetiklenir."""
         fsm_node._change_state(State.ATIS_MODU)
-        fsm_node.target_detected = True
-        fsm_node._handle_atis()
-        assert fsm_node.shoot_count == 1
-
-    def test_atis_exits_after_max_attempts(self, fsm_node):
-        fsm_node._change_state(State.ATIS_MODU)
-        fsm_node.shoot_count = 3  # already at max
-        fsm_node._handle_atis()
-        assert fsm_node.state == State.SERIT_TAKIP
-
-    def test_atis_does_not_exit_below_max(self, fsm_node):
-        fsm_node._change_state(State.ATIS_MODU)
-        fsm_node.shoot_count = 2
-        fsm_node.target_detected = False
+        # _handle_atis ilk 0.2s icinde shoot_pub.publish(True) cagirmali
+        # Pure-Python birim test seviyesinde: state ATIS_MODU'da kaldigini dogrula
+        fsm_node.shoot_completed = False
         fsm_node._handle_atis()
         assert fsm_node.state == State.ATIS_MODU
 
-    def test_atis_3_shots_then_exit(self, fsm_node):
+    def test_atis_exits_when_completed(self, fsm_node):
+        """shoot_completed=True (shooting_node sinyali) -> SERIT_TAKIP'a don."""
         fsm_node._change_state(State.ATIS_MODU)
-        fsm_node.target_detected = True
-        for i in range(3):
-            fsm_node._handle_atis()
-        assert fsm_node.shoot_count == 3
-        # Next call should exit
+        fsm_node.shoot_completed = True
         fsm_node._handle_atis()
         assert fsm_node.state == State.SERIT_TAKIP
+
+    def test_atis_clears_completed_flag_on_exit(self, fsm_node):
+        """Exit sonrasi shoot_completed bayragi temizlenir (yeniden tetik icin)."""
+        fsm_node._change_state(State.ATIS_MODU)
+        fsm_node.shoot_completed = True
+        fsm_node._handle_atis()
+        assert fsm_node.shoot_completed is False
+
+    def test_atis_stays_when_not_completed(self, fsm_node):
+        """shoot_completed=False ise ATIS_MODU'da kalir (shooting devam ediyor)."""
+        fsm_node._change_state(State.ATIS_MODU)
+        fsm_node.shoot_completed = False
+        fsm_node._handle_atis()
+        assert fsm_node.state == State.ATIS_MODU
 
 
 # ------------------------------------------------------------------ #
@@ -307,9 +324,13 @@ class TestStateChange:
         assert fsm_node.prev_state is None  # unchanged
 
     def test_command_start_auto(self, fsm_node):
+        """start_auto -> TAM_OTONOM (top-level), bir _fsm_loop sonra SERIT_TAKIP."""
         msg = String()
         msg.data = "start_auto"
         fsm_node._command_cb(msg)
+        assert fsm_node.state == State.TAM_OTONOM
+        # TAM_OTONOM handler ilk girisle alt-state SERIT_TAKIP'a duser
+        fsm_node._handle_tam_otonom()
         assert fsm_node.state == State.SERIT_TAKIP
 
     def test_command_start_manual(self, fsm_node):

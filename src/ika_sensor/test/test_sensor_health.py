@@ -160,14 +160,18 @@ class TestDiagnosticFormat:
         assert diag_msg.status[0].name == "ika_sensor/overall"
 
     def test_message_has_all_sensors(self, health_node):
-        """DiagnosticArray should include entries for all 5 sensors + overall."""
+        """DiagnosticArray should include all configured sensors + overall + ekf."""
         mock_pub = MagicMock()
         health_node.diag_pub.publish = mock_pub
         health_node._check_health()
 
         diag_msg = mock_pub.call_args[0][0]
-        # 5 sensors + 1 overall = 6
-        assert len(diag_msg.status) == 6
+        # configured sensors + overall + ekf divergence status
+        expected = len(health_node.sensors) + 2
+        assert len(diag_msg.status) == expected, (
+            f"got {len(diag_msg.status)} (expected {expected}: "
+            f"{len(health_node.sensors)} sensors + overall + ekf)"
+        )
 
     def test_sensor_names_are_prefixed(self, health_node):
         mock_pub = MagicMock()
@@ -225,7 +229,11 @@ class TestDiagnosticFormat:
         diag_msg = mock_pub.call_args[0][0]
         overall = diag_msg.status[0]
         assert overall.level == DiagnosticStatus.ERROR
-        assert "Sensors down" in overall.message
+        # Message format: "Issues: lidar, camera, imu, gps, odom"
+        assert "Issues:" in overall.message
+        # Tum sensorler dustuyse hepsi mesajda gozukmeli
+        for sensor_name in health_node.sensors:
+            assert sensor_name in overall.message
 
 
 # ------------------------------------------------------------------ #
