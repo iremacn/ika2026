@@ -19,9 +19,9 @@ yolo_detector:
     # Format: "<path>:<class1>,<class2>,..." sira modelin local id'leri.
     # Eksik dosyalar baslangicta WARN ile atlanir.
     models:
-      - "models/cone_best.pt:cone"
-      - "models/barrier_best.pt:barrier"
-      - "models/best-3.pt:sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,sign_07,sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,slider,target"
+      - "models/cone_best.engine:cone"
+      - "models/barrier_best.engine:barrier"
+      - "models/best-3.engine:sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,sign_07,sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,slider,target"
     confidence_threshold: 0.5
     device: "0"                                 # GPU
     input_topic: "/camera/front/image_raw"
