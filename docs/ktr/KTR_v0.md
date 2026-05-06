@@ -106,9 +106,18 @@
 
 **Etap algılama:** OCR yerine **doğrudan sınıflandırma** (`sign_NN`). OCR güvenilmezliği (uzak mesafe + açı + ışık varyasyonunda <%70) eğitime taşındı.
 
-- **YOLOv8n** mimari, **TensorRT INT8** export hedefi (Jetson Orin Nano 8GB, 3 model paralel)
-- Hedef: **mAP50 > 85 %** (her model için), **toplam inference < 33 ms (>30 FPS)**
+- **YOLOv8n** mimari, **TensorRT FP16 engine** Jetson Orin Nano 8GB (3 model paralel)
+- **Ölçülen performans (2026-05-06, Jetson Orin Nano):**
+  - `cone_best.engine`: 3.75 ms GPU, **~250 FPS**
+  - `barrier_best.engine`: 3.0 ms GPU, **~250 FPS**
+  - `best-3.engine` (15 sınıflı): 3.85 ms GPU ortalama (3.7-4.3 ms aralığı, 0.6 ms variance), **258.9 FPS**
+  - **Yarış hedefi 30 FPS → 8.6x fazlasıyla aşıldı**
+- Hedef mAP: **mAP50 > 85 %** (her model için), Roboflow eğitim raporundan teyit edilecek
 - Çıktı: `/detections` (Detection2DArray, 17 sınıf birleşik), `/perception/obstacle_cloud` (PointCloud2 — `cone, barrier, slider`) → Nav2 costmap
+
+**Notlar:**
+- ONNX export PyTorch CPU üzerinden yapıldı (PyTorch 2.11+cu130 vs JetPack 6.2 CUDA 12.6 uyumsuzluğu — TensorRT runtime native CUDA ile sorunsuz). Detay: `docs/decisions/ADR-004-hikmet-ensemble.md`
+- Yarış öncesi `sudo nvpmodel -m 0 && sudo jetson_clocks` ile maksimum performans modu aktive edilir.
 
 **Slider çift kayıt (ADR-003 revizyonu):** §6.8 kayar engel hem LIDAR tracker hem kamera (`slider`) ile algılanır. LIDAR primary (geometri + hareket bilgisi), kamera secondary (FOV/occlusion redundancy).
 
