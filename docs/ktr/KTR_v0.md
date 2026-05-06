@@ -278,6 +278,8 @@ SERIT_TAKIP, ENGEL_ALGILAMA, TABELA_OKUMA, RAMPA_MODU, ATIS_MODU, HIZLANMA
 | 3-modelli ensemble FPS düşük (Jetson Orin Nano 8GB) | Orta | Orta | TensorRT INT8 export (`.engine`), gerekirse cone+barrier tek modelde birleştir |
 | `slider` çift kayıt costmap'te tekrar | Düşük | Düşük | Nav2 inflation layer + voxel obstacle_layer tekrarı emer; saha test ile doğrulanacak |
 | `sign_NN` 11 ayrı sınıf görsel benzerliği (1↔11, 6↔9 ters) | Orta | Orta | Hikmet dataset Roboflow QA + KTR §5'te confusion matrix raporu |
+| **Roboflow dataset sınıf dengesizliği** (sign_05/06: 25-26 örnek, sign_09/10: 34-42, vs sign_11_end: 149) | **Yüksek** | Orta | (1) Roboflow auto-augment ×3, (2) Class balancing oversampling, (3) Az olan sınıflara saha çekim ile +75 örnek, (4) confidence threshold 0.5→0.65 |
+| `slider` (kayar engel) YOLO sınıfında **sadece 2 örnek** — kullanılamaz | **Yüksek** | Düşük | ADR-003 kararı LIDAR primary, kamera secondary. LIDAR tracker (DBSCAN+Kalman) zaten birincil algılayıcı, bu dengesizlik **karar gerekçesini doğruluyor**. Sentetik dataset üretimi `scripts/gazebo_synth_dataset.py` ile mümkün. |
 | Motor aşırı ısınma | Düşük | Yüksek | Sıcaklık izleme + Cytron akım limiti |
 | Yazılım crash | Düşük | Yüksek | Watchdog 200ms + systemd restart on failure |
 | micro-ROS bağlantı koparsa | Orta | Yüksek | Teensy local fallback: PWM=0 + fren |
