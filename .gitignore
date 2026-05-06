@@ -60,3 +60,5 @@ Thumbs.db
 # Yerel kaynak/referans arşivi - asla commit edilmez (PDF, foto, dataset ham veri)
 dökümanlar/
 dokumanlar/
+# KTR pandoc çıktıları (üretilen artifact'lar)
+docs/ktr/output/
