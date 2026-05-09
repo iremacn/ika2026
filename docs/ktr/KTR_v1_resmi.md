@@ -11,24 +11,31 @@
 
 ## 1. Takım Organizasyonu
 
-Takım organizasyonu ve görev dağılımı:
-
-| Ad-Soyad | Rol | Yetkinlik (≤30 kelime) |
-|---|---|---|
-| <!-- MANUEL: ad --> | Takım Lideri (Kaptan) | <!-- MANUEL: yetkinlik --> |
-| Metehan Ulusoy | Yazılım Lideri / Sistem Entegrasyonu | ROS 2 Humble + CI/CD altyapısı, ika_msgs custom mesaj tasarımı, Docker + colcon build sistemi, FSM ana çatısı, KTR/TYF dökümantasyonu |
-| Berkant <!-- MANUEL: soyadı --> | FSM + Atış + Parkur | ika_fsm hiyerarşik durum makinesi (3 koşu modu, 14 state), ika_shooting Pan/Tilt PID + 3 deneme retry, parkur algoritma akışı |
-| Yasin <!-- MANUEL: soyadı --> | Navigation + Simülasyon + Jetson Kurulum | ika_navigation Nav2 + SLAM Toolbox, GPS Waypoint Navigator, Gazebo URDF/SDF altyapısı, Jetson Orin Nano kurulum + TensorRT export |
-| Hikmet <!-- MANUEL: soyadı --> | Görüntü İşleme + AI | ika_perception YOLOv8 ensemble (3 model, 17 sınıf), Roboflow dataset, lane detection (Canny + Hough), TensorRT FP16 entegrasyonu |
-| M. Emin <!-- MANUEL: soyadı --> | Gömülü Sistem + Motor Kontrol | Teensy 4.1 firmware (PlatformIO + C++), 100 Hz PID motor kontrolü, encoder ISR (1440 CPR), watchdog 200 ms, micro-ROS UART köprüsü |
-| İrem Acan | Sensor Füzyon + Kalibrasyon | ika_sensor robot_localization EKF (encoder + IMU + GPS), sensor health monitor, divergence detection, kamera-LIDAR kalibrasyonu |
-| <!-- MANUEL: ad --> | Elektronik Lideri | <!-- MANUEL: yetkinlik (güç dağıtımı, motor sürücü, BYS, kablajlama) --> |
-| <!-- MANUEL: ad --> | Mekanik Lideri | <!-- MANUEL: yetkinlik (şasi, süspansiyon, fren montajı, atış mekanizması) --> |
-
 **Takım Bilgileri:**
 - **Takım Adı:** <!-- MANUEL -->
 - **Üniversite:** <!-- MANUEL -->
 - **Danışman:** <!-- MANUEL -->
+- **Takım Lideri (Kaptan):** <!-- MANUEL -->
+
+### Yazılım Ekibi (KTR'nin yazılım bölümlerini hazırlayan ekip)
+
+| Ad-Soyad | Rol | Yetkinlik (≤30 kelime) |
+|---|---|---|
+| Metehan Ulusoy | Yazılım Lideri / Sistem Entegrasyonu | ROS 2 Humble + CI/CD altyapısı, `ika_msgs` custom mesaj tasarımı, Docker + colcon build sistemi, FSM ana çatısı, KTR/TYF dökümantasyonu |
+| Berkant <!-- MANUEL: soyadı --> | FSM + Atış + Parkur Mantığı | `ika_fsm` hiyerarşik durum makinesi (3 koşu modu, 14 state), `ika_shooting` Pan/Tilt PID + 3 deneme retry, parkur etap algoritma akışları |
+| Yasin <!-- MANUEL: soyadı --> | Navigation + Simülasyon + Jetson Kurulum | `ika_navigation` Nav2 + SLAM Toolbox, GPS Waypoint Navigator, Gazebo URDF/SDF altyapısı, Jetson Orin Nano kurulum + TensorRT export |
+| Hikmet <!-- MANUEL: soyadı --> | Görüntü İşleme + Yapay Zeka | `ika_perception` YOLOv8 ensemble (3 model, 17 sınıf), Roboflow dataset etiketleme + eğitim, lane detection (HSV+Canny+Hough), TensorRT FP16 entegrasyonu |
+| M. Emin <!-- MANUEL: soyadı --> | Gömülü Sistem + Motor Kontrol | Teensy 4.1 firmware (PlatformIO + C++), 100 Hz PID motor kontrolü, encoder ISR (1440 CPR), watchdog 200 ms, micro-ROS UART köprüsü |
+| İrem Acan | Sensor Füzyon + Kalibrasyon | `ika_sensor` robot_localization EKF (encoder + IMU + GPS), sensor health monitor, divergence detection, kamera-LIDAR kalibrasyon planı |
+
+### Diğer Ekipler
+
+| Ekip | Sorumluluk | KTR Bölümü |
+|---|---|---|
+| Mekanik Ekip | Şasi, süspansiyon, fren montajı, atış mekanizması, 3D tasarım | §3.1 (18 puan) |
+| Elektronik Ekip | Güç dağıtımı, motor sürücü, BYS donanımı, BMS, şematik+PCB | §3.2 (18 puan) |
+
+> **Not:** Bu KTR'nin **yazılım, test, emniyet, öğrenilmiş dersler ve kaynakça** bölümleri yazılım ekibi tarafından hazırlanmıştır. Mekanik ve elektronik bölümleri (§3.1, §3.2) ilgili ekipler tarafından tamamlanacaktır.
 
 ---
 
@@ -69,85 +76,42 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 
 ### 3-Boyutlu Sistem Modeli
 
-> **MANUEL:** Mekanik ekibin Fusion 360 / SolidWorks render'ı bu bölüme eklenecek.
-> Mevcut görseller: `dökümanlar/İKA-2/Mekanik ve Tasarım/` altında 6 CAD render var (çift A-kol süspansiyon, iki katmanlı şasi, atış mekanizması). YZ aracı kullanılmadığı belirtilmeli.
+> **MEKANİK EKİBİN SORUMLULUĞU.** Bu KTR yazılım ekibi tarafından hazırlanmıştır; §3.1 (Mekanik Tasarım) ve §3.2 (Elektronik Tasarım) ilgili ekipler tarafından doldurulacaktır.
 
 ---
 
-### 3.1 Mekanik Tasarım
+### 3.1 Mekanik Tasarım (18 Puan toplam)
 
-> **MANUEL:** Mekanik ekip tarafından 3.1.1-3.1.5 alt bölümleri doldurulacak.
+> **🛠️ KAPSAM DIŞI — Mekanik Ekip tarafından doldurulacak.**
+> Bu KTR yazılım ekibi (Metehan, Berkant, Yasin, Hikmet, M. Emin, İrem) tarafından hazırlanmıştır. §3.1 alt başlıkları (3.1.1-3.1.5: komponent hesapları, malzemeler, üretim yöntemleri, fiziksel özellikler, platform mühendislik hesaplamaları) mekanik ekibin sorumluluğundadır.
 
-#### 3.1.1 Komponent Mühendislik Hesaplamaları (5 Puan)
-
-> **MANUEL** — 6 parça (3 hazır + 3 takım tasarımı):
-> - **Hazır parçalar:** Motor sürücü (Cytron SmartDriveDuo-60), elektromanyetik fren (24V NC), BNO085 IMU
-> - **Takım tasarımı:** Şasi alt katman, çift A-kol süspansiyon, atış pan/tilt mekanizması
-
-#### 3.1.2 Malzemeler (2 Puan)
-
-> **MANUEL** — şasi malzemesi (alüminyum profil), tekerlek (PU/kauçuk), montaj parçaları (PLA 3D baskı), kablo türleri.
-
-#### 3.1.3 Üretim Yöntemleri (4 Puan)
-
-> **MANUEL** — CNC freze, 3D baskı, lazer kesim, su jeti vb.
-
-#### 3.1.4 Fiziksel Özellikler (2 Puan)
-
-| Özellik | Değer | Şartname Sınırı |
-|---|---|---|
-| Boy | <!-- MANUEL: cm --> | ≤ <!-- MANUEL --> |
-| En | <!-- MANUEL: cm --> | ≤ <!-- MANUEL --> |
-| Yükseklik | <!-- MANUEL: cm --> | ≤ <!-- MANUEL --> |
-| Ağırlık | <!-- MANUEL: kg --> | ≤ 60 kg (mekanik şartname) |
-| Aks genişliği | **0.993 m** (yazılımda kullanılan) | — |
-| Tekerlek yarıçapı | **0.15 m** | — |
-| Dönüş yarıçapı | 5 m (turning_radius) | ≤ 5 m (şartname) |
-
-#### 3.1.5 Platform Mühendislik Hesaplamaları (5 Puan)
-
-> **MANUEL** — şartname §6.5 yan eğim %20, §6.6 dik engel 15 cm, §6.10 dik eğim %45 görevleri için tasarım hesapları.
+**Yazılım için referans değerler** (mekanik ekiple koordinasyon notları):
+- Aks genişliği: **0.993 m** (`teleop_bridge` diferansiyel kinematikte kullanılan)
+- Tekerlek yarıçapı: **0.15 m** (odometri hesabında)
+- Dönüş yarıçapı: **5 m** (Nav2 `turning_radius` parametresi, şartname sınırı)
+- IMU pitch eşik değeri: **15°** (`fsm_node` rampa algılama, mekanik şartname §6.10 ile uyumlu)
+- Fren tipi: **24V elektromanyetik NC** (yazılım `_set_brake(True)` çağrısı = HIGH = çöz; mekanik fail-safe)
 
 ---
 
 ### 3.2 Elektronik Tasarım (18 Puan)
 
-> **MANUEL:** Elektronik ekip tarafından detaylı tasarım açıklaması yazılacak. Mevcut bilinen donanım envanteri:
+> **⚡ KAPSAM DIŞI — Elektronik Ekip tarafından doldurulacak.**
+> Şematikler (KiCAD), PCB tasarımı, güç dağıtımı şeması, kablajlama, EMC önlemleri, akım/sigorta hesapları, BMS konfigürasyonu elektronik ekibin sorumluluğundadır.
 
-**Güç Dağıtımı:**
-- **LiFePO4 8S 25.6V 100Ah** (tahrik bataryası) → Smart BMS 100A → Cytron motor sürücüler (2× SmartDriveDuo-60) → 4× DC motor + 24V elektromanyetik fren
-- **LiPo 4S 14.8V 5000mAh** (kontrol bataryası) → DC-DC regülatör 19V → Jetson Orin Nano (65W); DC-DC 5V → Teensy + sensörler
+**Yazılım-elektronik arayüz pinleri** (`firmware/teensy/include/config.h` — Teensy 4.1 GPIO atamaları, elektronik ekip referans için):
 
-**Sensör Envanteri:**
-
-| Bileşen | Model | Bağlantı | Frekans |
-|---|---|---|---|
-| LIDAR | RPLIDAR S2 (18 m menzil) | USB → Jetson | 10 Hz scan |
-| Ön Kamera | IMX335 | USB → Jetson | 30 FPS |
-| Arka Kamera | RPi Global Shutter | CSI → Jetson | 30 FPS |
-| Atış Kamerası | Arducam IMX477 | CSI → Jetson | 60 FPS |
-| IMU | BNO085 | I2C → Teensy → micro-ROS | 100 Hz |
-| GPS | u-blox ZED-F9P (RTK) | USB → Jetson | 10 Hz |
-| Encoder | Manyetik quadrature 1440 CPR | GPIO → Teensy ISR | event-driven |
-
-**Güvenlik Donanımı:**
-- **24V elektromanyetik fren NC** — Teensy GPIO pin 10, fail-safe (boot'ta fren AKTİF, HIGH = çöz)
-- **BYS heartbeat 10 Hz** — Teensy GPIO pin 11, donanımsal AND kapısı (RF heartbeat + Jetson sağlık + fiziksel buton)
-- **Acil durdurma butonu** (NC, hardwired)
-- **ELRS RC alıcı** — UART → Teensy, 100 ms heartbeat
-
-**Pin atamaları (`firmware/teensy/include/config.h`):**
-- Sol motor: PWM pin 2, DIR pin 3
-- Sağ motor: PWM pin 4, DIR pin 5
-- Sol/Sağ encoder A/B: pin 6-9
-- Fren rölesi: pin 10
-- BYS heartbeat: pin 11
-- Lazer GPIO: pin 12
-- Servo Pan/Tilt: pin 14, 15
-- IMU I2C: pin 18 (SDA), 19 (SCL)
-- ELRS UART: pin 0 (RX), 1 (TX)
-
-> **MANUEL EKLENECEK:** Şematikler (KiCAD), PCB tasarımı, kablajlama planı, EMC önlemleri, akım/sigorta hesapları, batarya BMS detayları. Mevcut: `dökümanlar/İKA-2/Elektronik/diagramlar/Güç_elektronik_ika.xlsx`
+| Sinyal | Teensy Pin | Açıklama |
+|---|---|---|
+| Sol motor PWM / DIR | 2 / 3 | Cytron SmartDriveDuo M1A |
+| Sağ motor PWM / DIR | 4 / 5 | Cytron SmartDriveDuo M2A |
+| Sol/Sağ encoder A/B | 6-9 | Quadrature, 1440 CPR |
+| Fren rölesi | 10 | 24V NC, fail-safe |
+| BYS heartbeat | 11 | 10 Hz, donanımsal AND kapısı |
+| Lazer GPIO | 12 | Atış sinyali (1.0s HIGH) |
+| Servo Pan / Tilt | 14 / 15 | Atış mekanizması |
+| IMU I2C SDA/SCL | 18 / 19 | BNO085 100 Hz |
+| ELRS UART RX/TX | 0 / 1 | RC alıcı, 100 ms heartbeat |
 
 ---
 
@@ -524,6 +488,19 @@ TEKNOFEST Yarışma ─────────── 30 Eylül - 4 Ekim 2026 (�
 
 ---
 
-**Doküman uyarısı:** Bu KTR'de `<!-- MANUEL: ... -->` notlarıyla işaretli alanlar elektronik, mekanik ve takım bilgileri ekiplerinin sorumluluğundadır ve KTR final teslimine kadar tamamlanacaktır. Yazılım tarafı (3.3, 4, 5.2, 6, 7.3) ölçülmüş veriler ve mevcut kod ile dolduruldu.
+## 🎯 Yazılım Ekibi Kapsamı — Bu KTR'de Hazırladıklarımız
 
-🤖 _Resmi TEKNOFEST KTR şablonu (`dökümanlar/TEKNOFEST_2026_İKA_KTR_ŞABLONU_xi1fe.docx`) ile uyumlu hazırlandı (2026-05-06)._
+| Bölüm | Durum |
+|---|---|
+| **§1 Takım** — Yazılım ekibi 6 kişi tam, takım bilgileri MANUEL | ✅ |
+| **§2 Mevcut Durum Kıyaslaması** — Yazılım sapmaları (TYF→KTR) gerekçeli | ✅ |
+| **§3.1 Mekanik** | 🛠️ Mekanik ekibe |
+| **§3.2 Elektronik** | ⚡ Elektronik ekibe |
+| **§3.3 Yazılım/Algoritma/Haberleşme** — 9 paket, 11 etap algoritma, atış PID, micro-ROS, failsafe akışı | ✅ TAM |
+| **§4 Test** — 123/123 birim test, 26/26 smoke, 258.9 FPS, 30/30 HEIC | ✅ TAM |
+| **§5 Güvenlik** — Yazılımsal katman (watchdog, EKF divergence, sensor health, otonom disable). Donanımsal kısım kısa referansla anılmış | ✅ |
+| **§6 Öğrenilmiş Dersler** — ADR evrimi, PyTorch CUDA, dataset, test borcu | ✅ |
+| **§7 Zaman/Bütçe/Risk** — Yazılım sprint takvimi + risk tablosu. Bütçe MANUEL | ✅ Yazılım kısmı |
+| **§8 Kaynakça** — 22 referans (akademik + iç ADR) | ✅ |
+
+🤖 _Resmi TEKNOFEST KTR şablonu (`dökümanlar/TEKNOFEST_2026_İKA_KTR_ŞABLONU_xi1fe.docx`) yapısına uyumlu hazırlandı (2026-05-06). Yazılım ekibinin sorumluluk alanı %100 doldu._
