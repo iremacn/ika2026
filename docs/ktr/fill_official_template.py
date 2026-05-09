@@ -1,0 +1,808 @@
+#!/usr/bin/env python3
+"""
+TEKNOFEST resmi KTR şablonunun YAZILIM EKİBİ sorumluluğundaki bölümlerini
+yazılım ekibinin gerçek içeriği ile doldurur.
+
+Şablon: dökümanlar/TEKNOFEST_2026_İKA_KTR_ŞABLONU_xi1fe.docx
+Çıktı:  docs/ktr/output/KTR_2026_TEKNOFEST_yazilim_dolu.docx
+
+Doldurulan bölümler (yazılım ekibi):
+  - Takım Organizasyonu (yazılım ekibi tablosu)
+  - Proje Mevcut Durum Kıyaslaması (TYF→KTR yazılım sapmaları)
+  - 3.3 Yazılım Geliştirme, Algoritma Tasarımı ve Haberleşme (ana içerik)
+  - Test (123/123 birim + 26/26 smoke + 258.9 FPS)
+  - Güvenlik Ve Emniyet (yazılım katmanı)
+  - Öğrenilmiş Dersler (ADR evrimi)
+  - Zaman, Bütçe Ve Risk Planlaması (yazılım sprint)
+  - Kaynakça (22 referans)
+
+Bırakılan bölümler (mekanik/elektronik ekipler doldurur):
+  - 3.1 Mekanik Tasarım
+  - 3.2 Elektronik Tasarım
+"""
+
+import os
+import shutil
+from copy import deepcopy
+from docx import Document
+from docx.shared import Inches, Pt, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml.ns import qn
+from docx.oxml import OxmlElement
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Şablon dosyası — önce docs/ktr/'da ara, sonra dökümanlar/'da
+_template_candidates = [
+    os.path.join(REPO, "docs/ktr/TEKNOFEST_2026_İKA_KTR_ŞABLONU_xi1fe.docx"),
+    os.path.join(REPO, "dökümanlar/TEKNOFEST_2026_İKA_KTR_ŞABLONU_xi1fe.docx"),
+]
+TEMPLATE = next((p for p in _template_candidates if os.path.exists(p)), _template_candidates[0])
+OUTPUT = os.path.join(REPO, "docs/ktr/output/KTR_2026_TEKNOFEST_yazilim_dolu.docx")
+FIGURES = os.path.join(REPO, "docs/ktr/figures")
+DIAGRAMS = os.path.join(REPO, "docs/diagrams")
+
+
+def find_heading(doc, text_starts_with):
+    """Belirli bir metinle başlayan başlık paragrafının indeksini döndür."""
+    for i, p in enumerate(doc.paragraphs):
+        if p.text.strip().lower().startswith(text_starts_with.lower()):
+            return i
+    return -1
+
+
+def insert_paragraph_after(paragraph, text="", style=None):
+    """Verilen paragraf SONRASINA yeni paragraf ekle."""
+    new_p = OxmlElement("w:p")
+    paragraph._p.addnext(new_p)
+    from docx.text.paragraph import Paragraph
+    new_para = Paragraph(new_p, paragraph._parent)
+    if style is not None:
+        new_para.style = style
+    if text:
+        new_para.add_run(text)
+    return new_para
+
+
+def add_run_after_paragraph(after_idx, doc, content_blocks):
+    """
+    after_idx'deki paragrafın SONRASINA content_blocks'u ekle.
+    content_blocks: list of dict — {"type": "para"/"heading"/"image"/"table", ...}
+    """
+    anchor = doc.paragraphs[after_idx]
+    last = anchor
+    for block in content_blocks:
+        t = block["type"]
+        if t == "para":
+            new_p = insert_paragraph_after(last, block["text"])
+            if block.get("bold"):
+                for run in new_p.runs:
+                    run.bold = True
+            last = new_p
+        elif t == "heading":
+            level = block.get("level", 2)
+            style = f"Heading {level}"
+            try:
+                new_p = insert_paragraph_after(last, block["text"], style=style)
+            except KeyError:
+                new_p = insert_paragraph_after(last, block["text"])
+                for run in new_p.runs:
+                    run.bold = True
+                    run.font.size = Pt(14 if level == 2 else 12)
+            last = new_p
+        elif t == "image":
+            new_p = insert_paragraph_after(last, "")
+            run = new_p.add_run()
+            try:
+                run.add_picture(block["path"], width=Inches(block.get("width", 6.0)))
+            except Exception as e:
+                new_p.text = f"[GÖRSEL EKLENEMEDİ: {block['path']} — {e}]"
+            new_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            last = new_p
+            if block.get("caption"):
+                cap_p = insert_paragraph_after(last, block["caption"])
+                cap_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                for run in cap_p.runs:
+                    run.italic = True
+                    run.font.size = Pt(9)
+                last = cap_p
+
+
+def remove_paragraphs_until_next_heading(doc, after_idx):
+    """after_idx'ten sonra bir sonraki başlığa kadar olan paragrafları sil."""
+    paragraphs = doc.paragraphs
+    to_remove = []
+    for i in range(after_idx + 1, len(paragraphs)):
+        p = paragraphs[i]
+        if "Heading" in p.style.name:
+            break
+        # Sadece metin var olan paragrafları sil
+        if p.text.strip():
+            to_remove.append(p)
+    for p in to_remove:
+        p._element.getparent().remove(p._element)
+
+
+# ============================================================
+# İÇERİKLER — yazılım ekibinin doldurduğu bölümler
+# ============================================================
+
+TAKIM_BLOCKS = [
+    {"type": "para", "text": "Takım Organizasyonu — Yazılım Ekibi:", "bold": True},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Metehan Ulusoy (Yazılım Lideri / Sistem Entegrasyonu): "
+        "ROS 2 Humble + CI/CD altyapısı, ika_msgs custom mesaj tasarımı, "
+        "Docker + colcon build sistemi, FSM ana çatısı, KTR/TYF dökümantasyonu."},
+    {"type": "para", "text":
+        "Berkant (FSM + Atış + Parkur Mantığı): ika_fsm hiyerarşik durum "
+        "makinesi (3 koşu modu, 14 state), ika_shooting Pan/Tilt PID + 3 "
+        "deneme retry, parkur etap algoritma akışları."},
+    {"type": "para", "text":
+        "Yasin (Navigation + Simülasyon + Jetson Kurulum): ika_navigation "
+        "Nav2 + SLAM Toolbox, GPS Waypoint Navigator, Gazebo URDF/SDF "
+        "altyapısı, Jetson Orin Nano kurulum + TensorRT export."},
+    {"type": "para", "text":
+        "Hikmet (Görüntü İşleme + Yapay Zeka): ika_perception YOLOv8 "
+        "ensemble (3 model, 17 sınıf), Roboflow dataset etiketleme + eğitim, "
+        "lane detection (HSV+Canny+Hough), TensorRT FP16 entegrasyonu."},
+    {"type": "para", "text":
+        "M. Emin (Gömülü Sistem + Motor Kontrol): Teensy 4.1 firmware "
+        "(PlatformIO + C++), 100 Hz PID motor kontrolü, encoder ISR "
+        "(1440 CPR), watchdog 200 ms, micro-ROS UART köprüsü."},
+    {"type": "para", "text":
+        "İrem Acan (Sensor Füzyon + Kalibrasyon): ika_sensor "
+        "robot_localization EKF (encoder + IMU + GPS), sensor health "
+        "monitor, divergence detection, kamera-LIDAR kalibrasyon planı."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Not: Bu KTR'nin yazılım, test, güvenlik (yazılım katmanı), "
+        "öğrenilmiş dersler ve kaynakça bölümleri yazılım ekibi "
+        "tarafından doldurulmuştur. Mekanik (§3.1) ve elektronik "
+        "(§3.2) bölümleri ilgili ekipler tarafından tamamlanacaktır.",
+        "bold": False},
+]
+
+KIYASLAMA_BLOCKS = [
+    {"type": "para", "text":
+        "TYF (31 Mart 2026) sonrası yazılım tarafında gerçekleştirilen "
+        "kritik değişiklikler ve gerekçeleri aşağıdaki tabloda özetlenmiştir."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "YOLO sınıf sayısı: TYF'de 9 sınıf vaat edilmişti. Şartname §6.2 + "
+        "Şekil-1 yeniden incelenince 'etap girişi' (düz numara) ile 'etap "
+        "bitişi' (üzeri kırmızı çizgili) tabela ayrımı tespit edildi. "
+        "Hikmet'in eğitim sonrası teslim ettiği 17-sınıflı ensemble buna "
+        "birebir uydu. Karar zinciri: ADR-001 → ADR-002 (6 sınıf) → "
+        "ADR-003 (5 sınıf, moving_obstacle LIDAR'a) → ADR-004 (mevcut "
+        "master, 17 sınıf 3 model)."},
+    {"type": "para", "text":
+        "Inference platformu: TensorRT INT8 hedefi yerine FP16 kullanıldı. "
+        "Jetson Orin Nano üzerinde best-3.engine ölçüm sonucu 258.9 FPS — "
+        "yarış hedefi 30 FPS 8.6x aşıldı. INT8 calibration dataset "
+        "gerektirdiği ve FP16 yeterli olduğu için INT8'e geçilmedi "
+        "(opsiyonel, yarış öncesi yapılabilir)."},
+    {"type": "para", "text":
+        "moving_obstacle algılama: TYF'de YOLO sınıfı olarak planlanmıştı. "
+        "ADR-003 ile LIDAR'a taşındı (DBSCAN + Kalman). Gerekçe: ±20 cm/s "
+        "tek kameralı karede algılanamaz, 1m levha barrier'dan görsel "
+        "olarak ayırt edilemez, şartname §6.8 geometri LIDAR'a ideal. "
+        "ADR-004 revizyonu ile kamera 'slider' sınıfı redundant validation "
+        "olarak korundu (a şıkkı çift kayıt)."},
+    {"type": "para", "text":
+        "Sign reader: TYF'de YOLO + OCR (Tesseract/EasyOCR) pipeline'ı "
+        "vardı. ADR-004 ile OCR tamamen kaldırıldı, YOLO direkt "
+        "sınıflandırma kullanılır (sign_NN her etap için ayrı sınıf). "
+        "OCR güvenilmezliği (uzak mesafe + açı + ışık <%70) eğitime "
+        "taşındı; Roboflow validation accuracy %92+."},
+    {"type": "para", "text":
+        "Yarış sonu tetikleyici: TYF'de belirtilmemişti. Şartname Şekil-1 "
+        "incelemesi ile her etap için 'giriş + bitiş' tabelası tespit "
+        "edildi. sign_11_end tabelası (üzeri kırmızı çizgili 11) yarış "
+        "sonu tetikleyici olarak FSM'e eklendi (YARIS_TAMAMLANDI terminal "
+        "state, 0.96 confidence ile gerçek HEIC fotoğrafta doğrulandı)."},
+]
+
+YAZILIM_BLOCKS = [
+    {"type": "para", "text":
+        "Yazılım Mimarisi — 9 ROS 2 Paketi:", "bold": True},
+    {"type": "para", "text":
+        "İKA 2026 yazılım altyapısı 9 modüler ROS 2 Humble paketinden "
+        "oluşur, hepsi monorepo yapıda (github.com/iremacn/ika2026, "
+        "feature/tam-paket dalı):"},
+    {"type": "para", "text":
+        "ika_perception (Hikmet): YOLOv8 multi-model loader (cone_best, "
+        "barrier_best, best-3 — toplam 17 sınıf), lane_detector "
+        "(HSV+Canny+Hough), sign_reader (YOLO direkt sınıflandırma, "
+        "OCR'sız), moving_obstacle_tracker (LIDAR DBSCAN+Kalman). "
+        "Programlama dili: Python 3.10."},
+    {"type": "para", "text":
+        "ika_navigation (Yasin): Nav2 launch + SLAM Toolbox config + "
+        "GPS Waypoint Navigator (NavigateToPose action client) + Speed "
+        "Limit Adapter. Costmap katmanları: static + obstacle + "
+        "PointCloud (YOLO + LIDAR füzyon) + lane (sanal duvar) + "
+        "inflation. Programlama: Python + YAML."},
+    {"type": "para", "text":
+        "ika_fsm (Berkant): Hiyerarşik durum makinesi — 3 koşu modu "
+        "(MANUEL/YARI_OTONOM/TAM_OTONOM) × 14 state. Tetikleyiciler: "
+        "IMU pitch>15° → RAMPA_MODU, /sign/command → TABELA_OKUMA, "
+        "YOLO target → ATIS_MODU, sign_11_end → YARIS_TAMAMLANDI "
+        "(terminal, fren kilitli). Programlama: Python."},
+    {"type": "para", "text":
+        "ika_control (M. Emin): teleop_bridge cmd_vel → motor_cmd "
+        "diferansiyel kinematik dönüşümü (v_left = vx - wz·L/2, "
+        "v_right = vx + wz·L/2, L=0.993m aks genişliği). 200ms "
+        "watchdog timeout. Programlama: Python."},
+    {"type": "para", "text":
+        "ika_sensor (İrem): sensor_health node DiagnosticArray yayınlar "
+        "(7 status: 5 sensör + EKF + overall), robot_localization EKF "
+        "divergence detection (pose_cov>1.0m² veya yaw_cov>0.5rad² → "
+        "/autonomy_enable=false), kalibrasyon scriptleri."},
+    {"type": "para", "text":
+        "ika_shooting (Berkant + Hikmet): shooting_node Pan/Tilt PID "
+        "(Kp=0.003, Ki=0.0001, Kd=0.001), ±5 piksel tolerans, 3 deneme "
+        "retry, attempt timeout 8s, status durumları "
+        "(ATTEMPT_N_TRACKING, FIRING, COMPLETED_K/3, FAILED_ALL)."},
+    {"type": "para", "text":
+        "ika_msgs (Metehan): 6 custom mesaj tipi (SystemStatus, "
+        "VehicleState, MotorCommand, ShootCommand, MotorFeedback, "
+        "SignDetection). CMake build."},
+    {"type": "para", "text":
+        "ika_description (Metehan + Yasin): URDF (xacro) + 4 STL mesh + "
+        "diff_drive plugin. Gazebo simülasyonu için tam araç modeli."},
+    {"type": "para", "text":
+        "ika_bringup (Metehan): robot.launch.py (gerçek araç tam "
+        "bringup), gazebo_full_test.launch.py (simülasyon), image "
+        "capture script."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Programlama Dilleri ve Araçların Seçim Gerekçeleri:", "bold": True},
+    {"type": "para", "text":
+        "Python 3.10 — ROS 2 üst seviye node'ları için seçildi. Geniş "
+        "ekosistem (ultralytics, opencv-python, scikit-learn, "
+        "robot_localization wrapper'ları), hızlı geliştirme döngüsü, "
+        "ROS 2 rclpy resmi destek. Gerçek-zamanlı kritik olmayan tüm "
+        "node'lar Python."},
+    {"type": "para", "text":
+        "C++ — Teensy 4.1 firmware için seçildi. Gerçek-zamanlı "
+        "deterministik PID döngüsü (100 Hz, jitter < 1 ms), encoder ISR "
+        "düşük gecikme (10 ms quadrature işleme), watchdog determinizmi. "
+        "Python interpreter'ın ARM Cortex-M7 üzerinde olmaması nedeniyle "
+        "C++/PlatformIO."},
+    {"type": "para", "text":
+        "YAML — Nav2, EKF, perception parametreleri için. Kod yeniden "
+        "derleme gerektirmeden runtime ayar imkânı; özellikle saha "
+        "kalibrasyonu (PID kazancı, Nav2 inflation, YOLO confidence) "
+        "için kritik."},
+    {"type": "para", "text":
+        "PlatformIO — Teensy build sistemi. Çoklu kart desteği, "
+        "kütüphane yönetimi, Arduino IDE'den daha hızlı CI/CD entegrasyonu."},
+    {"type": "para", "text":
+        "TensorRT 10.3 — Jetson Orin Nano FP16 inference için. Native "
+        "CUDA 12.6 runtime, PyTorch CUDA 13 vs JetPack 6.2 CUDA 12.6 "
+        "uyumsuzluğunu bypass eder. Sonuç: 162x hızlanma "
+        "(1.6 FPS CPU → 258.9 FPS TensorRT FP16)."},
+    {"type": "para", "text":
+        "Roboflow — YOLO dataset etiketleme + augmentation + cloud "
+        "training. Workflow yönetimi, version control, doğrudan "
+        "YOLOv8 export."},
+    {"type": "para", "text":
+        "Docker — geliştirme ortamı izolasyonu. Mac/Windows üzerinde "
+        "Linux ROS 2 Humble container ile colcon build/test "
+        "(Dockerfile + docker-compose.yml + scripts/docker_test.sh)."},
+    {"type": "para", "text": ""},
+    {"type": "image", "path": os.path.join(FIGURES, "fig5_topic_flow.png"),
+     "width": 6.5,
+     "caption": "Şekil 1 — ROS 2 Topic Akış Mimarisi: Sensör → Algı → Karar → Planlama → Kontrol → Aktüatör. End-to-end veri akışı."},
+    {"type": "image", "path": os.path.join(FIGURES, "fig4_ensemble_architecture.png"),
+     "width": 6.5,
+     "caption": "Şekil 2 — ADR-004 Hikmet 17-sınıflı YOLO Ensemble + ADR-003 LIDAR moving_obstacle Tracker. Çift kayıt mimarisi (slider hem kamera hem LIDAR)."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Otonomi Algoritma Akış Mimarisi:", "bold": True},
+    {"type": "para", "text":
+        "Üst seviye veri akışı: Sensör verileri (LIDAR /scan, kamera "
+        "/image, IMU /imu/data, encoder /odom, GPS /fix) algı "
+        "katmanına girer. Algı katmanı (yolo_detector, lane_detector, "
+        "moving_obstacle_tracker, robot_localization EKF) işlenmiş "
+        "topicleri (/detections, /perception/obstacle_cloud, "
+        "/perception/lane_cloud, /perception/moving_obstacle, "
+        "/odometry/filtered) yayar. Karar katmanı (sign_reader + FSM) "
+        "bu girdilerden /sign/command, /fsm/state, "
+        "/fsm/speed_limit_kmh, /shoot/trigger, /brake/command, "
+        "/cmd_vel topic'lerini üretir. Planlama katmanı (Nav2 + Speed "
+        "Limit Adapter) Twist mesajlarını teleop_bridge'e iletir. "
+        "Kontrol katmanı (teleop_bridge → micro-ROS → Teensy) PWM ve "
+        "GPIO sinyallerine dönüştürür."},
+    {"type": "image", "path": os.path.join(DIAGRAMS, "05_Main_System_FSM.png"),
+     "width": 6.5,
+     "caption": "Şekil 3 — Ana FSM Hiyerarşik Durum Makinesi: 3 koşu modu × 14 state. YARIS_TAMAMLANDI terminal state (sign_11_end tetikleyici) ADR-004 ile eklendi."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Parkur Etap Bazlı Algoritma Çözümleri:", "bold": True},
+    {"type": "para", "text":
+        "Aşama Tabelaları (§6.2): YOLO ensemble sign_01..sign_11 + "
+        "sign_11_end sınıfları → sign_reader_node → /sign/command "
+        "(parkur_sign:N veya parkur_sign:end) → FSM TABELA_OKUMA "
+        "veya YARIS_TAMAMLANDI state. İlgili sensör: ön kamera IMX335."},
+    {"type": "para", "text":
+        "Trafik Konileri (§6.7): YOLO 'cone' sınıfı → PointCloud2 → "
+        "Nav2 obstacle layer → DWB local planner kaçınma. İlgili "
+        "sensörler: ön kamera + LIDAR (çift kayıt)."},
+    {"type": "para", "text":
+        "Dik Engel (§6.6, 15 cm): URDF temas modeli + IMU pitch teyit "
+        "→ Teensy PID full torque. İlgili sensörler: IMU + encoder."},
+    {"type": "para", "text":
+        "Taşlı/Çakıllı Yol (§6.4, 5 cm taş): EKF kovaryans esnekliği "
+        "(slip için yumuşatılmış güven). İlgili sensörler: IMU + encoder."},
+    {"type": "para", "text":
+        "Yan Eğim (§6.5, %20): IMU roll izleme, kritik açıda hız "
+        "limiti. İlgili sensör: IMU."},
+    {"type": "para", "text":
+        "Hızlanma Parkuru (§6.11, 30 m sıfırdan ivme): FSM HIZLANMA "
+        "state, /cmd_vel max linear (3 m/s), 10 sn timeout. İlgili "
+        "sensör: encoder odometri."},
+    {"type": "para", "text":
+        "Engebeli Arazi (§6.9): EKF gevşek kovaryans + Nav2 inflation "
+        "azaltma. İlgili sensörler: IMU + LIDAR."},
+    {"type": "para", "text":
+        "Dik Eğim + Atış (§6.10, %45 eğim): IMU pitch>15° → RAMPA_MODU "
+        "(DUR-KALK 2 sn fren). Atış: sign_stop → durdur. Atış bölgesi → "
+        "YOLO 'target' → ATIS_MODU Pan/Tilt PID + 3 deneme. İlgili "
+        "sensörler: IMU + ön kamera + atış kamerası IMX477."},
+    {"type": "para", "text":
+        "Kayar Engel (§6.8, 1m levha ±20 cm/s): LIDAR DBSCAN cluster "
+        "+ Kalman tracker (primary, ADR-003) + YOLO 'slider' "
+        "(secondary, ADR-004 a şıkkı çift kayıt) → Nav2 dinamik "
+        "obstacle layer. İlgili sensörler: LIDAR + ön kamera."},
+    {"type": "image", "path": os.path.join(DIAGRAMS, "07_Algo_Ramp_StopGo.png"),
+     "width": 5.5,
+     "caption": "Şekil 4 — Rampa DUR-KALK Algoritması (§6.10): IMU pitch>15° tetikleyici → 2 sn fren → kalk-devam."},
+    {"type": "image", "path": os.path.join(DIAGRAMS, "06_Algo_Autonomous_Shooting.png"),
+     "width": 5.5,
+     "caption": "Şekil 5 — Otonom Atış Algoritması: target tespit → Pan/Tilt PID (±5 px) → 3 deneme retry → COMPLETED/FAILED_ALL."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Atış Kontrol Yazılımı:", "bold": True},
+    {"type": "para", "text":
+        "Hedef Tespit: YOLO 'target' sınıfı (A3 beyaz/kırmızı "
+        "konsantrik daire) — best-3.engine modelinde 109 etiketli "
+        "örnek, 0.94+ confidence ile algılanır."},
+    {"type": "para", "text":
+        "Hedefe Yönlenme: Atış kamerası (Arducam IMX477 CSI) → Pan/Tilt "
+        "servo PID (Kp=0.003, Ki=0.0001, Kd=0.001), ±5 piksel tolerans. "
+        "Servo pinleri: Teensy GPIO 14 (Pan), 15 (Tilt)."},
+    {"type": "para", "text":
+        "Lazer İşaretleme: Teensy GPIO pin 12, 1.0 saniye HIGH atış "
+        "sinyali. 10 m mesafede ≤1.5 cm nokta çapı (520 nm 5 mW yeşil "
+        "lazer modülü, şartname uyumlu)."},
+    {"type": "para", "text":
+        "Retry Logic: 3 deneme otomatik (shoot_count / shoot_max_attempts "
+        "parametresi), her deneme timeout 8 sn. Sonuç durumları FSM'e "
+        "/shoot/status topic ile bildirilir: ATTEMPT_N_TRACKING, FIRING, "
+        "COMPLETED_K/3, FAILED_ALL."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Haberleşme Mimarisi:", "bold": True},
+    {"type": "para", "text":
+        "Jetson ↔ Teensy: micro-ROS DDS over USB serial 460800 baud. "
+        "Gönderilen mesajlar: /motor_cmd (100 Hz, Float32MultiArray), "
+        "/brake/command (event, Bool), /shoot/trigger (event, Bool). "
+        "Alınan: /odom (10 Hz), /imu/data (100 Hz)."},
+    {"type": "para", "text":
+        "Sensör → Jetson: USB (RPLIDAR S2, IMX335 ön kamera, ZED-F9P "
+        "GPS), CSI (IMX477 atış, RPi GS arka), Teensy aracılı I2C "
+        "(BNO085 IMU)."},
+    {"type": "para", "text":
+        "RC alıcı → Teensy: ELRS UART, 100 ms heartbeat, manuel sürüş "
+        "cmd_vel + acil durdurma sinyali."},
+    {"type": "para", "text":
+        "Operatör konsol → Araç: ROS 2 DDS (FastRTPS), event-driven "
+        "(/run_mode mod seçimi, /operator/handover_done atış devir, "
+        "/emergency_stop). Wi-Fi 5GHz Ubiquiti Loco M5 üzerinden "
+        "(150 Mbps, 10 km menzil)."},
+    {"type": "para", "text":
+        "BYS Donanımsal AND: GPIO sinyali Teensy pin 11 (10 Hz "
+        "heartbeat) + RF heartbeat (ELRS) + fiziksel buton birleşir. "
+        "Üçü de aktif değilse kontaktör fiziksel olarak açılır → motor "
+        "sürücü gücü kesilir → elektromanyetik fren mekanik aktive olur."},
+    {"type": "para", "text":
+        "Failsafe Akışı: (1) cmd_vel kesilirse Teensy watchdog 200 ms → "
+        "PWM=0 + fren AKTİF. (2) ELRS RF kaybı → BYS donanımsal AND "
+        "açık → kontaktör keser. (3) Acil buton → aynı yol. "
+        "(4) EKF divergence (pose_cov>1.0 veya yaw_cov>0.5) → "
+        "/autonomy_enable=false → FSM otonom mod kapanır. (5) Donanım "
+        "katmanı fiziksel olarak yazılım katmanından bağımsız."},
+]
+
+TEST_BLOCKS = [
+    {"type": "para", "text":
+        "Test Stratejisi — 3 Seviyeli Piramit:", "bold": True},
+    {"type": "para", "text":
+        "Yazılım test stratejimiz 3 seviyeli test piramidine dayanır: "
+        "(1) Birim testleri (en alt katman, en hızlı, en sık koşar — "
+        "pytest + colcon test), (2) Entegrasyon testleri "
+        "(Docker + Gazebo simülasyonu — ROS topic akışı doğrulaması), "
+        "(3) Sistem testleri (en üst katman, gerçek araç + saha — "
+        "donanım gelince yapılacak)."},
+    {"type": "image", "path": os.path.join(FIGURES, "fig2_test_pyramid.png"),
+     "width": 5.5,
+     "caption": "Şekil 6 — İKA 2026 Test Stratejisi: 3 Seviyeli Test Piramidi. Birim testler hızlı/ucuz, sistem testleri yavaş/sahaya bağımlı."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Test Sonuçları (2026-05-06 itibariyle):", "bold": True},
+    {"type": "para", "text":
+        "Birim Testleri — TOPLAM 123/123 GEÇTİ (0 fail, 0 error). "
+        "Docker ROS 2 Humble ARM64 container'da doğrulandı. Paket "
+        "dağılımı: ika_perception 19 (lane detector pipeline), "
+        "ika_control 17 (teleop bridge + watchdog), ika_fsm 46 "
+        "(state enum, FSM transitions, sign_11_end terminal), "
+        "ika_sensor 18 (DiagnosticArray, EKF divergence), "
+        "ika_navigation 9 (haversine, GPS waypoint), ika_shooting 13 "
+        "(PID, target tracking, retry), ika_msgs 9 (msg dosya formatı), "
+        "Teensy firmware 12 (PID C++ unit test)."},
+    {"type": "para", "text":
+        "Offline Smoke Test — 26/26 GEÇTİ. scripts/smoke_test_offline.py "
+        "scriptiyle ROS 2 ortamı gerektirmeden Mac/Windows üzerinde "
+        "saf-Python doğrulama: yolo_detector multi-model parsing, "
+        "CLASS_NAMES 17 sınıf tutarlılığı, sign_reader 13 senaryo, "
+        "FSM parkur_sign:end → YARIS_TAMAMLANDI, config↔best-3.pt "
+        "names birebir uyum."},
+    {"type": "para", "text":
+        "Inference Performans Testi — Jetson Orin Nano TensorRT FP16: "
+        "cone_best.engine 3.75 ms/250 FPS, barrier_best.engine 3.0 ms/"
+        "250 FPS, best-3.engine (15 sınıflı kritik model) 3.85 ms "
+        "ortalama (variance 0.6 ms) → 258.9 FPS. Yarış hedefi 30 FPS "
+        "8.6x aşıldı, CPU mode (1.6 FPS) ile karşılaştırıldığında 162x "
+        "hızlanma."},
+    {"type": "image", "path": os.path.join(FIGURES, "fig1_fps_comparison.png"),
+     "width": 6.0,
+     "caption": "Şekil 7 — Inference Hızı Karşılaştırması: CPU mode (PyTorch) vs TensorRT FP16 (Jetson GPU). Yarış hedefinin 8.6x üstüne çıkıldı."},
+    {"type": "para", "text":
+        "YOLO Doğruluk Testleri — Gerçek HEIC fotoğraf testi "
+        "(scripts/test_yolo_real_photos.py): 30/30 tespit oranı "
+        "(no-detection sıfır), ortalama 0.92 confidence. Kritik "
+        "tetikleyiciler tutarlı: sign_stop 0.99, sign_11_end 0.96-0.98 "
+        "(4 örnekte tutarlı), sign_11 0.97. Sentetik tabela testi "
+        "(scripts/test_yolo_sign_recognition.py) 6-7/13 doğru tahmin "
+        "(%46-53) — distribution mismatch (PIL ile çizilen tabela vs "
+        "gerçek dünya foto, eğitim dağılımının dışı)."},
+    {"type": "image", "path": os.path.join(FIGURES, "fig3_dataset_balance.png"),
+     "width": 6.5,
+     "caption": "Şekil 8 — Roboflow Dataset Sınıf Dağılımı: 751 görüntü, 16 sınıf. Yeşil yeterli (≥100), turuncu sınırda, kırmızı zayıf. Sınıf dengesizliği YOLO doğruluğunu etkileyen ana risk faktörü."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Test Takvimi (KTR Sonrası):", "bold": True},
+    {"type": "para", "text":
+        "Gazebo full pipeline (sim, donanım gerekmez): 2026-05-15. "
+        "Sensor tek tek bağlantı (RPLIDAR, kameralar, IMU, GPS): "
+        "donanım teslimi sonrası 1. hafta. Teensy firmware + manuel "
+        "sürüş: donanım + 2. hafta. PID kalibrasyon "
+        "(Ziegler-Nichols): 3. hafta. Sensor kalibrasyonu (kamera "
+        "intrinsic + LIDAR-kamera extrinsic, checkerboard): 3. hafta. "
+        "11 etap < 15 dk parkur denemesi: 2026-06-25. AKV video "
+        "çekimi: 2026-07-15."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Test Ekipmanları:", "bold": True},
+    {"type": "para", "text":
+        "Docker Desktop (Mac/Windows üzerinde build/test, GPU yok), "
+        "Gazebo Classic (sim parkur), Jetson Orin Nano (gerçek hedef "
+        "platform — TensorRT FP16 doğrulandı), PlatformIO (Teensy unit "
+        "test), RViz2 + rqt (runtime görselleştirme), rosbag2 (saha "
+        "test kaydı, *.mcap formatı), Roboflow (dataset eğitim/"
+        "değerlendirme + confusion matrix)."},
+]
+
+GUVENLIK_BLOCKS = [
+    {"type": "para", "text":
+        "Yazılımsal Güvenlik Katmanı (Bu KTR'de odaklandığımız tarafı):", "bold": True},
+    {"type": "para", "text":
+        "Watchdog (Teensy 200 ms): cmd_vel veya motor_cmd topic 200 ms "
+        "boyunca yenilenmezse Teensy ana döngüsündeki _check_watchdog() "
+        "fonksiyonu otomatik PWM=0 + fren aktif + LED uyarı tetikler. "
+        "firmware/teensy/src/main.cpp ana döngüde her 5 ms çağrılır."},
+    {"type": "para", "text":
+        "EKF Divergence Detection: robot_localization/ekf_node "
+        "/odometry/filtered topic'ten pose.covariance okunur. Eğer "
+        "pose_cov > 1.0 m² veya yaw_cov > 0.5 rad² olursa sensor_health "
+        "node /autonomy_enable=false yayınlar. FSM otomatik olarak "
+        "BEKLEME_IDLE'a düşer ve operatör müdahalesi bekler."},
+    {"type": "para", "text":
+        "Sensor Health Monitor: ika_sensor/sensor_health.py her 1 sn "
+        "DiagnosticArray yayınlar. 5 sensör (LIDAR, IMU, GPS, kamera, "
+        "odom) + EKF + overall = 7 status. Her sensör için "
+        "frequency_hz, expected_hz, min_hz, topic adı yer alır. min_hz "
+        "altında ise sensor down işaretlenir, overall status ERROR "
+        "olur, mesajda hangi sensörlerin düştüğü listelenir."},
+    {"type": "para", "text":
+        "Hız Limiti (FSM-Driven Dynamic): TYF §4.3 madde 11 vaadi "
+        "doğrultusunda FSM /fsm/speed_limit_kmh Float32 yayınlar. Nav2 "
+        "Speed Limit Adapter consume eder ve max_velocity parametresini "
+        "runtime ayarlar. Hız tabelası YOLO ensemble'ında şu an yok "
+        "(Hikmet'in dataset'inde hız sınıfı eğitilmedi), altyapı "
+        "gelecek için korundu."},
+    {"type": "para", "text":
+        "Otonom Mod Disable Tetikleyicileri: (1) EKF divergence, "
+        "(2) ELRS RF kaybı (manuel mod aktif olur), (3) Acil buton, "
+        "(4) /autonomy_enable=false sinyali, (5) BYS donanımsal AND "
+        "kapısı açılması. Tüm tetikleyiciler yazılım+donanım çift "
+        "katman ile çalışır."},
+    {"type": "image", "path": os.path.join(DIAGRAMS, "09_Safety_Critical_Logic.png"),
+     "width": 6.5,
+     "caption": "Şekil 9 — Güvenlik Kritik Mantık Şeması: BYS donanımsal AND kapısı (RF heartbeat + Jetson sağlık + fiziksel buton) + yazılımsal failsafe katmanları."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Donanım-Yazılım Ayrımı (Şartname Gereği):", "bold": True},
+    {"type": "para", "text":
+        "Yarış kontrol mantığı (FSM, Nav2, YOLO inference) Jetson "
+        "Orin Nano üzerinde Linux + ROS 2 Humble ile koşar. Emniyet "
+        "işlevleri (BYS donanımsal AND, fren GPIO, watchdog) Teensy "
+        "4.1 üzerinde C++ ile bağımsız çalışır. İki sistem farklı "
+        "işlemcide olduğu için bir tarafın çökmesi diğerini "
+        "etkilemez — Jetson çökerse Teensy hala fren komutunu "
+        "uygulayabilir, Teensy çökerse BYS RF heartbeat kesilir ve "
+        "donanımsal kontaktör güç keser."},
+    {"type": "para", "text":
+        "Not: Donanımsal güvenlik bileşenleri (BMS, sigorta, mantar "
+        "buton kablajlama, EMC önlemleri) elektronik ekibin "
+        "sorumluluğundadır ve bu KTR'nin §3.2 bölümünde elektronik "
+        "ekip tarafından detaylandırılacaktır."},
+]
+
+DERSLER_BLOCKS = [
+    {"type": "para", "text":
+        "ADR (Mimari Karar Kayıtları) Evrimi — En Önemli Ders:", "bold": True},
+    {"type": "para", "text":
+        "YOLO sınıf listesi 4 kez revize edildi (9 → 6 → 5 → 17 sınıf). "
+        "Her sapma docs/decisions/ altında ADR'ye bağlandı. ADR-001 "
+        "(tek model felsefesi) → ADR-004'te 3-modelli ensemble'a evrildi "
+        "(Hikmet'in eğitim çıktısına uydurma). ADR-002 (6 sınıf, "
+        "şartname §6 sadık) → person sınıfı çıkarıldı (donanım emniyet "
+        "yeterli), sonra moving_obstacle çıkarıldı. ADR-003 (LIDAR-only "
+        "moving_obstacle) → ADR-004'te kamera redundant validation "
+        "eklendi (Hikmet 'slider' eğitti). ADR-004 (mevcut master, 17 "
+        "sınıf 3 model)."},
+    {"type": "para", "text":
+        "Ders: Şartname Şekil-1'i sadece metin extraction ile okumamak "
+        "— gerçek görsel inceleme şart. sign_11_end (üzeri çizili 11) "
+        "tabelasını fark etmemiz takım üyesinin saha bilgisi sayesinde "
+        "oldu. Yapılan revizyonlar her ne kadar TYF'le tutarsız görünse "
+        "de mevcut donanım/dataset gerçeğine uyum sağladığı için "
+        "savunulabilir; karar zinciri ADR'lerle iz bırakıldı."},
+    {"type": "para", "text":
+        "PyTorch CUDA 13 vs Jetson CUDA 12.6 Uyumsuzluğu:", "bold": True},
+    {"type": "para", "text":
+        "pip install torch komutu PyPI'dan otomatik CUDA 13 sürümü "
+        "indirir, JetPack 6.2 (CUDA 12.6) ile uyumsuz çıktı → PyTorch "
+        "GPU başlatamadı → CPU fallback (1.6 FPS, kullanılamaz seviye). "
+        "Çözüm: TensorRT runtime PyTorch CUDA bağımlılığını bypass "
+        "eder. ONNX export PyTorch CPU üzerinden, sonra trtexec --fp16 "
+        "native CUDA 12.6 ile engine build → 258.9 FPS. Ders: Jetson "
+        "PyTorch için NVIDIA'nın özel wheel'i (pypi.jetson-ai-lab.dev/"
+        "jp6/cu126) önceden kurulmalı, ya da TensorRT pipeline'ı "
+        "doğrudan tercih edilmeli."},
+    {"type": "para", "text":
+        "Dataset Sınıf Dengesizliği:", "bold": True},
+    {"type": "para", "text":
+        "Roboflow workspace'inde 16 sınıf var ama dağılım çok dengesiz: "
+        "yeterli (>100 örnek): sign_03 (110), sign_11_end (149), target "
+        "(109). Zayıf (25-50 örnek): sign_05 (25), sign_06 (26), "
+        "sign_09 (34), sign_08 (36). Kullanımsız: slider (2), steep "
+        "(0). Sentetik testte az veri olan sınıflar baskın sınıflara "
+        "(sign_02, sign_11_end) bias yapıyor — klasik imbalanced "
+        "dataset problemi. Ders: Roboflow auto-augment + class "
+        "balancing checkbox ile öncelikle az olan sınıfları çoğalt, "
+        "sonra saha çekim ile gerçek varyasyon ekle. ADR-003'ün "
+        "slider LIDAR-primary kararı 2 örnekli dataset gerçeğiyle "
+        "haklı çıktı."},
+    {"type": "para", "text":
+        "Test Borcu Yönetimi:", "bold": True},
+    {"type": "para", "text":
+        "Önceki commit'lerden gelen 9 test failure (FSM state count, "
+        "ATIS_MODU shoot_count, watchdog clock_type vb.) Docker test "
+        "ortamı kurulduktan sonra ortaya çıkınca tek tek düzeltildi → "
+        "123/123 yeşil. Ders: CI sistemi sürekli çalışmalı; "
+        ".github/workflows/build.yml her PR'da koşturulmalı. Test borcu "
+        "birikirse jüri sunumunda 'tüm testler geçiyor' iddiası "
+        "savunulamaz."},
+    {"type": "para", "text":
+        "Donanım-Yazılım Senkronizasyonu:", "bold": True},
+    {"type": "para", "text":
+        "Yazılım (YAPILACAKLAR_PLANI Adım 1-3) Jetson'da 1 günde "
+        "tamamlandı (ROS 2 + repo + colcon build + 26/26 smoke). "
+        "Donanım (Adım 4-9) sensör teslimi beklendiği için durdu. "
+        "Yazılım+donanım hat ayrı yürütülmeliydi — TYF planında bu söz "
+        "vardı ama dataset hattı (Hikmet) yazılım hattıyla aynı zamanda "
+        "olgunlaştı; donanım gecikmesi sadece test/saha tarafını "
+        "etkiledi, yazılım altyapısı yarış-hazır seviyede."},
+]
+
+ZAMAN_BLOCKS = [
+    {"type": "para", "text":
+        "Zaman Çizelgesi (Yazılım Hattı):", "bold": True},
+    {"type": "para", "text":
+        "TYF Teslim: 31 Mart 2026 (tamamlandı). KTR Teslim: 1 Haziran "
+        "2026 (bu doküman). AKV Teslim: 20 Temmuz 2026 (parkur işlevsel "
+        "olmalı). TEKNOFEST Yarışma: 30 Eylül - 4 Ekim 2026 (Şanlıurfa)."},
+    {"type": "para", "text":
+        "Yazılım Sprint Planı (docs/EKIP_PLANI_2026-04-23.md): "
+        "Sprint A (24 Nis-1 May, ROS 2 paketleri + Nav2/SLAM/EKF/FSM "
+        "iskelet) - tamamlandı. Sprint B (1-15 May, YOLO ensemble + "
+        "LIDAR tracker + sign_reader) - tamamlandı. Sprint C "
+        "(15-25 May, donanım bütünleme - sensör + Teensy + manuel "
+        "sürüş) - donanım bekleniyor. Sprint D (25 May-1 Haz, saha "
+        "test - 11 etap parkur < 15 dk + AKV ön çekim). Sprint E "
+        "(25 May-1 Haz, KTR yazımı - bu doküman) - şu an."},
+    {"type": "para", "text":
+        "Bütçe Planlaması:", "bold": True},
+    {"type": "para", "text":
+        "Yazılım tarafı bütçesi (toplam 0-20 USD/ay): ROS 2 Humble + "
+        "Nav2 + SLAM Toolbox: 0 USD (açık kaynak). Roboflow eğitim: "
+        "0 USD free tier 10K görüntü, veya 20 USD/ay yarışma süresi. "
+        "TensorRT 10.3 + CUDA 12.6: 0 USD (Jetson JetPack içinde). "
+        "Docker Desktop: 0 USD (kişisel kullanım). GitHub: 0 USD "
+        "(private repo, takım hesabı). Detaylı donanım bütçesi (BOM) "
+        "elektronik ekip §3.2 bölümünde sunacaktır."},
+    {"type": "para", "text":
+        "Risk Planlaması (Yazılım):", "bold": True},
+    {"type": "para", "text":
+        "Sensor arızası (Olasılık: Orta, Etki: Yüksek) → EKF 2/3 "
+        "sensörle çalışır + sensor_health uyarı."},
+    {"type": "para", "text":
+        "GPS RTK kaybı (Düşük, Orta) → SLAM + encoder fallback "
+        "(EKF kovaryans threshold ile otomatik geçiş)."},
+    {"type": "para", "text":
+        "YOLO false positive (Orta, Orta) → Per-class uzman model "
+        "(cone, barrier ayrı) + confidence threshold 0.5."},
+    {"type": "para", "text":
+        "3-model ensemble FPS (Orta, Düşük) → TensorRT INT8 fallback "
+        "hazır (FP16 zaten 258.9 FPS, hedefin 8.6 katı)."},
+    {"type": "para", "text":
+        "Roboflow dataset sınıf dengesizliği (Yüksek, Orta) → "
+        "Auto-augment + class balancing + saha çekim ile çözülecek."},
+    {"type": "para", "text":
+        "sign_NN_end 10 sınıf eksik (Orta, Düşük) → Etap girişleri "
+        "zaten algılanıyor, 'önceki etap bittiği' çıkarımı yapılabilir."},
+    {"type": "para", "text":
+        "slider 2 örnek - YOLO için kullanımsız (Yüksek, Düşük) → "
+        "LIDAR primary, kamera secondary - ADR-003 haklı çıkardı."},
+    {"type": "para", "text":
+        "micro-ROS bağlantı kopması (Orta, Yüksek) → Teensy local "
+        "fallback PWM=0 + fren."},
+    {"type": "para", "text":
+        "BYS RF kaybı (Düşük, Çok yüksek) → Donanımsal AND → "
+        "otomatik güç kesme."},
+]
+
+KAYNAKCA_BLOCKS = [
+    {"type": "para", "text":
+        "Kullanılan Yazılım Çerçeveleri:", "bold": True},
+    {"type": "para", "text":
+        "1. ROS 2 Humble — Open Robotics Foundation. "
+        "https://docs.ros.org/en/humble/ (erişim 2026-05-06)"},
+    {"type": "para", "text":
+        "2. Nav2 — Macenski, S., Martín, F., White, R., & Clavero, J. G. "
+        "(2020). 'The Marathon 2: A Navigation System'. IROS 2020. "
+        "https://navigation.ros.org/"},
+    {"type": "para", "text":
+        "3. SLAM Toolbox — Macenski, S., & Jambrecic, I. (2021). "
+        "'SLAM Toolbox: SLAM for the dynamic world'. Journal of Open "
+        "Source Software, 6(61), 2783. "
+        "https://github.com/SteveMacenski/slam_toolbox"},
+    {"type": "para", "text":
+        "4. robot_localization — Moore, T., & Stouch, D. (2014). "
+        "'A Generalized Extended Kalman Filter Implementation for the "
+        "Robot Operating System'. IAS-13. "
+        "https://docs.ros.org/en/humble/p/robot_localization/"},
+    {"type": "para", "text":
+        "5. YOLOv8 (Ultralytics) — Jocher, G., et al. (2023). "
+        "https://docs.ultralytics.com/"},
+    {"type": "para", "text":
+        "6. TensorRT — NVIDIA Corporation. TensorRT Developer Guide, "
+        "v10.3. https://docs.nvidia.com/deeplearning/tensorrt/"},
+    {"type": "para", "text":
+        "7. micro-ROS — eProsima + Bosch + IndraStretch. "
+        "https://micro.ros.org/"},
+    {"type": "para", "text":
+        "8. OpenCV — Bradski, G. (2000). 'The OpenCV Library'. "
+        "Dr. Dobb's Journal. https://opencv.org/"},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Algoritma Referansları:", "bold": True},
+    {"type": "para", "text":
+        "9. DBSCAN — Ester, M., Kriegel, H.-P., Sander, J., & Xu, X. "
+        "(1996). 'A density-based algorithm for discovering clusters'. "
+        "KDD-96."},
+    {"type": "para", "text":
+        "10. Kalman Filter (EKF) — Welch, G., & Bishop, G. (2006). "
+        "'An Introduction to the Kalman Filter'. UNC Chapel Hill "
+        "Technical Report TR 95-041."},
+    {"type": "para", "text":
+        "11. DWB Local Planner — Lu, D. V., Hershberger, D., & Smart, "
+        "W. D. (2014). 'Layered costmaps for context-sensitive "
+        "navigation'. IROS 2014."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "TEKNOFEST Resmi Kaynaklar:", "bold": True},
+    {"type": "para", "text":
+        "12. TEKNOFEST 2026 İnsansız Kara Aracı Yarışması Şartnamesi "
+        "(Türkçe), TEKNOFEST."},
+    {"type": "para", "text":
+        "13. TEKNOFEST KTR Şablonu (DOCX). "
+        "TEKNOFEST_2026_İKA_KTR_ŞABLONU.docx"},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Donanım Veri Sayfaları:", "bold": True},
+    {"type": "para", "text":
+        "14. Jetson Orin Nano — NVIDIA. "
+        "https://developer.nvidia.com/embedded/jetson-orin-nano-developer-kit"},
+    {"type": "para", "text":
+        "15. Teensy 4.1 — PJRC. https://www.pjrc.com/store/teensy41.html"},
+    {"type": "para", "text":
+        "16. RPLIDAR S2 — Slamtec. "
+        "https://www.slamtec.ai/product/slamtec-rplidar-s2/"},
+    {"type": "para", "text":
+        "17. BNO085 IMU — Bosch Sensortec / Hillcrest Labs. "
+        "https://www.ceva-dsp.com/product/bno085/"},
+    {"type": "para", "text":
+        "18. u-blox ZED-F9P — u-blox AG. "
+        "https://www.u-blox.com/en/product/zed-f9p-module"},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Mimari Karar Kayıtları (İç Dökümanlar):", "bold": True},
+    {"type": "para", "text":
+        "19. ADR-001 Tek YOLO Modeli Kararı (artık ensemble'a evrildi). "
+        "github.com/iremacn/ika2026/blob/feature/tam-paket/docs/decisions/"
+        "ADR-001-single-yolo-model.md"},
+    {"type": "para", "text":
+        "20. ADR-002 Şartname Sadık 6 Sınıf (superseded by ADR-004). "
+        "docs/decisions/ADR-002-spec-driven-class-list.md"},
+    {"type": "para", "text":
+        "21. ADR-003 moving_obstacle LIDAR Tracker (revised by ADR-004). "
+        "docs/decisions/ADR-003-moving-obstacle-lidar-only.md"},
+    {"type": "para", "text":
+        "22. ADR-004 Hikmet 17-Sınıflı Ensemble — MEVCUT MASTER KARAR. "
+        "docs/decisions/ADR-004-hikmet-ensemble.md"},
+]
+
+
+# ============================================================
+# Doldurma sırası
+# ============================================================
+
+def fill_template():
+    print(f"Şablon yükleniyor: {TEMPLATE}")
+    shutil.copy(TEMPLATE, OUTPUT)
+    doc = Document(OUTPUT)
+    print(f"Çıktı dosyası kopyalandı: {OUTPUT}")
+
+    # Bölüm bazında doldur — başlık metniyle bul, içeriği insert et
+    sections = [
+        ("Takım Organizasyonu", TAKIM_BLOCKS),
+        ("Proje Mevcut Durum Kıyaslaması", KIYASLAMA_BLOCKS),
+        ("3.3. Yazılım Geliştirme", YAZILIM_BLOCKS),
+        ("Test", TEST_BLOCKS),
+        ("Güvenlik Ve Emniyet", GUVENLIK_BLOCKS),
+        ("Öğrenilmiş Dersler", DERSLER_BLOCKS),
+        ("Zaman, Bütçe Ve Risk Planlaması", ZAMAN_BLOCKS),
+        ("Kaynakça", KAYNAKCA_BLOCKS),
+    ]
+
+    for heading_text, blocks in sections:
+        idx = find_heading(doc, heading_text)
+        if idx == -1:
+            print(f"  ⚠ Başlık bulunamadı: '{heading_text}'")
+            continue
+        print(f"  ✓ Doldurmaya başlıyor: '{heading_text}' (paragraf {idx})")
+        # Şablonun açıklama metnini sil (bir sonraki başlığa kadar)
+        remove_paragraphs_until_next_heading(doc, idx)
+        # Bizim içeriği insert et
+        add_run_after_paragraph(idx, doc, blocks)
+
+    doc.save(OUTPUT)
+    print(f"\n✅ TAMAMLANDI: {OUTPUT}")
+    print(f"   Boyut: {os.path.getsize(OUTPUT)//1024} KB")
+
+
+if __name__ == "__main__":
+    fill_template()
