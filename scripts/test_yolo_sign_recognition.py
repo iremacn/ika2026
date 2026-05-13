@@ -178,7 +178,7 @@ def main():
 
     print("-" * 60)
     print(f"\nSonuç: {correct}/{total} doğru tahmin ({correct*100//total}%)")
-    print(f"\nÜretilen görüntüler:")
+    print("\nÜretilen görüntüler:")
     for _, _, _, _, p in detailed:
         print(f"  {p}")
 

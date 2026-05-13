@@ -267,7 +267,7 @@ def test_config_model_consistency():
 
 # ---------------------------------------------------------------------------
 def main():
-    print(f"IKA 2026 offline smoke test")
+    print("IKA 2026 offline smoke test")
     print(f"Repo: {REPO_ROOT}")
     stub_ros_modules()
 

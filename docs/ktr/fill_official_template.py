@@ -23,11 +23,9 @@ Bırakılan bölümler (mekanik/elektronik ekipler doldurur):
 
 import os
 import shutil
-from copy import deepcopy
 from docx import Document
-from docx.shared import Inches, Pt, RGBColor
+from docx.shared import Inches, Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

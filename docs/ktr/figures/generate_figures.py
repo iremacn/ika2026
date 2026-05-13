@@ -10,10 +10,9 @@ KTR yazılım bölümü için ek görseller üretir.
 import os
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
-import numpy as np
+import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.patches as mpatches  # noqa: E402
+from matplotlib.patches import FancyBboxPatch, FancyArrowPatch  # noqa: E402
 
 OUT = os.path.dirname(os.path.abspath(__file__))
 
@@ -57,7 +56,7 @@ def fig_test_pyramid():
     y = 0
     for label, h, w, color in layers:
         ax.add_patch(mpatches.Rectangle(((1-w)/2, y), w, h, facecolor=color,
-                                         edgecolor="black", linewidth=1.5))
+                                        edgecolor="black", linewidth=1.5))
         ax.text(0.5, y + h/2, label, ha="center", va="center",
                 fontsize=12, fontweight="bold")
         y += h
@@ -130,8 +129,8 @@ def fig_ensemble_architecture():
 
     def arrow(x1, y1, x2, y2, label="", color="black"):
         ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2),
-                                      arrowstyle="->", mutation_scale=15,
-                                      color=color, linewidth=1.5))
+                                     arrowstyle="->", mutation_scale=15,
+                                     color=color, linewidth=1.5))
         if label:
             mx, my = (x1+x2)/2, (y1+y2)/2
             ax.text(mx + 0.1, my + 0.05, label, fontsize=8, color=color, style="italic")
@@ -201,8 +200,8 @@ def fig_topic_flow():
 
     def arrow(x1, y1, x2, y2, label="", offset=(0.05, 0.05)):
         ax.add_patch(FancyArrowPatch((x1, y1), (x2, y2),
-                                      arrowstyle="->", mutation_scale=12,
-                                      color="#444", linewidth=1.2))
+                                     arrowstyle="->", mutation_scale=12,
+                                     color="#444", linewidth=1.2))
         if label:
             mx, my = (x1+x2)/2, (y1+y2)/2
             ax.text(mx + offset[0], my + offset[1], label, fontsize=8,

@@ -24,7 +24,6 @@ import rclpy
 from rclpy.node import Node
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import PoseStamped, Twist
-from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import String
 
 

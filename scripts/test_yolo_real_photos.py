@@ -97,12 +97,12 @@ def main():
         cv2.imwrite(out_path, viz)
 
     print("-" * 80)
-    print(f"\nÖzet:")
+    print("\nÖzet:")
     print(f"  Toplam test edilen: {len(samples)}")
     print(f"  Hiç tespit yok:    {no_detection} ({no_detection*100//len(samples)}%)")
     print(f"  En az 1 tespit:    {len(samples)-no_detection}")
 
-    print(f"\nSınıf bazlı tespit sayıları:")
+    print("\nSınıf bazlı tespit sayıları:")
     if detection_counts:
         for cname in sorted(detection_counts.keys(),
                             key=lambda c: -detection_counts[c]):

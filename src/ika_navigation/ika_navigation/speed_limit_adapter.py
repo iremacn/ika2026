@@ -23,7 +23,6 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from std_msgs.msg import Float32
 from rcl_interfaces.srv import SetParameters
-from rcl_interfaces.msg import ParameterValue, ParameterType
 
 
 class SpeedLimitAdapter(Node):

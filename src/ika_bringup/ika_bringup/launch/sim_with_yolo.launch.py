@@ -41,7 +41,6 @@ from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
     pkg_bringup = get_package_share_directory("ika_bringup")
-    pkg_perception = get_package_share_directory("ika_perception")
     pkg_navigation = get_package_share_directory("ika_navigation")
     pkg_fsm = get_package_share_directory("ika_fsm")
     pkg_shooting = get_package_share_directory("ika_shooting")
