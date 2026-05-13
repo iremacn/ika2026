@@ -1,0 +1,54 @@
+@startuml Component_Jetson
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+TITLE Component Diagram - NVIDIA Jetson Orin Nano
+
+Container(teensy, "Teensy 4.1", "Low Level Controller", "Motor sürüş ve Odometri kaynağı.")
+
+Container_Boundary(ros_ws, "ROS 2 Workspace") {
+    
+    Component(driver_lidar, "Lidar Node", "sllidar_ros2", "/scan topic yayınlar (Fiziksel Engel).")
+    Component(driver_cam, "Camera Node", "v4l2_camera / isaac_ros", "Kamera görüntülerini (Image Raw) yayınlar.")
+    Component(driver_gps, "GPS Node", "ublox_driver", "NavSatFix (Enlem/Boylam) verisi sağlar.")
+
+    Component(perception_yolo, "Object Detection", "YOLOv8 / TensorRT", "1. Konileri (Engel) tespit eder.\n2. Tabelaları (Görev) okur.")
+    Component(perception_lane, "Lane Detection", "OpenCV / AI", "Şerit çizgilerini algılar ve 'Sanal Duvar' üretir.")
+    
+    Component(slam, "SLAM & Localization", "SLAM Toolbox / Robot_Loc", "Lidar, Odom ve GPS verisini birleştirip konumu bulur.")
+    
+    Component(nav2, "Nav2 Stack", "Navigation 2", "Global/Local Planner. Engellerden ve şerit dışından kaçınır.")
+    
+    Component(fsm, "State Machine (SMACH)", "Python Node", "Otonom/Manuel mod geçişleri, Tabela verisine göre görev değişimi.")
+    
+    Component(aiming, "Atış Kontrol Node", "Custom C++", "Kameradan hedefi bulur, tareti kilitler ve ateşler.")
+    
+    Component(uros, "Micro-ROS Agent", "Communication", "Teensy ile haberleşme köprüsü.")
+}
+
+' --- Sensör Veri Akışı ---
+Rel(driver_lidar, slam, "Scan Data")
+Rel(driver_lidar, nav2, "Scan (Obstacle)")
+
+Rel(driver_cam, perception_yolo, "Image Raw")
+Rel(driver_cam, perception_lane, "Image Raw")
+Rel(driver_cam, aiming, "Image Raw (Nişan almak için)")
+
+Rel(driver_gps, slam, "NavSatFix (Konum Düzeltme)")
+
+' --- Algılama Sonuçlarının Navigasyona Etkisi ---
+Rel(perception_yolo, nav2, "PointCloud (Koniler = Engel)")
+Rel(perception_lane, nav2, "PointCloud (Şeritler = Duvar)")
+
+' --- Karar Mekanizması ve Kontrol ---
+Rel(perception_yolo, fsm, "Detected Sign (Örn: Atış Bölgesi)")
+Rel(slam, nav2, "Map & Robot Pose")
+
+Rel(nav2, fsm, "Goal Reached / Path Status")
+Rel(fsm, aiming, "Enable/Disable Trigger")
+Rel(fsm, uros, "cmd_vel (Hız Komutu)")
+
+' --- Donanım Haberleşmesi ---
+Rel(uros, teensy, "Serial/USB (Velocity Command)")
+Rel_Back(uros, teensy, "Odom Feedback (Encoder Verisi)")
+
+@enduml

@@ -1,0 +1,78 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <model name="cone">
+    <!-- Sartname §6.7: 75±5cm yukseklik, 40±10cm taban, kirmizi-beyaz/turuncu-beyaz -->
+    <static>true</static>
+
+    <link name="cone_link">
+      <inertial>
+        <mass>2.0</mass>
+        <inertia>
+          <ixx>0.08</ixx>
+          <iyy>0.08</iyy>
+          <izz>0.02</izz>
+          <ixy>0</ixy>
+          <ixz>0</ixz>
+          <iyz>0</iyz>
+        </inertia>
+      </inertial>
+
+      <!-- Alt kirmizi bolum (0 - 25 cm) -->
+      <visual name="bottom_red">
+        <pose>0 0 0.125 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.18</radius>
+            <length>0.25</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.9 0.15 0.1 1</ambient>
+          <diffuse>0.95 0.2 0.15 1</diffuse>
+          <specular>0.1 0.1 0.1 1</specular>
+        </material>
+      </visual>
+
+      <!-- Orta beyaz serit (25 - 35 cm) -->
+      <visual name="middle_white">
+        <pose>0 0 0.30 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.14</radius>
+            <length>0.10</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.95 0.95 0.95 1</ambient>
+          <diffuse>1 1 1 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Ust kirmizi bolum (35 - 75 cm, konik) -->
+      <visual name="top_red">
+        <pose>0 0 0.55 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.08</radius>
+            <length>0.40</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.9 0.15 0.1 1</ambient>
+          <diffuse>0.95 0.2 0.15 1</diffuse>
+        </material>
+      </visual>
+
+      <!-- Collision - tum yukseklik -->
+      <collision name="collision">
+        <pose>0 0 0.375 0 0 0</pose>
+        <geometry>
+          <cylinder>
+            <radius>0.18</radius>
+            <length>0.75</length>
+          </cylinder>
+        </geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

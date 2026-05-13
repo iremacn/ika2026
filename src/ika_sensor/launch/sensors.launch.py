@@ -1,0 +1,105 @@
+"""
+Tüm sensör sürücülerini başlatan launch dosyası.
+
+Başlatılan node'lar:
+  - RPLIDAR S2 (LaserScan)
+  - 3 kamera (cameras.launch.py include) — front/aim/rear
+  - EKF (robot_localization)
+  - NavSat Transform (GPS → odom)
+  - Sensor Health Monitor
+  - Static TF: base_link → laser_link, base_link → gps_link
+"""
+
+import os
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+from ament_index_python.packages import get_package_share_directory
+
+
+def generate_launch_description():
+    pkg_sensor = get_package_share_directory("ika_sensor")
+
+    ekf_config = os.path.join(pkg_sensor, "config", "ekf.yaml")
+    navsat_config = os.path.join(pkg_sensor, "config", "navsat_transform.yaml")
+    rplidar_config = os.path.join(pkg_sensor, "config", "rplidar.yaml")
+    cameras_launch = os.path.join(pkg_sensor, "launch", "cameras.launch.py")
+
+    use_sim = LaunchConfiguration("use_sim_time")
+
+    return LaunchDescription([
+        DeclareLaunchArgument("use_sim_time", default_value="false"),
+
+        # --- RPLIDAR S2 ---
+        Node(
+            package="rplidar_ros",
+            executable="rplidar_node",
+            name="rplidar_node",
+            output="screen",
+            parameters=[rplidar_config, {"use_sim_time": use_sim}],
+        ),
+
+        # --- 3 Kamera (front/aim/rear) - TYF sec.3.1 sensor tablosu ---
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(cameras_launch),
+        ),
+
+        # --- EKF Sensör Füzyon ---
+        Node(
+            package="robot_localization",
+            executable="ekf_node",
+            name="ekf_localization_node",
+            output="screen",
+            parameters=[ekf_config, {"use_sim_time": use_sim}],
+            remappings=[
+                ("odometry/filtered", "/odometry/filtered"),
+            ],
+        ),
+
+        # --- NavSat Transform (GPS → odom) ---
+        Node(
+            package="robot_localization",
+            executable="navsat_transform_node",
+            name="navsat_transform_node",
+            output="screen",
+            parameters=[navsat_config, {"use_sim_time": use_sim}],
+            remappings=[
+                ("imu", "/imu/data"),
+                ("gps/fix", "/gps/fix"),
+                ("odometry/filtered", "/odometry/filtered"),
+                ("odometry/gps", "/gps/odom"),
+                ("gps/filtered", "/gps/filtered"),
+            ],
+        ),
+
+        # --- Sensor Health Monitor ---
+        Node(
+            package="ika_sensor",
+            executable="sensor_health",
+            name="sensor_health",
+            output="screen",
+            parameters=[{"use_sim_time": use_sim}],
+        ),
+
+        # --- Static TF: base_link → laser_link ---
+        Node(
+            package="tf2_ros",
+            executable="static_transform_publisher",
+            name="base_to_laser",
+            arguments=[
+                "0.2", "0.0", "0.35", "0", "0", "0",
+                "base_link", "laser_link"],
+        ),
+
+        # --- Static TF: base_link → gps_link ---
+        Node(
+            package="tf2_ros",
+            executable="static_transform_publisher",
+            name="base_to_gps",
+            arguments=[
+                "0.0", "0.0", "0.5", "0", "0", "0",
+                "base_link", "gps_link"],
+        ),
+    ])

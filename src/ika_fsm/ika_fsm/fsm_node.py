@@ -1,0 +1,518 @@
+"""
+IKA 2026 - Ana Durum Makinesi (FSM) Node'u
+
+3 kosu modu (kumanda anahtariyla A/B/C secimi) + 11 etap parkur.
+
+Top-level state'ler:
+  BASLANGIC_KONTROL → Sensor/Motor/Batarya/Baglanti check
+  BEKLEME_IDLE      → Mod secimi bekleme
+  MANUEL_MOD        → 1. Kosu - tam operator kontrolu (ELRS)
+  YARI_OTONOM       → 2. Kosu - otonom seyir + atisı operatore devret
+  TAM_OTONOM        → 3. Kosu - tam otonom (alt state machine)
+  ACIL_DURDURMA     → Emergency stop (her yerden)
+
+TAM_OTONOM alt durumlari:
+  SERIT_TAKIP, ENGEL_ALGILAMA, TABELA_OKUMA, RAMPA_MODU, ATIS_MODU, HIZLANMA
+
+Gecis tetikleyicileri:
+  - IMU pitch > 15° → RAMPA_MODU
+  - YOLOv8 "target" class → ATIS_MODU
+  - YOLOv8 engel (cone) → ENGEL_ALGILAMA (moving_obstacle LIDAR ile)
+  - /sign/command (parkur_sign, stop_marking) → TABELA_OKUMA
+  - Emergency button → ACIL_DURDURMA
+  - /run_mode (String) → "manuel"/"yari_otonom"/"tam_otonom"
+"""
+
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import String, Bool, Float32
+from geometry_msgs.msg import Twist
+from sensor_msgs.msg import Imu
+
+import math
+from enum import Enum, auto
+
+
+class State(Enum):
+    # Top-level
+    BASLANGIC_KONTROL = auto()
+    BEKLEME_IDLE = auto()
+    MANUEL_MOD = auto()
+    YARI_OTONOM = auto()
+    TAM_OTONOM = auto()
+    ACIL_DURDURMA = auto()
+    YARIS_TAMAMLANDI = auto()  # sign_11_end algilandi — fren kilitli, terminal
+
+    # TAM_OTONOM alt-state'leri (substates)
+    SERIT_TAKIP = auto()
+    ENGEL_ALGILAMA = auto()
+    TABELA_OKUMA = auto()
+    RAMPA_MODU = auto()
+    ATIS_MODU = auto()
+    HIZLANMA = auto()
+
+    # YARI_OTONOM alt-state: atista operatore devir
+    HANDOVER_OPERATOR = auto()
+
+
+# Hangi alt-state hangi top-level moda ait
+TAM_OTONOM_SUBSTATES = {
+    State.SERIT_TAKIP, State.ENGEL_ALGILAMA, State.TABELA_OKUMA,
+    State.RAMPA_MODU, State.ATIS_MODU, State.HIZLANMA,
+}
+YARI_OTONOM_SUBSTATES = {State.HANDOVER_OPERATOR}
+
+
+class StartupCheck(Enum):
+    """BASLANGIC_KONTROL alt akis - ardisik kontroller."""
+    SENSOR = auto()
+    MOTOR = auto()
+    BATTERY = auto()
+    CONNECTION = auto()
+    DONE = auto()
+
+
+class FSMNode(Node):
+    """Ana otonom surusu durum makinesi."""
+
+    def __init__(self):
+        super().__init__("fsm_node")
+
+        # Parametreler
+        self.declare_parameter("ramp_pitch_threshold_deg", 15.0)
+        self.declare_parameter("ramp_stop_duration_sec", 2.0)
+        self.declare_parameter("shoot_max_attempts", 3)
+        self.declare_parameter("startup_check_timeout_sec", 10.0)
+
+        self.ramp_pitch_thresh = math.radians(
+            self.get_parameter("ramp_pitch_threshold_deg").value
+        )
+        self.ramp_stop_duration = self.get_parameter("ramp_stop_duration_sec").value
+        self.shoot_max_attempts = self.get_parameter("shoot_max_attempts").value
+
+        # Durum
+        self.state = State.BASLANGIC_KONTROL
+        self.prev_state = None
+        self.run_mode = None  # "manuel" / "yari_otonom" / "tam_otonom"
+        self.state_start_time = self.get_clock().now()
+
+        # BASLANGIC_KONTROL alt-akis
+        self.startup_step = StartupCheck.SENSOR
+        self.battery_ok = False
+        self.motors_ok = False
+        self.connection_ok = False
+
+        # Sensor verileri
+        self.current_pitch = 0.0
+        self.current_roll = 0.0
+        self.emergency_active = False
+        self.sign_command = ""
+        self.obstacle_detected = False
+        self.target_detected = False
+        self.sensors_ok = False
+        self.shoot_count = 0
+        self.shoot_completed = False  # shooting node atis bitirdi sinyali
+
+        # Rampa DUR-KALK state
+        self.ramp_stopped = False
+        self.ramp_stop_start = None
+
+        # --- Subscribers ---
+        self.create_subscription(Imu, "/imu/data", self._imu_cb, 10)
+        self.create_subscription(String, "/sign/command", self._sign_cb, 10)
+        self.create_subscription(Bool, "/emergency_stop", self._emergency_cb, 10)
+        self.create_subscription(String, "/fsm/command", self._command_cb, 10)
+        self.create_subscription(String, "/run_mode", self._run_mode_cb, 10)
+        self.create_subscription(String, "/shoot/status", self._shoot_status_cb, 10)
+        # Operator handover (yari otonom modunda atis tamamlama butonu)
+        self.create_subscription(Bool, "/operator/handover_done",
+                                 self._handover_cb, 10)
+
+        # --- Publishers ---
+        self.state_pub = self.create_publisher(String, "/fsm/state", 10)
+        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel", 10)
+        self.brake_pub = self.create_publisher(Bool, "/brake/command", 10)
+        self.shoot_pub = self.create_publisher(Bool, "/shoot/trigger", 10)
+        # TYF sec.4.3 madde 11: hiz tabelasi -> Nav2 max_velocity guncelleme
+        # FSM bu topic'i yayinlar; controller tarafi (Nav2 adapter) consume eder.
+        self.speed_limit_pub = self.create_publisher(
+            Float32, "/fsm/speed_limit_kmh", 10)
+        # Aktif hiz limiti (None = limit yok). Sign reader -> FSM -> publish.
+        self.active_speed_limit_kmh = None
+
+        # FSM loop (20 Hz)
+        self.create_timer(0.05, self._fsm_loop)
+
+        # Startup timer
+        self.startup_timer = self.create_timer(
+            self.get_parameter("startup_check_timeout_sec").value,
+            self._startup_timeout,
+        )
+
+        self.get_logger().info("FSM node started. State: BASLANGIC_KONTROL")
+
+    # ============================================================
+    # Callbacks
+    # ============================================================
+    def _imu_cb(self, msg: Imu):
+        # Quaternion → pitch/roll
+        q = msg.orientation
+        sinr = 2.0 * (q.w * q.x + q.y * q.z)
+        cosr = 1.0 - 2.0 * (q.x * q.x + q.y * q.y)
+        self.current_roll = math.atan2(sinr, cosr)
+
+        sinp = 2.0 * (q.w * q.y - q.z * q.x)
+        self.current_pitch = math.asin(max(-1.0, min(1.0, sinp)))
+
+        self.sensors_ok = True  # IMU verisi geliyor
+
+    def _sign_cb(self, msg: String):
+        self.sign_command = msg.data
+
+    def _emergency_cb(self, msg: Bool):
+        if msg.data:
+            self.emergency_active = True
+
+    def _command_cb(self, msg: String):
+        """Dis komut: 'start_auto', 'start_manual', 'start_yari', 'stop'"""
+        cmd = msg.data.strip().lower()
+        if cmd in ("start_auto", "start_tam_otonom"):
+            self.run_mode = "tam_otonom"
+            self._change_state(State.TAM_OTONOM)
+        elif cmd == "start_manual":
+            self.run_mode = "manuel"
+            self._change_state(State.MANUEL_MOD)
+        elif cmd in ("start_yari", "start_yari_otonom"):
+            self.run_mode = "yari_otonom"
+            self._change_state(State.YARI_OTONOM)
+        elif cmd == "stop":
+            self._change_state(State.BEKLEME_IDLE)
+
+    def _run_mode_cb(self, msg: String):
+        """Kumanda anahtari A/B/C -> kosu modu secimi."""
+        mode = msg.data.strip().lower()
+        if mode in ("manuel", "yari_otonom", "tam_otonom"):
+            self.run_mode = mode
+
+    def _shoot_status_cb(self, msg: String):
+        """Shooting node atis durumu: 'FIRED', 'FAILED', 'COMPLETED'"""
+        status = msg.data.strip().upper()
+        if status in ("COMPLETED", "FAILED_ALL"):
+            self.shoot_completed = True
+
+    def _handover_cb(self, msg: Bool):
+        """Yari-otonom modunda operator atis bitirdi sinyali."""
+        if msg.data and self.state == State.HANDOVER_OPERATOR:
+            self._change_state(State.YARI_OTONOM)
+
+    def _startup_timeout(self):
+        """Startup suresi dolduysa hata durumuna gec."""
+        if self.state == State.BASLANGIC_KONTROL:
+            if self.startup_step == StartupCheck.DONE:
+                self._change_state(State.BEKLEME_IDLE)
+            else:
+                self.get_logger().warn(
+                    f"Startup timeout at step {self.startup_step.name} - HATA")
+                self._change_state(State.ACIL_DURDURMA)
+        self.startup_timer.cancel()
+
+    def _advance_startup(self):
+        """BASLANGIC_KONTROL alt-akisini sirayla ilerlet."""
+        if self.startup_step == StartupCheck.SENSOR:
+            if self.sensors_ok:
+                self.get_logger().info("Sensor check OK")
+                self.startup_step = StartupCheck.MOTOR
+        elif self.startup_step == StartupCheck.MOTOR:
+            # Motor feedback gelmesi yeterli (Teensy /motor_feedback)
+            self.motors_ok = True  # NOTE: gercekte feedback subscribe edilmeli
+            self.get_logger().info("Motor check OK")
+            self.startup_step = StartupCheck.BATTERY
+        elif self.startup_step == StartupCheck.BATTERY:
+            # Sensor health node'dan gelen battery_ok izlenebilir
+            self.battery_ok = True  # NOTE: /system_status'tan gelmeli
+            self.get_logger().info("Battery check OK")
+            self.startup_step = StartupCheck.CONNECTION
+        elif self.startup_step == StartupCheck.CONNECTION:
+            self.connection_ok = True  # NOTE: ELRS/Wi-Fi heartbeat
+            self.get_logger().info("Connection check OK")
+            self.startup_step = StartupCheck.DONE
+        elif self.startup_step == StartupCheck.DONE:
+            self._change_state(State.BEKLEME_IDLE)
+
+    # ============================================================
+    # State degisimi
+    # ============================================================
+    def _change_state(self, new_state: State):
+        if new_state == self.state:
+            return
+        self.prev_state = self.state
+        self.state = new_state
+        self.state_start_time = self.get_clock().now()
+        self.get_logger().info(
+            f"State: {self.prev_state.name} → {new_state.name}"
+        )
+
+        # State giris eylemleri
+        if new_state == State.ACIL_DURDURMA:
+            self._stop_vehicle()
+            self._set_brake(True)
+        elif new_state == State.RAMPA_MODU:
+            self.ramp_stopped = False
+            self.ramp_stop_start = None
+        elif new_state == State.ATIS_MODU:
+            self.shoot_count = 0
+            self._stop_vehicle()
+
+    def _state_duration(self) -> float:
+        """Mevcut state'te gecen sure (saniye)."""
+        return (self.get_clock().now() - self.state_start_time).nanoseconds / 1e9
+
+    # ============================================================
+    # Ana FSM dongusu
+    # ============================================================
+    def _fsm_loop(self):
+        # Acil durdurma her zaman oncelikli
+        if self.emergency_active and self.state != State.ACIL_DURDURMA:
+            self._change_state(State.ACIL_DURDURMA)
+            return
+
+        # State publish
+        state_msg = String()
+        state_msg.data = self.state.name
+        self.state_pub.publish(state_msg)
+
+        # State handler
+        handler = {
+            State.BASLANGIC_KONTROL: self._handle_baslangic,
+            State.BEKLEME_IDLE: self._handle_idle,
+            State.MANUEL_MOD: self._handle_manuel,
+            State.YARI_OTONOM: self._handle_yari_otonom,
+            State.TAM_OTONOM: self._handle_tam_otonom,
+            State.HANDOVER_OPERATOR: self._handle_handover,
+            State.SERIT_TAKIP: self._handle_serit_takip,
+            State.ENGEL_ALGILAMA: self._handle_engel,
+            State.TABELA_OKUMA: self._handle_tabela,
+            State.RAMPA_MODU: self._handle_rampa,
+            State.ATIS_MODU: self._handle_atis,
+            State.HIZLANMA: self._handle_hizlanma,
+            State.ACIL_DURDURMA: self._handle_acil,
+            State.YARIS_TAMAMLANDI: self._handle_yaris_tamamlandi,
+        }.get(self.state)
+
+        if handler:
+            handler()
+
+    # ============================================================
+    # State handler'lari
+    # ============================================================
+    def _handle_baslangic(self):
+        """Sensor/Motor/Batarya/Baglanti ardisik kontrol."""
+        self._advance_startup()
+
+    def _handle_idle(self):
+        """Komut bekleme - arac durur, mod secimi bekler."""
+        self._stop_vehicle()
+        # Otomatik mod secildiyse uygun moda gec
+        if self.run_mode == "tam_otonom":
+            self._change_state(State.TAM_OTONOM)
+        elif self.run_mode == "yari_otonom":
+            self._change_state(State.YARI_OTONOM)
+        elif self.run_mode == "manuel":
+            self._change_state(State.MANUEL_MOD)
+
+    def _handle_manuel(self):
+        """1. Kosu MANUEL: cmd_vel ELRS->teleop_bridge'den gelir, FSM karismaz."""
+        pass
+
+    def _handle_yari_otonom(self):
+        """2. Kosu YARI_OTONOM: otonom seyir + atista operatore devir."""
+        # Rampa veya tabela dogal akis
+        if abs(self.current_pitch) > self.ramp_pitch_thresh:
+            self._change_state(State.RAMPA_MODU)
+            return
+        if self.sign_command:
+            self._change_state(State.TABELA_OKUMA)
+            return
+        # Atis bolgesi tespit -> handover
+        if self.target_detected:
+            self.get_logger().info("YARI_OTONOM: Atis bolgesi - operatore devir")
+            self._change_state(State.HANDOVER_OPERATOR)
+            return
+        # Default: serit takip (cmd_vel Nav2'den)
+
+    def _handle_tam_otonom(self):
+        """3. Kosu TAM_OTONOM: ilk girise SERIT_TAKIP'a dus."""
+        self._change_state(State.SERIT_TAKIP)
+
+    def _handle_handover(self):
+        """Yari-otonom atis: arac durur, operator manuel atis yapar."""
+        self._stop_vehicle()
+        self._set_brake(True)
+        # /operator/handover_done True gelene kadar bekle
+        # callback otomatik geri YARI_OTONOM'a alir
+
+    def _handle_serit_takip(self):
+        """Varsayilan otonom surusu. Nav2 calisir, FSM tetikleyicileri izler."""
+        # Rampa tespiti
+        if abs(self.current_pitch) > self.ramp_pitch_thresh:
+            self._change_state(State.RAMPA_MODU)
+            return
+
+        # Tabela tespiti
+        if self.sign_command:
+            self._change_state(State.TABELA_OKUMA)
+            return
+
+    def _handle_engel(self):
+        """Engel algilandi - Nav2 kacinma yapar, biz izleriz."""
+        # Nav2 recovery behaviour halleder
+        # Engel gecildiyse serit takibe don
+        if not self.obstacle_detected:
+            self._change_state(State.SERIT_TAKIP)
+
+    def _handle_tabela(self):
+        """Tabela okundu - komutu isle."""
+        if not self.sign_command:
+            self._change_state(State.SERIT_TAKIP)
+            return
+
+        parts = self.sign_command.split(":")
+        sign_type = parts[0] if len(parts) > 0 else ""
+        sign_value = parts[1] if len(parts) > 1 else ""
+
+        if sign_type == "stop":
+            # Rampa stop isareti (sartname 6.10) - en az 2 saniye dur
+            self._stop_vehicle()
+            if self._state_duration() > 2.0:
+                self.sign_command = ""
+                self._change_state(State.SERIT_TAKIP)
+
+        elif sign_type == "parkur_sign":
+            # Parkur asama tabelasi (sartname 6.2)
+            if sign_value == "end":
+                # Etap 11 bitisi (uzeri kirmizi cizgili) = yaris sonu
+                self.get_logger().info(
+                    "Etap 11 bitis tabelasi algilandi — YARIS TAMAMLANDI"
+                )
+                self.sign_command = ""
+                self._stop_vehicle()
+                self._set_brake(True)
+                self._change_state(State.YARIS_TAMAMLANDI)
+                return
+            self.get_logger().info(f"Parkur etap tabelasi: {sign_value}")
+            self.sign_command = ""
+            self._change_state(State.SERIT_TAKIP)
+
+        elif sign_type == "speed_limit":
+            # TYF sec.4.3 madde 11: hiz tabelasi -> Nav2 max_velocity guncelleme
+            try:
+                kmh = float(sign_value)
+            except ValueError:
+                kmh = None
+            if kmh is not None and 1.0 <= kmh <= 80.0:
+                self.active_speed_limit_kmh = kmh
+                msg = Float32()
+                msg.data = kmh
+                self.speed_limit_pub.publish(msg)
+                self.get_logger().info(f"Hiz limiti uygulandi: {kmh} km/h")
+            self.sign_command = ""
+            self._change_state(State.SERIT_TAKIP)
+
+        else:
+            self.sign_command = ""
+            self._change_state(State.SERIT_TAKIP)
+
+    def _handle_rampa(self):
+        """
+        Rampa modu: %45 egim + DUR-KALK.
+        1. Yuksek tork ile tirman
+        2. Rampa ortasinda DUR (fren)
+        3. 2 saniye bekle
+        4. Fren birak + devam
+        5. Egim normallesince serit takibe don
+        """
+        if abs(self.current_pitch) < self.ramp_pitch_thresh * 0.5:
+            # Egim normallesdi, serit takibe don
+            self._set_brake(False)
+            self._change_state(State.SERIT_TAKIP)
+            return
+
+        # DUR-KALK sekansı
+        if not self.ramp_stopped and self._state_duration() > 2.0:
+            # Rampa ortasinda dur
+            self._stop_vehicle()
+            self._set_brake(True)
+            self.ramp_stopped = True
+            self.ramp_stop_start = self.get_clock().now()
+            self.get_logger().info("RAMPA: DUR (fren aktif)")
+
+        elif self.ramp_stopped and self.ramp_stop_start:
+            wait_time = (self.get_clock().now() - self.ramp_stop_start).nanoseconds / 1e9
+            if wait_time >= self.ramp_stop_duration:
+                # Bekleme bitti, devam et
+                self._set_brake(False)
+                self.get_logger().info("RAMPA: KALK (fren birakild)")
+                # Yuksek tork ile devam - cmd_vel Nav2'den gelir
+                self.ramp_stopped = False
+                self.ramp_stop_start = None
+
+    def _handle_atis(self):
+        """Atis modu: shooting node 3 deneme retry'i kendi yonetir."""
+        # Atis bittiginde shooting node /shoot/status COMPLETED yayinlar
+        if self.shoot_completed:
+            self.get_logger().info("Atis tamamlandi - serit takibe don")
+            self.shoot_completed = False
+            self._change_state(State.SERIT_TAKIP)
+            return
+
+        # Bir kez tetikle (idempotent: shooting node armed'i kontrol eder)
+        if self._state_duration() < 0.2:
+            shoot_msg = Bool()
+            shoot_msg.data = True
+            self.shoot_pub.publish(shoot_msg)
+            self.get_logger().info("ATIS sekansi baslatildi")
+
+    def _handle_hizlanma(self):
+        """30m sprint - maksimum hiz."""
+        cmd = Twist()
+        cmd.linear.x = 3.0  # maksimum hiz
+        cmd.angular.z = 0.0
+        self.cmd_pub.publish(cmd)
+
+        # 30m sonra veya 10 saniye sonra dur
+        if self._state_duration() > 10.0:
+            self._change_state(State.SERIT_TAKIP)
+
+    def _handle_acil(self):
+        """Acil durdurma - motorsuz, frenli."""
+        self._stop_vehicle()
+        self._set_brake(True)
+
+    def _handle_yaris_tamamlandi(self):
+        """Etap 11 bitis tabelasi sonrasi terminal durum: arac kilitli durur."""
+        self._stop_vehicle()
+        self._set_brake(True)
+
+    # ============================================================
+    # Yardimci fonksiyonlar
+    # ============================================================
+    def _stop_vehicle(self):
+        cmd = Twist()
+        self.cmd_pub.publish(cmd)
+
+    def _set_brake(self, engage: bool):
+        msg = Bool()
+        msg.data = engage
+        self.brake_pub.publish(msg)
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = FSMNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()

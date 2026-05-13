@@ -1,0 +1,198 @@
+<?xml version="1.0" ?>
+<sdf version="1.6">
+  <world name="ika_parkur_demo">
+    <!-- ============================================================
+         IKA 2026 Demo Parkur (Sartname §6 sadik 6-sinif kapsama)
+         Kapsanan etaplar (basitlestirilmis):
+           1. Baslangic + stage_sign
+           5. Koni slalom (4 koni)
+           6. Hareketli engel (sliding_box yan dal)
+           8. Rampa + stop_sign
+           9. Atis hedefi
+        Detayli 11-etap parkur icin: ika_parkur_full.world (sonra)
+         ============================================================ -->
+
+    <physics type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+
+    <!-- Işık ve güneş -->
+    <include>
+      <uri>model://sun</uri>
+    </include>
+
+    <!-- Zemin -->
+    <include>
+      <uri>model://ground_plane</uri>
+    </include>
+
+    <!-- ============================================================
+         ETAP 1: Baslangic + aşama tabelasi "1"
+         ============================================================ -->
+    <include>
+      <name>stage_sign_1</name>
+      <uri>model://stage_sign</uri>
+      <pose>2.0 2.0 0 0 0 0</pose>
+    </include>
+
+    <!-- Baslangic bariyer cifti -->
+    <include>
+      <name>barrier_start_left</name>
+      <uri>model://barrier</uri>
+      <pose>0.0 1.5 0 0 0 1.5708</pose>
+    </include>
+    <include>
+      <name>barrier_start_right</name>
+      <uri>model://barrier</uri>
+      <pose>0.0 -1.5 0 0 0 1.5708</pose>
+    </include>
+
+    <!-- ============================================================
+         ETAP 5: Koni slalom - 4 koni zigzag dizilim
+         ============================================================ -->
+    <include>
+      <name>stage_sign_5</name>
+      <uri>model://stage_sign</uri>
+      <pose>6.0 2.0 0 0 0 0</pose>
+    </include>
+
+    <include>
+      <name>cone_1</name>
+      <uri>model://cone</uri>
+      <pose>8.0 0.8 0 0 0 0</pose>
+    </include>
+    <include>
+      <name>cone_2</name>
+      <uri>model://cone</uri>
+      <pose>10.0 -0.8 0 0 0 0</pose>
+    </include>
+    <include>
+      <name>cone_3</name>
+      <uri>model://cone</uri>
+      <pose>12.0 0.8 0 0 0 0</pose>
+    </include>
+    <include>
+      <name>cone_4</name>
+      <uri>model://cone</uri>
+      <pose>14.0 -0.8 0 0 0 0</pose>
+    </include>
+
+    <!-- ============================================================
+         ETAP 6: Hareketli engel (sliding_box var modeli)
+         ============================================================ -->
+    <include>
+      <name>stage_sign_6</name>
+      <uri>model://stage_sign</uri>
+      <pose>17.0 2.0 0 0 0 0</pose>
+    </include>
+
+    <!-- Not: sliding_box modeli /Users/.../simulation/gazebo/models/sliding_box
+         plugin ile hareket eder. Static engel olarak da kullanilabilir. -->
+    <include>
+      <name>moving_obstacle_1</name>
+      <uri>model://sliding_box</uri>
+      <pose>19.0 0.0 0.5 0 0 0</pose>
+    </include>
+
+    <!-- ============================================================
+         ETAP 8: Rampa + stop_sign (rampa girisi)
+         ============================================================ -->
+    <include>
+      <name>stage_sign_8</name>
+      <uri>model://stage_sign</uri>
+      <pose>23.0 2.0 0 0 0 0</pose>
+    </include>
+
+    <include>
+      <name>stop_sign_ramp8_entry</name>
+      <uri>model://stop_sign</uri>
+      <pose>25.5 0.8 0 0 0 0</pose>
+    </include>
+
+    <include>
+      <name>ramp_1</name>
+      <uri>model://ramp</uri>
+      <pose>30.0 0.0 0 0 0 0</pose>
+    </include>
+
+    <!-- ============================================================
+         ETAP 9: Atis bolgesi (hedef 12m mesafede)
+         ============================================================ -->
+    <include>
+      <name>stage_sign_9</name>
+      <uri>model://stage_sign</uri>
+      <pose>38.0 2.0 0 0 0 0</pose>
+    </include>
+
+    <include>
+      <name>target_1</name>
+      <uri>model://target</uri>
+      <pose>52.0 0.0 0 0 0 3.14159</pose>
+    </include>
+
+    <!-- Atis bolgesi kenar bariyerleri -->
+    <include>
+      <name>barrier_shoot_left</name>
+      <uri>model://barrier</uri>
+      <pose>42.0 2.5 0 0 0 0</pose>
+    </include>
+    <include>
+      <name>barrier_shoot_right</name>
+      <uri>model://barrier</uri>
+      <pose>42.0 -2.5 0 0 0 0</pose>
+    </include>
+
+    <!-- ============================================================
+         ETAP 10: Ikinci rampa + stop
+         ============================================================ -->
+    <include>
+      <name>stage_sign_10</name>
+      <uri>model://stage_sign</uri>
+      <pose>60.0 2.0 0 0 0 0</pose>
+    </include>
+
+    <include>
+      <name>stop_sign_ramp10_entry</name>
+      <uri>model://stop_sign</uri>
+      <pose>62.5 0.8 0 0 0 0</pose>
+    </include>
+
+    <include>
+      <name>ramp_2</name>
+      <uri>model://ramp</uri>
+      <pose>67.0 0.0 0 0 0 0</pose>
+    </include>
+
+    <!-- ============================================================
+         ETAP 11: Bitis - aşama tabelasi "11"
+         ============================================================ -->
+    <include>
+      <name>stage_sign_11</name>
+      <uri>model://stage_sign</uri>
+      <pose>75.0 2.0 0 0 0 0</pose>
+    </include>
+
+    <!-- Bitis bariyer cifti -->
+    <include>
+      <name>barrier_end_left</name>
+      <uri>model://barrier</uri>
+      <pose>78.0 1.5 0 0 0 1.5708</pose>
+    </include>
+    <include>
+      <name>barrier_end_right</name>
+      <uri>model://barrier</uri>
+      <pose>78.0 -1.5 0 0 0 1.5708</pose>
+    </include>
+
+    <!-- Baslangic GPS referansi (Sanliurfa yaklasık) -->
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <latitude_deg>37.1591</latitude_deg>
+      <longitude_deg>38.7969</longitude_deg>
+      <elevation>500.0</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+  </world>
+</sdf>

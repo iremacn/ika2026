@@ -1,0 +1,78 @@
+# Perception parametreleri
+# Topic naming: TYF sec.3.1 sensor tablosu (3 kamera, ayri namespace)
+#   on kamera   /camera/front/image_raw  -> serit + YOLO + tabela
+#   atis kamera /camera/aim/image_raw    -> shooting_node
+#   arka kamera /camera/rear/image_raw   -> geri gorus
+yolo_detector:
+  ros__parameters:
+    # Multi-model stratejisi (Hikmet egittigi 17 sinifli ensemble):
+    #   - cone_best.pt    : cone uzman (1 sinif — model ic adi 'Cone')
+    #   - barrier_best.pt : barrier uzman (1 sinif)
+    #   - best-3.pt       : genel model (15 sinif — sign_01..11, sign_11_end,
+    #                       sign_stop, slider, target)
+    # Sartname §6.2 mantigi: her etap icin "giris" tabelasi (duz numara) ve
+    # "bitis" tabelasi (uzeri kirmizi cizgili numara) var (Sekil 1'de teyit).
+    # Hikmet sadece sign_11_end icin ayri sinif egitmis (etap 11 bitis =
+    # yaris sonu, en kritik FSM tetikleyici).
+    # 'slider' = §6.8 kayar engel (moving_obstacle). LIDAR tracker + kamera
+    # füzyonu ile kullanilir (ADR-003 revizyonu bekliyor).
+    # Format: "<path>:<class1>,<class2>,..." sira modelin local id'leri.
+    # Eksik dosyalar baslangicta WARN ile atlanir.
+    models:
+      - "models/cone_best.engine:cone"
+      - "models/barrier_best.engine:barrier"
+      - "models/best-3.engine:sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,sign_07,sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,slider,target"
+    confidence_threshold: 0.5
+    device: "0"                                 # GPU
+    input_topic: "/camera/front/image_raw"
+    publish_viz: true
+    obstacle_depth_m: 5.0
+
+lane_detector:
+  ros__parameters:
+    input_topic: "/camera/front/image_raw"
+    publish_debug: true
+    # HSV beyaz serit
+    hsv_lower_h: 0
+    hsv_lower_s: 0
+    hsv_lower_v: 180
+    hsv_upper_h: 180
+    hsv_upper_s: 50
+    hsv_upper_v: 255
+    # Canny (Algoritma Listesi: 75-150 threshold)
+    canny_low: 75
+    canny_high: 150
+    # Hough
+    hough_threshold: 50
+    hough_min_length: 50
+    hough_max_gap: 100
+    roi_top_ratio: 0.5
+    wall_depth_m: 3.0
+
+sign_reader:
+  ros__parameters:
+    input_topic: "/camera/front/image_raw"
+    confidence_threshold: 0.6
+
+# moving_obstacle_tracker — ADR-003 LIDAR tabanli kayar engel algilayici
+# Sartname §6.8: 1m genislik, ±20 cm/s yatay hareket, Asama 6
+moving_obstacle_tracker:
+  ros__parameters:
+    scan_topic: "/scan"
+    min_range_m: 0.5
+    max_range_m: 12.0
+    # DBSCAN cluster
+    dbscan_eps_m: 0.20
+    dbscan_min_samples: 4
+    # Sartname §6.8 genislik filtresi (1m ± tolerans)
+    min_width_m: 0.8
+    max_width_m: 1.2
+    # Sartname §6.8 hiz filtresi (±20 cm/s)
+    min_speed_mps: 0.10
+    max_speed_mps: 0.50
+    # Tracking parametreleri
+    track_max_distance_m: 0.6
+    track_max_missed: 5
+    kalman_alpha: 0.6
+    publish_marker: true
+    frame_id: "base_link"

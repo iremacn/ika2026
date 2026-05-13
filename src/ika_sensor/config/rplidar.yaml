@@ -1,0 +1,9 @@
+# RPLIDAR S2 Konfigürasyonu
+rplidar_node:
+  ros__parameters:
+    serial_port: /dev/ttyUSB0
+    serial_baudrate: 1000000
+    frame_id: laser_link
+    inverted: false
+    angle_compensate: true
+    scan_mode: "Sensitivity"

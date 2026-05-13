@@ -31,3 +31,34 @@ datasets/raw/
 
 # temp folder
 /temp/
+
+# rosbag recordings
+*.db3
+*.mcap
+ika_recording/
+gazebo_test_recording/
+ika_bag_*/
+ika_sim_*/
+
+# PlatformIO
+firmware/teensy/.pio/
+firmware/teensy/.vscode/
+
+# YOLOv8 training artifacts
+runs/
+wandb/
+
+# Dataset images (buyuk dosyalar)
+datasets/images/
+datasets/labels/
+datasets/raw/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Yerel kaynak/referans arşivi - asla commit edilmez (PDF, foto, dataset ham veri)
+dökümanlar/
+dokumanlar/
+# KTR pandoc çıktıları (üretilen artifact'lar)
+docs/ktr/output/

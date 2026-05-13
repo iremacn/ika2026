@@ -1,0 +1,50 @@
+# Git/IDE
+.git
+.gitignore
+.github
+.vscode
+.idea
+.claude
+
+# ROS build artifacts (container icinde uretilir)
+build
+install
+log
+
+# Modeller (LFS/yerel — image icine girmez, runtime mount yok)
+models/*.pt
+models/*.engine
+models/*.onnx
+models/*.pth
+
+# Buyuk dokuman arsivi (host-only)
+dökümanlar
+*.pdf
+*.docx
+*.xlsx
+*.heic
+*.HEIC
+
+# Python cache
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.mypy_cache
+
+# Bag dosyalari
+*.bag
+*.mcap
+*.db3
+
+# Sim build artifacts
+simulation/build
+simulation/install
+
+# Docker dosyalarini kendisi (recursive)
+Dockerfile
+docker-compose.yml
+
+# Terraform/cloud (varsa)
+.terraform
+*.tfstate

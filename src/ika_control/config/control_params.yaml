@@ -1,0 +1,8 @@
+# Motor kontrol parametreleri
+teleop_bridge:
+  ros__parameters:
+    wheel_separation: 0.993    # metre (URDF'den)
+    wheel_radius: 0.15         # metre (URDF'den)
+    max_linear_speed: 3.0      # m/s
+    max_angular_speed: 2.0     # rad/s
+    cmd_timeout_sec: 0.5       # saniye (komut gelmezse dur)

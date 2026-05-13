@@ -1,0 +1,31 @@
+---
+title: Rampa ve Dur-Kalk Algoritması
+---
+flowchart TD
+    
+    Cruise[Şerit Takip Modunda İlerle] --> IMU_Check{IMU Pitch > 15 Derece Rampa Başladı mı?}
+    
+    IMU_Check -->|Hayır| Cruise
+    IMU_Check -->|Evet| RampMode[Rampa Moduna Geç:Tork Artır, Hız Düşür]
+    
+    RampMode --> SearchSign{Yerde/Yanda DUR İşareti Var mı?}
+    
+    SearchSign -->|Hayır| RampMode
+    SearchSign -->|Evet| HardStop[Motorları Durdur + Freni Kilitle]
+    
+    HardStop --> StartTimer[Zamanlayıcıyı Başlat]
+    StartTimer --> Wait{Geçen Süre > 2sn?}
+    
+    %% Not Eklemesi
+    NoteWait[Not: Şartname KuralıEn az 2 sn bekleme] -.-> Wait
+    
+    Wait -->|Hayır| Wait
+    Wait -->|Evet| ReleaseBrake[Freni Bırak]
+    
+    ReleaseBrake --> HighTorque[Yüksek Torkla Kalkış Yap]
+    HighTorque --> CheckLevel{IMU Pitch < 5 Derece Düzlüğe Çıkıldı mı?}
+
+    CheckLevel -->|Hayır| HighTorque
+    CheckLevel -->|Evet| NormalMode([Normal Sürüş Moduna Dön])
+
+    style NoteWait fill:#ff9,stroke:#333,stroke-dasharray: 5 5

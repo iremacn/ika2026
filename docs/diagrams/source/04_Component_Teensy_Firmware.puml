@@ -1,0 +1,40 @@
+@startuml Component_Teensy
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+TITLE Component Diagram - Teensy 4.1 Firmware
+
+Container(jetson, "Jetson Orin Nano", "ROS 2 Host")
+Container(hw_motors, "DC Motorlar & Servolar", "Hardware")
+
+Container_Boundary(firmware, "Teensy 4.1 (C++ / PlatformIO)") {
+    
+    Component(uros_client, "Micro-ROS Client", "Library", "Node oluşturur, Subscriber ve Publisher yönetir.")
+    
+    Component(sub_cmd, "Subscriber: /cmd_vel", "Callback", "Jetson'dan gelen hız komutunu alır.")
+    Component(pub_odom, "Publisher: /odom", "Function", "Tekerlek odometrisini Jetson'a gönderir.")
+    
+    Component(kinematics, "Kinematik Model", "Differential Drive", "Lineer/Açısal hızı sağ/sol teker hızına çevirir.")
+    
+    Component(pid, "PID Kontrolcü", "Control Loop", "Hedef hız ile enkoder hızını eşitleyerek PWM üretir.")
+    
+    Component(sensor_isr, "Encoder/IMU Okuma", "Interrupt Service", "Donanım kesmeleri ile sensör verisi toplar.")
+    
+    Component(safety_wd, "Watchdog Timer", "Safety Logic", "Jetson bağlantısı koparsa motorları kilitler.")
+    
+    Component(pwm_out, "PWM Generator", "Hardware Timer", "Motor sürücülere sinyal üretir.")
+}
+
+Rel(jetson, uros_client, "Serial Data")
+Rel(uros_client, sub_cmd, "Parse Message")
+Rel(sub_cmd, kinematics, "Twist Msg")
+Rel(kinematics, pid, "Target RPM")
+Rel(sensor_isr, pid, "Current RPM")
+
+Rel(pid, pwm_out, "Duty Cycle")
+Rel(pwm_out, hw_motors, "Drive Signal")
+Rel(sensor_isr, pub_odom, "Encoder Ticks")
+Rel(pub_odom, uros_client, "Odom Msg")
+
+Rel(safety_wd, pwm_out, "Override STOP")
+
+@enduml

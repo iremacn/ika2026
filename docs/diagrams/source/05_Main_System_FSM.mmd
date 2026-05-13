@@ -1,0 +1,109 @@
+---
+title: Ana Kontrol Durum Makinesi (Main System FSM)
+---
+stateDiagram-v2
+
+    [*] --> BASLANGIC_KONTROL
+
+    state BASLANGIC_KONTROL {
+        Sensör_Test --> Motor_Test
+        Motor_Test --> Batarya_Kontrol
+        Batarya_Kontrol --> Bağlantı_Kontrol
+    }
+
+    BASLANGIC_KONTROL --> BEKLEME_IDLE: Testler Başarılı
+    BASLANGIC_KONTROL --> HATA: Sensör/Bağlantı Arızası
+
+    state Mod_Karar_Noktasi <<choice>>
+
+    BEKLEME_IDLE --> Mod_Karar_Noktasi: Kumanda Mod Anahtarı
+    
+    Mod_Karar_Noktasi --> MANUEL_MOD: Anahtar A (1. Koşu)
+    Mod_Karar_Noktasi --> YARI_OTONOM: Anahtar B (2. Koşu)
+    Mod_Karar_Noktasi --> TAM_OTONOM: Anahtar C (3. Koşu)
+
+    %% --- 1. KOŞU: MANUEL MOD DETAYI ---
+    state MANUEL_MOD {
+        [*] --> Goruntu_Aktarimi_Baslat
+        
+        Goruntu_Aktarimi_Baslat --> Manuel_Surus_Hazir: Kamera OK
+        
+        state Manuel_Surus_Hazir {
+            Komut_Bekleniyor --> Ileri_Geri_Surus: Joystick Verisi
+            Ileri_Geri_Surus --> Komut_Bekleniyor: Joystick Nötr
+        }
+
+        Manuel_Surus_Hazir --> Manuel_Atis_Hazirlik: Atış Modu Butonu
+        
+        state Manuel_Atis_Hazirlik {
+            Lazer_Ac_Manuel --> Nisan_Al_Manuel: Taret Kontrolü
+            Nisan_Al_Manuel --> Atis_Yap_Manuel: Tetik
+            Atis_Yap_Manuel --> Lazer_Kapat_Manuel
+        }
+        
+        Manuel_Atis_Hazirlik --> Manuel_Surus_Hazir: Sürüşe Dön
+    }
+
+    %% --- 2. KOŞU: YARI OTONOM MOD DETAYI ---
+    state YARI_OTONOM {
+        [*] --> Otonom_Surus_Baslat
+        
+        state Otonom_Seyir {
+            Serit_Izleme --> Engel_Germe: Lidar/YOLO Uyarısı
+            Engel_Germe --> Serit_Izleme: Engel Aşıldı
+        }
+
+        Otonom_Surus_Baslat --> Otonom_Seyir
+        
+        Otonom_Seyir --> Atis_Bolgesi_Algilama: Atış Tabelası Göründü
+        
+        state Atis_Bolgesi_Algilama {
+            Araci_Durdur --> Operatore_Devret: Handover
+            
+            state Operatore_Devret {
+                Manuel_Nisan_Modu --> Manuel_Atesleme
+            }
+            
+            Manuel_Atesleme --> Otonomu_Geri_Al: Görev Tamamlandı Butonu
+        }
+        
+        Otonomu_Geri_Al --> Otonom_Seyir: Parkura Devam Et
+    }
+
+    %% --- 3. KOŞU: TAM OTONOM MOD DETAYI ---
+    state TAM_OTONOM {
+        [*] --> Otonom_Baslat
+        
+        Otonom_Baslat --> SERIT_TAKIP
+        
+        SERIT_TAKIP --> ENGEL_ALGILAMA: Engel Var
+        ENGEL_ALGILAMA --> SERIT_TAKIP: Engel Aşıldı
+        
+        SERIT_TAKIP --> TABELA_OKUMA: Tabela Tespit
+        
+        TABELA_OKUMA --> RAMPA_MODU: Eğim Tabelası
+        state RAMPA_MODU {
+            Dur_Kalk_Yap --> Yuksek_Tork_Surus
+        }
+        RAMPA_MODU --> SERIT_TAKIP
+
+        TABELA_OKUMA --> ATIS_MODU_AUTO: Atış Tabelası
+        
+        state ATIS_MODU_AUTO {
+            Hedef_Arama --> Hedef_Kilitleme
+            Hedef_Kilitleme --> Atis_Yap_Otonom
+        }
+        ATIS_MODU_AUTO --> SERIT_TAKIP
+    }
+
+    %% --- GÜVENLİK VE ÇIKIŞLAR ---
+    state ACIL_DURDURMA {
+        Güç_Kes_Röle --> Frenle_Kilitle
+        Frenle_Kilitle --> Log_Kaydet_Kapat
+    }
+
+    MANUEL_MOD --> ACIL_DURDURMA: Acil Buton / Sinyal Kaybı
+    YARI_OTONOM --> ACIL_DURDURMA: Acil Buton / Sinyal Kaybı
+    TAM_OTONOM --> ACIL_DURDURMA: Acil Buton / Sinyal Kaybı
+    
+    ACIL_DURDURMA --> BEKLEME_IDLE: Resetleme

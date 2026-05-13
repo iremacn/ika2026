@@ -1,0 +1,32 @@
+---
+title: Sistem Başlatma ve Haberleşme Sıralaması (Startup)
+---
+sequenceDiagram
+    participant Op as Operatör
+    participant Jet as Jetson Orin (ROS 2)
+    participant Teensy as Teensy 4.1 (Micro-ROS)
+    participant Sensors as Sensörler/Motorlar
+    
+    Op->>Jet: Sistemi Başlat (Güç Ver)
+    Jet->>Jet: OS Boot & Docker Start
+    
+    Note over Teensy: Teensy gücü alır almaz<br/>Micro-ROS Agent arar.
+    
+    Jet->>Teensy: Micro-ROS Agent Başlat (Serial)
+    Teensy-->>Jet: Handshake (Bağlantı Kuruldu)
+    
+    Teensy->>Jet: Node Oluştur & Publisherları Tanıt
+    Teensy->>Jet: Time Sync (Zaman Eşitleme) Request
+    Jet-->>Teensy: Time Sync Response
+    
+    loop Kontrol Döngüsü (100 Hz)
+        Sensors->>Teensy: Encoder & IMU Verisi
+        Teensy->>Jet: /odom & /imu (Odometri)
+        Jet->>Jet: Nav2 Planlama & Kontrol
+        Jet->>Teensy: /cmd_vel (Hız Komutu)
+        Teensy->>Sensors: PWM Sinyali (Motor Sür)
+    end
+    
+    Op->>Jet: Görevi Bitir Komutu
+    Jet->>Teensy: Hız = 0 Komutu
+    Teensy->>Sensors: Motorları Durdur

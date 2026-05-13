@@ -1,0 +1,37 @@
+# IKA 2026 Git LFS yapılandırması
+#
+# Büyük binary dosyalar (model ağırlıkları, video, bag) repo'da değil
+# GitHub Releases veya LFS üzerinden dağıtılır. .gitignore zaten
+# *.pt/*.engine/*.onnx/*.mp4/*.mcap dosyalarını ignore ediyor; bu dosya
+# eğer release sonrası lokal LFS'e taşınırsa filter ayarlarını tutar.
+
+# Model ağırlıkları (LFS — eğer commit edilirse)
+*.pt    filter=lfs diff=lfs merge=lfs -text
+*.onnx  filter=lfs diff=lfs merge=lfs -text
+*.engine filter=lfs diff=lfs merge=lfs -text
+*.pth   filter=lfs diff=lfs merge=lfs -text
+
+# Video kanıtları (AKV teslimi vs.)
+*.mp4   filter=lfs diff=lfs merge=lfs -text
+*.mov   filter=lfs diff=lfs merge=lfs -text
+
+# rosbag2
+*.mcap  filter=lfs diff=lfs merge=lfs -text
+*.db3   filter=lfs diff=lfs merge=lfs -text
+
+# Büyük PNG render (>1MB)
+docs/diagrams/*.png filter=lfs diff=lfs merge=lfs -text
+
+# Line ending normalizasyonu
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary

@@ -1,0 +1,25 @@
+@startuml System_Context
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+TITLE System Context Diagram - TEKNOFEST 2026 İKA
+
+Person(operator, "Takım Operatörü", "Aracı uzaktan izler ve manuel atış komutunu verir.")
+Person(judge, "Hakem Heyeti", "Güvenlik kurallarını denetler ve puan verir.")
+
+System(ugv, "İnsansız Kara Aracı (İKA)", "Otonom sürüş, engel tanıma ve hedef vurma görevlerini yerine getirir.")
+
+System_Ext(gnss, "GNSS Uyduları", "RTK hassasiyetinde konum verisi sağlar.")
+System_Ext(track, "Yarışma Parkuru", "Şeritler, engeller (trafik konileri), rampalar ve atış hedefleri.")
+System_Ext(gcs, "Yer Kontrol İstasyonu", "Telemetri verilerini gösterir ve video aktarımı sağlar (QGroundControl/Custom).")
+System_Ext(safety_remote, "Acil Durdurma Kumandası", "RF üzerinden bağımsız acil durdurma sinyali gönderir.")
+
+Rel(operator, gcs, "Aracı İzler")
+Rel(operator, safety_remote, "Acil Durumda Basar")
+Rel(safety_remote, ugv, "Gücü Keser (Hard Kill) [RF]", "Bağımsız Frekans")
+
+Rel(gcs, ugv, "Wi-Fi Bağlantısı (5GHz)", "Ubiquiti Loco M5")
+Rel(ugv, gnss, "Konum Alır", "L1/L2 Signals")
+Rel(ugv, track, "Algılar (Lidar/Kamera) ve Etkileşime Girer")
+Rel(judge, ugv, "Teknik Kontrol Yapar")
+
+@enduml

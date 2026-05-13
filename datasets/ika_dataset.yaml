@@ -1,0 +1,51 @@
+# IKA 2026 YOLOv8 Dataset Konfigurasyonu (Hikmet ensemble — 17 sinif)
+#
+# Otorite kaynak: 2026_Insansiz_Kara_Araci_Turkce_Sartname_Onarildi.pdf
+# Karar dokumani: docs/decisions/ADR-004-hikmet-ensemble.md
+#
+# 3 model x 17 sinif (toplamda):
+#   models/cone_best.pt    : 1 sinif — cone (model ic adi 'Cone')
+#   models/barrier_best.pt : 1 sinif — barrier
+#   models/best-3.pt       : 15 sinif — sign_01..sign_11, sign_11_end,
+#                            sign_stop, slider, target
+#
+# Sartname §6.2 mantigi (Sekil-1'de teyit): Her etap icin "giris" tabelasi
+# (duz numara) ve "bitis" tabelasi (uzeri kirmizi cizgili) var. Hikmet sadece
+# sign_11_end icin ayri sinif egitmis (etap 11 bitis = yaris sonu, en kritik
+# FSM tetikleyici).
+#
+# 'slider' = §6.8 kayar engel (moving_obstacle Turkce karsiligi). LIDAR tracker
+# primary, kamera redundant validation (a sikki / cift kayit, ADR-003 revizyonu).
+#
+# Egitim notu: best-3.pt halihazirda Hikmet tarafindan egitildi. Yeni veri
+# eklenirse RE-train icin asagidaki yaml referans alinir (sira KORUNMALI):
+#
+# python datasets/train_yolov8.py --data datasets/ika_dataset.yaml --epochs 100
+
+path: ./datasets
+train: images/train
+val: images/val
+test: images/test
+
+# best-3.pt ic sinif sirasi (modelin gercek 'names' dict'i — bkz.
+# `python -c "from ultralytics import YOLO; print(YOLO('models/best-3.pt').names)"`)
+nc: 15
+names:
+  0: sign_01       # §6.2 Etap 1 girisi
+  1: sign_02       # §6.2 Etap 2 girisi
+  2: sign_03       # §6.2 Etap 3 girisi
+  3: sign_04       # §6.2 Etap 4 girisi
+  4: sign_05       # §6.2 Etap 5 girisi
+  5: sign_06       # §6.2 Etap 6 girisi
+  6: sign_07       # §6.2 Etap 7 girisi
+  7: sign_08       # §6.2 Etap 8 girisi
+  8: sign_09       # §6.2 Etap 9 girisi
+  9: sign_10       # §6.2 Etap 10 girisi
+  10: sign_11      # §6.2 Etap 11 girisi
+  11: sign_11_end  # §6.2 Etap 11 bitisi (uzeri kirmizi cizgili) = yaris sonu
+  12: sign_stop    # §6.10 Rampa stop isareti (Asama 8, 10)
+  13: slider       # §6.8 Kayar engel (LIDAR primary + kamera redundant)
+  14: target       # §6.9 Atis hedefi (A3 boyut, kirmizi/beyaz koncentrik)
+
+# cone_best.pt ve barrier_best.pt ayri data.yaml'lar (her biri 1 sinif).
+# Birlestirilmis CLASS_NAMES: src/ika_perception/ika_perception/yolo_detector_node.py
