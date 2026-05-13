@@ -66,6 +66,6 @@ def generate_launch_description():
         [
             spawn_launch,
             waypoint_follower,
-            _,
+            # image_capture,  # Fotoğraf çekmeyi kapatmak için bu satırı yorumda bırakın
         ]
     )
