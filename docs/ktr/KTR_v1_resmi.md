@@ -63,7 +63,25 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 
 ### Sistem Blok Şeması
 
-> **Görsel:** `docs/diagrams/02_Container_Architecture.png` (PlantUML kaynak: `docs/diagrams/source/02_Container.puml`)
+![Sistem Bağlamı (System Context)](../../docs/diagrams/01_System_Context.png)
+
+*Şekil 3.1 — İKA aracının dış sistem bağlamı: operatör, hakem heyeti, parkur ortamı.*
+
+![Konteynır Mimarisi — Jetson + Teensy + Sensörler](../../docs/diagrams/02_Container_Architecture.png)
+
+*Şekil 3.2 — İki katmanlı mimari: üst (Jetson Orin Nano) + alt (Teensy 4.1) + sensör/aktüatör grupları.*
+
+![Jetson ROS 2 Bileşenleri](../../docs/diagrams/03_Component_Jetson_ROS2.png)
+
+*Şekil 3.3 — Jetson üzerinde 9 ROS 2 paketi ve aralarındaki topic bağlantıları.*
+
+![Teensy Firmware Bileşenleri](../../docs/diagrams/04_Component_Teensy_Firmware.png)
+
+*Şekil 3.4 — Teensy 4.1 firmware modülleri: PID 100Hz, encoder ISR, watchdog, BYS heartbeat, micro-ROS köprüsü.*
+
+![ROS 2 Topic Akış Mimarisi](figures/fig5_topic_flow.png)
+
+*Şekil 3.5 — End-to-end ROS 2 topic akışı: Sensör → Algı → Karar → Planlama → Kontrol → Aktüatör (yazılım ekibi tarafından üretildi).*
 
 İki katmanlı mimari:
 - **Üst Katman (Jetson Orin Nano 8GB):** Ubuntu 22.04 + ROS 2 Humble. Yüksek seviye algı (YOLOv8 TensorRT, lane detection), karar (FSM 14 state), planlama (Nav2 + SLAM Toolbox + EKF füzyon), atış kontrolü.
@@ -143,7 +161,25 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 
 #### 3.3.2 Otonomi Algoritma Akış Mimarisi
 
-> **Görsel:** `docs/diagrams/05_Main_System_FSM.png` (FSM hiyerarşik), `docs/diagrams/06_Algo_Autonomous_Shooting.png`, `docs/diagrams/07_Algo_Ramp_StopGo.png`
+![3-Modelli Ensemble Mimarisi (ADR-004)](figures/fig4_ensemble_architecture.png)
+
+*Şekil 3.6 — ADR-004 Hikmet 17-sınıflı YOLO ensemble + ADR-003 LIDAR moving_obstacle tracker (çift kayıt). 3 paralel model `cone_best.engine` (1 sınıf) + `barrier_best.engine` (1 sınıf) + `best-3.engine` (15 sınıf) → birleşik `/detections` topic. Slider sınıfı kamera secondary validation.*
+
+![FSM Hiyerarşik Durum Makinesi](../../docs/diagrams/05_Main_System_FSM.png)
+
+*Şekil 3.7 — Ana FSM: 3 koşu modu (MANUEL/YARI_OTONOM/TAM_OTONOM) + 14 state. `YARIS_TAMAMLANDI` terminal state (sign_11_end tetikleyici) eklendi.*
+
+![Atış Algoritması Akış Şeması](../../docs/diagrams/06_Algo_Autonomous_Shooting.png)
+
+*Şekil 3.8 — Otonom atış: target tespit → Pan/Tilt PID (±5 px tolerans) → 3 deneme retry → COMPLETED/FAILED_ALL.*
+
+![Rampa DUR-KALK Algoritması](../../docs/diagrams/07_Algo_Ramp_StopGo.png)
+
+*Şekil 3.9 — §6.10 dik eğim DUR-KALK akışı: IMU pitch>15° → RAMPA_MODU → 2s fren → kalk-devam.*
+
+![Sistem Açılış Sıralaması](../../docs/diagrams/08_Sequence_Startup.png)
+
+*Şekil 3.10 — BASLANGIC_KONTROL alt-akışı: SENSOR → MOTOR → BATTERY → CONNECTION → DONE → BEKLEME_IDLE.*
 
 **Üst seviye veri akışı (ROS 2 topic'leri):**
 
