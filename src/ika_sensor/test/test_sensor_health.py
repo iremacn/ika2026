@@ -14,6 +14,7 @@ import time
 from unittest.mock import MagicMock
 
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
+from std_msgs.msg import Float32MultiArray
 
 
 # ------------------------------------------------------------------ #
@@ -89,16 +90,16 @@ class TestStatusTransitions:
 
     def test_warn_when_below_min_but_recent(self, health_node):
         """Frequency < min_hz but data received recently -> WARN."""
-        # camera: min_hz=10, set count=5 (5 Hz < 10 Hz)
-        health_node.sensors["camera"]["count"] = 5
-        health_node.sensors["camera"]["last_time"] = time.monotonic()  # recent
+        # front camera: min_hz=10, set count=5 (5 Hz < 10 Hz)
+        health_node.sensors["camera_front"]["count"] = 5
+        health_node.sensors["camera_front"]["last_time"] = time.monotonic()
         mock_pub = MagicMock()
         health_node.diag_pub.publish = mock_pub
 
         health_node._check_health()
 
         diag_msg = mock_pub.call_args[0][0]
-        cam_status = [s for s in diag_msg.status if s.hardware_id == "camera"][0]
+        cam_status = [s for s in diag_msg.status if s.hardware_id == "camera_front"][0]
         assert cam_status.level == DiagnosticStatus.WARN
 
     def test_error_when_no_data_at_all(self, health_node):
@@ -160,17 +161,16 @@ class TestDiagnosticFormat:
         assert diag_msg.status[0].name == "ika_sensor/overall"
 
     def test_message_has_all_sensors(self, health_node):
-        """DiagnosticArray should include all configured sensors + overall + ekf."""
+        """DiagnosticArray includes sensors + overall + EKF + motor + battery."""
         mock_pub = MagicMock()
         health_node.diag_pub.publish = mock_pub
         health_node._check_health()
 
         diag_msg = mock_pub.call_args[0][0]
-        # configured sensors + overall + ekf divergence status
-        expected = len(health_node.sensors) + 2
+        expected = len(health_node.sensors) + 4
         assert len(diag_msg.status) == expected, (
             f"got {len(diag_msg.status)} (expected {expected}: "
-            f"{len(health_node.sensors)} sensors + overall + ekf)"
+            f"{len(health_node.sensors)} sensors + overall + ekf + motor + battery)"
         )
 
     def test_sensor_names_are_prefixed(self, health_node):
@@ -179,7 +179,9 @@ class TestDiagnosticFormat:
         health_node._check_health()
 
         diag_msg = mock_pub.call_args[0][0]
-        sensor_names = [s.name for s in diag_msg.status if s.name != "ika_sensor/overall"]
+        sensor_names = [
+            s.name for s in diag_msg.status if s.name != "ika_sensor/overall"
+        ]
         for name in sensor_names:
             assert name.startswith("ika_sensor/")
 
@@ -198,14 +200,14 @@ class TestDiagnosticFormat:
                     f"{status.name} missing keys: {required_keys - keys}"
                 )
 
-    def test_overall_ok_when_all_sensors_ok(self, health_node):
-        """When all sensors report above min_hz, overall should be OK."""
-        # Set all sensors above their min_hz
-        health_node.sensors["lidar"]["count"] = 10
-        health_node.sensors["camera"]["count"] = 30
-        health_node.sensors["imu"]["count"] = 100
-        health_node.sensors["gps"]["count"] = 10
-        health_node.sensors["odom"]["count"] = 50
+    def test_overall_ok_when_full_system_ok(self, health_node):
+        """When sensors, motor feedback and battery are OK, overall should be OK."""
+        for cfg in health_node.sensors.values():
+            cfg["count"] = int(cfg["expected_hz"])
+
+        msg = Float32MultiArray()
+        msg.data = [0.0, 0.0, 10.0, 10.0, 1.0, 24.0]
+        health_node._motor_feedback_cb(msg)
 
         mock_pub = MagicMock()
         health_node.diag_pub.publish = mock_pub
@@ -214,7 +216,7 @@ class TestDiagnosticFormat:
         diag_msg = mock_pub.call_args[0][0]
         overall = diag_msg.status[0]
         assert overall.level == DiagnosticStatus.OK
-        assert "All sensors operational" in overall.message
+        assert "System health nominal" in overall.message
 
     def test_overall_error_when_sensor_down(self, health_node):
         """When a sensor is down, overall should be ERROR with sensor name."""
@@ -229,7 +231,7 @@ class TestDiagnosticFormat:
         diag_msg = mock_pub.call_args[0][0]
         overall = diag_msg.status[0]
         assert overall.level == DiagnosticStatus.ERROR
-        # Message format: "Issues: lidar, camera, imu, gps, odom"
+        # Message format: "Issues: lidar, camera_front, ..."
         assert "Issues:" in overall.message
         # Tum sensorler dustuyse hepsi mesajda gozukmeli
         for sensor_name in health_node.sensors:
@@ -253,7 +255,38 @@ class TestSensorCallback:
         assert health_node.sensors["lidar"]["last_time"] is not None
 
     def test_multiple_callbacks_increment(self, health_node):
-        health_node.sensors["camera"]["count"] = 0
+        health_node.sensors["camera_front"]["count"] = 0
         for _ in range(5):
-            health_node._sensor_cb("camera")
-        assert health_node.sensors["camera"]["count"] == 5
+            health_node._sensor_cb("camera_front")
+        assert health_node.sensors["camera_front"]["count"] == 5
+
+
+# ------------------------------------------------------------------ #
+# Motor feedback and battery
+# ------------------------------------------------------------------ #
+class TestMotorFeedback:
+    """Teensy /motor_feedback health parsing."""
+
+    def test_motor_feedback_sets_watchdog_ok(self, health_node):
+        msg = Float32MultiArray()
+        msg.data = [0.1, 0.2, 12.0, 14.0, 1.0]
+
+        health_node._motor_feedback_cb(msg)
+
+        assert health_node.motor_watchdog_ok is True
+        assert health_node.motor_left_mps == 0.1
+        assert health_node.motor_right_mps == 0.2
+
+    def test_battery_voltage_missing_is_not_ok(self, health_node):
+        msg = Float32MultiArray()
+        msg.data = [0.0, 0.0, 0.0, 0.0, 1.0]
+        health_node._motor_feedback_cb(msg)
+
+        mock_pub = MagicMock()
+        health_node.diag_pub.publish = mock_pub
+        health_node._check_health()
+
+        diag_msg = mock_pub.call_args[0][0]
+        battery = [s for s in diag_msg.status if s.name == "ika_sensor/battery"][0]
+        assert battery.level == DiagnosticStatus.WARN
+        assert "not published" in battery.message

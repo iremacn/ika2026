@@ -13,6 +13,7 @@ Başlatılan node'lar:
 import os
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -28,9 +29,18 @@ def generate_launch_description():
     cameras_launch = os.path.join(pkg_sensor, "launch", "cameras.launch.py")
 
     use_sim = LaunchConfiguration("use_sim_time")
+    publish_static_tf = LaunchConfiguration("publish_static_tf")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="false"),
+        DeclareLaunchArgument(
+            "publish_static_tf",
+            default_value="true",
+            description=(
+                "Standalone sensor bringup icin base->laser/gps static TF yayinla. "
+                "robot.launch.py ika_description kullandigi icin false gecer."
+            ),
+        ),
 
         # --- RPLIDAR S2 ---
         Node(
@@ -89,8 +99,9 @@ def generate_launch_description():
             executable="static_transform_publisher",
             name="base_to_laser",
             arguments=[
-                "0.2", "0.0", "0.35", "0", "0", "0",
+                "0.0", "0.0", "0.40", "0", "0", "0",
                 "base_link", "laser_link"],
+            condition=IfCondition(publish_static_tf),
         ),
 
         # --- Static TF: base_link → gps_link ---
@@ -99,7 +110,8 @@ def generate_launch_description():
             executable="static_transform_publisher",
             name="base_to_gps",
             arguments=[
-                "0.0", "0.0", "0.5", "0", "0", "0",
+                "-0.20", "0.0", "0.45", "0", "0", "0",
                 "base_link", "gps_link"],
+            condition=IfCondition(publish_static_tf),
         ),
     ])

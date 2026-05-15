@@ -89,7 +89,7 @@ def stub_ros_modules():
         sys.modules[f"{pkg}.msg"] = msg_mod
 
     msg_classes = {
-        "std_msgs.msg": ["String", "Bool", "Float32", "Header"],
+        "std_msgs.msg": ["String", "Bool", "Float32", "Float32MultiArray", "Header"],
         "sensor_msgs.msg": ["Imu", "Image", "PointCloud2", "PointField"],
         "geometry_msgs.msg": ["Twist", "Quaternion"],
         "vision_msgs.msg": [

@@ -43,6 +43,7 @@ from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
     # Paket dizinleri
+    pkg_description = get_package_share_directory("ika_description")
     pkg_sensor = get_package_share_directory("ika_sensor")
     pkg_control = get_package_share_directory("ika_control")
     pkg_perception = get_package_share_directory("ika_perception")
@@ -72,18 +73,31 @@ def generate_launch_description():
         DeclareLaunchArgument("enable_shooting", default_value="true"),
 
         # ========================================
-        # 1. SENSORLER (sadece gercek aracta)
+        # 1. ROBOT DESCRIPTION (URDF + TF)
+        # ========================================
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_description, "launch", "description.launch.py")
+            ),
+            launch_arguments={"use_sim_time": use_sim}.items(),
+        ),
+
+        # ========================================
+        # 2. SENSORLER (sadece gercek aracta)
         # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_sensor, "launch", "sensors.launch.py")
             ),
-            launch_arguments={"use_sim_time": use_sim}.items(),
+            launch_arguments={
+                "use_sim_time": use_sim,
+                "publish_static_tf": "false",
+            }.items(),
             condition=IfCondition(real_robot),
         ),
 
         # ========================================
-        # 2. MOTOR KONTROL (sadece gercek aracta)
+        # 3. MOTOR KONTROL (sadece gercek aracta)
         # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -94,7 +108,7 @@ def generate_launch_description():
         ),
 
         # ========================================
-        # 3. PERCEPTION (YOLOv8 + Lane + Sign)
+        # 4. PERCEPTION (YOLOv8 + Lane + Sign)
         # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -105,7 +119,7 @@ def generate_launch_description():
         ),
 
         # ========================================
-        # 4. NAVIGATION (SLAM + Nav2)
+        # 5. NAVIGATION (SLAM + Nav2)
         # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -116,7 +130,7 @@ def generate_launch_description():
         ),
 
         # ========================================
-        # 5. FSM (durum makinesi)
+        # 6. FSM (durum makinesi)
         # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -127,7 +141,7 @@ def generate_launch_description():
         ),
 
         # ========================================
-        # 6. SHOOTING (atis sistemi)
+        # 7. SHOOTING (atis sistemi)
         # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -138,7 +152,7 @@ def generate_launch_description():
         ),
 
         # ========================================
-        # 7. TELEOP (opsiyonel)
+        # 8. TELEOP (opsiyonel)
         # ========================================
         Node(
             package="teleop_twist_keyboard",
@@ -150,7 +164,7 @@ def generate_launch_description():
         ),
 
         # ========================================
-        # 8. ROSBAG2 KAYIT (opsiyonel)
+        # 9. ROSBAG2 KAYIT (opsiyonel)
         # ========================================
         ExecuteProcess(
             cmd=[

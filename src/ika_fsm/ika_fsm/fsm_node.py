@@ -25,7 +25,7 @@ Gecis tetikleyicileri:
 
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import String, Bool, Float32
+from std_msgs.msg import String, Bool, Float32, Float32MultiArray
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import Imu
 
@@ -151,6 +151,9 @@ class FSMNode(Node):
         self.create_subscription(Bool, "/autonomy_enable", self._autonomy_cb, 10)
         self.create_subscription(Bool, "/perception/moving_obstacle/detected",
                                  self._moving_obstacle_cb, 10)
+        # Teensy /motor_feedback Float32MultiArray[5]: [4] = watchdog_ok flag
+        self.create_subscription(
+            Float32MultiArray, "/motor_feedback", self._motor_feedback_cb, 10)
         if _HAS_VISION_MSGS:
             self.create_subscription(
                 Detection2DArray,
@@ -222,6 +225,12 @@ class FSMNode(Node):
     def _moving_obstacle_cb(self, msg: Bool):
         self.moving_obstacle_detected = bool(msg.data)
         self._refresh_obstacle_flag()
+
+    def _motor_feedback_cb(self, msg: Float32MultiArray):
+        """Teensy /motor_feedback: watchdog_ok flag'i (index 4) ile motor saglik."""
+        if len(msg.data) < 5:
+            return
+        self.motors_ok = msg.data[4] > 0.5
 
     def _detections_cb(self, msg):
         """YOLO Detection2DArray sonucundan FSM tetik bayraklarini guncelle."""
@@ -313,10 +322,11 @@ class FSMNode(Node):
                 self.get_logger().info("Sensor check OK")
                 self.startup_step = StartupCheck.MOTOR
         elif self.startup_step == StartupCheck.MOTOR:
-            # Motor feedback gelmesi yeterli (Teensy /motor_feedback)
-            self.motors_ok = True  # NOTE: gercekte feedback subscribe edilmeli
-            self.get_logger().info("Motor check OK")
-            self.startup_step = StartupCheck.BATTERY
+            # _motor_feedback_cb watchdog_ok=1 ise motors_ok=True olur.
+            # Teensy bagli degilse burada bekleyip startup_timeout'a takilir.
+            if self.motors_ok:
+                self.get_logger().info("Motor check OK (Teensy watchdog_ok)")
+                self.startup_step = StartupCheck.BATTERY
         elif self.startup_step == StartupCheck.BATTERY:
             # Sensor health node'dan gelen battery_ok izlenebilir
             self.battery_ok = True  # NOTE: /system_status'tan gelmeli

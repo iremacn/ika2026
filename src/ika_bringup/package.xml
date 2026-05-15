@@ -17,6 +17,7 @@
   <depend>std_msgs</depend>
   <depend>gazebo_ros</depend>
   <depend>gazebo_ros_pkgs</depend>
+  <depend>ika_description</depend>
   <depend>robot_state_publisher</depend>
   <depend>tf2_ros</depend>
   <depend>tf2_geometry_msgs</depend>
@@ -27,4 +28,3 @@
     <build_type>ament_python</build_type>
   </export>
 </package>
-

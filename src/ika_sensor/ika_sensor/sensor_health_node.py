@@ -11,7 +11,7 @@ from rclpy.node import Node
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from sensor_msgs.msg import LaserScan, Image, Imu, NavSatFix
 from nav_msgs.msg import Odometry
-from std_msgs.msg import Header, Bool, String
+from std_msgs.msg import Header, Bool, String, Float32MultiArray
 
 try:
     from ika_msgs.msg import SystemStatus
@@ -126,6 +126,36 @@ class SensorHealthNode(Node):
         self.create_subscription(
             Bool, "/emergency_stop", self._emergency_cb, 10)
 
+        # Teensy motor feedback izle (Float32MultiArray payload v1):
+        # [left_mps, right_mps, left_ticks, right_ticks, watchdog_ok]
+        # Gelecek firmware revizyonunda 6. alan battery_voltage olabilir.
+        self.declare_parameter("motor_feedback_timeout_sec", 1.0)
+        self.declare_parameter("battery_min_voltage", 20.0)
+        self.declare_parameter("battery_empty_voltage", 20.0)
+        self.declare_parameter("battery_full_voltage", 29.4)
+        self.motor_feedback_timeout = float(
+            self.get_parameter("motor_feedback_timeout_sec").value)
+        self.battery_min_voltage = float(
+            self.get_parameter("battery_min_voltage").value)
+        self.battery_empty_voltage = float(
+            self.get_parameter("battery_empty_voltage").value)
+        self.battery_full_voltage = float(
+            self.get_parameter("battery_full_voltage").value)
+
+        self.last_motor_feedback_time = None
+        self.motor_feedback_seen = False
+        self.motor_feedback_len = 0
+        self.motor_feedback_short_warned = False
+        self.motor_watchdog_ok = False
+        self.motor_left_mps = 0.0
+        self.motor_right_mps = 0.0
+        self.motor_left_ticks = 0.0
+        self.motor_right_ticks = 0.0
+        self.battery_voltage = 0.0
+        self.battery_percent = 0.0
+        self.create_subscription(
+            Float32MultiArray, "/motor_feedback", self._motor_feedback_cb, 10)
+
         # EKF kovaryans izleme
         self.declare_parameter("ekf_pose_cov_threshold", 1.0)  # m^2
         self.declare_parameter("ekf_yaw_cov_threshold", 0.5)   # rad^2
@@ -144,6 +174,38 @@ class SensorHealthNode(Node):
         self.create_timer(self.check_interval, self._check_health)
 
         self.get_logger().info("Sensor health monitor started.")
+
+    def _motor_feedback_cb(self, msg: Float32MultiArray):
+        """Teensy /motor_feedback payload'unu sistem sagligina cevir."""
+        data = list(msg.data)
+        self.last_motor_feedback_time = time.monotonic()
+        self.motor_feedback_seen = True
+        self.motor_feedback_len = len(data)
+
+        if len(data) < 5:
+            self.motor_watchdog_ok = False
+            if not self.motor_feedback_short_warned:
+                self.motor_feedback_short_warned = True
+                self.get_logger().warn(
+                    "/motor_feedback payload kisa: beklenen >=5 alan")
+            return
+
+        self.motor_left_mps = float(data[0])
+        self.motor_right_mps = float(data[1])
+        self.motor_left_ticks = float(data[2])
+        self.motor_right_ticks = float(data[3])
+        self.motor_watchdog_ok = float(data[4]) >= 0.5
+
+        if len(data) >= 6:
+            self.battery_voltage = max(0.0, float(data[5]))
+            self.battery_percent = self._estimate_battery_percent(
+                self.battery_voltage)
+
+    def _estimate_battery_percent(self, voltage: float) -> float:
+        """Basit voltaj tabanli yuzde; saha batarya tipine gore parametre edilir."""
+        span = max(0.1, self.battery_full_voltage - self.battery_empty_voltage)
+        percent = (voltage - self.battery_empty_voltage) / span * 100.0
+        return max(0.0, min(100.0, percent))
 
     def _ekf_cb(self, msg: Odometry):
         """EKF kovaryans izle - divergence durumunda otonom mod disable."""
@@ -180,7 +242,8 @@ class SensorHealthNode(Node):
         diag_msg.header = Header()
         diag_msg.header.stamp = self.get_clock().now().to_msg()
 
-        all_ok = True
+        sensors_ok = True
+        issues = []
 
         for name, cfg in self.sensors.items():
             hz = cfg["count"] / self.check_interval
@@ -205,12 +268,14 @@ class SensorHealthNode(Node):
                 status.level = DiagnosticStatus.WARN
                 status.message = f"Low frequency ({hz:.1f} Hz, min {cfg['min_hz']})"
                 cfg["ok"] = True
-                all_ok = False
+                sensors_ok = False
+                issues.append(name)
             else:
                 status.level = DiagnosticStatus.ERROR
                 status.message = "No data received"
                 cfg["ok"] = False
-                all_ok = False
+                sensors_ok = False
+                issues.append(name)
 
             diag_msg.status.append(status)
 
@@ -229,25 +294,78 @@ class SensorHealthNode(Node):
         if self.ekf_diverged:
             ekf_status.level = DiagnosticStatus.ERROR
             ekf_status.message = "EKF DIVERGED - otonom mod disabled"
-            all_ok = False
+            sensors_ok = False
+            issues.append("ekf")
         else:
             ekf_status.level = DiagnosticStatus.OK
             ekf_status.message = "EKF kovaryans nominal"
         diag_msg.status.append(ekf_status)
 
+        motors_ok = self._motor_feedback_ok(now)
+        motor_status = DiagnosticStatus()
+        motor_status.name = "ika_sensor/motor_feedback"
+        motor_status.hardware_id = "teensy_motor_node"
+        motor_status.values = [
+            KeyValue(key="topic", value="/motor_feedback"),
+            KeyValue(key="payload_len", value=str(self.motor_feedback_len)),
+            KeyValue(key="watchdog_ok", value=str(self.motor_watchdog_ok)),
+            KeyValue(key="left_mps", value=f"{self.motor_left_mps:.3f}"),
+            KeyValue(key="right_mps", value=f"{self.motor_right_mps:.3f}"),
+            KeyValue(key="left_ticks", value=f"{self.motor_left_ticks:.0f}"),
+            KeyValue(key="right_ticks", value=f"{self.motor_right_ticks:.0f}"),
+        ]
+        if motors_ok:
+            motor_status.level = DiagnosticStatus.OK
+            motor_status.message = "Motor feedback OK"
+        elif not self.motor_feedback_seen:
+            motor_status.level = DiagnosticStatus.ERROR
+            motor_status.message = "No /motor_feedback received"
+            issues.append("motor_feedback")
+        elif self._motor_feedback_stale(now):
+            motor_status.level = DiagnosticStatus.ERROR
+            motor_status.message = "Motor feedback stale"
+            issues.append("motor_feedback")
+        else:
+            motor_status.level = DiagnosticStatus.ERROR
+            motor_status.message = "Motor watchdog not OK"
+            issues.append("motor_watchdog")
+        diag_msg.status.append(motor_status)
+
+        battery_ok = self.battery_voltage >= self.battery_min_voltage
+        battery_status = DiagnosticStatus()
+        battery_status.name = "ika_sensor/battery"
+        battery_status.hardware_id = "battery_pack"
+        battery_status.values = [
+            KeyValue(key="voltage", value=f"{self.battery_voltage:.2f}"),
+            KeyValue(key="percent", value=f"{self.battery_percent:.1f}"),
+            KeyValue(key="min_voltage", value=f"{self.battery_min_voltage:.2f}"),
+            KeyValue(key="source", value="/motor_feedback[5]"),
+        ]
+        if battery_ok:
+            battery_status.level = DiagnosticStatus.OK
+            battery_status.message = "Battery voltage OK"
+        elif self.battery_voltage > 0.0:
+            battery_status.level = DiagnosticStatus.ERROR
+            battery_status.message = "Battery voltage below threshold"
+            issues.append("battery")
+        else:
+            battery_status.level = DiagnosticStatus.WARN
+            battery_status.message = "Battery voltage not published by firmware"
+            issues.append("battery_voltage_missing")
+        diag_msg.status.append(battery_status)
+
+        system_ok = sensors_ok and motors_ok and battery_ok
+
         # Genel durum
         summary = DiagnosticStatus()
         summary.name = "ika_sensor/overall"
-        summary.hardware_id = "all_sensors"
-        if all_ok:
+        summary.hardware_id = "system_health"
+        if system_ok:
             summary.level = DiagnosticStatus.OK
-            summary.message = "All sensors operational"
+            summary.message = "System health nominal"
         else:
-            failed = [n for n, c in self.sensors.items() if not c["ok"]]
-            if self.ekf_diverged:
-                failed.append("ekf")
             summary.level = DiagnosticStatus.ERROR
-            summary.message = f"Issues: {', '.join(failed)}"
+            summary.message = f"Issues: {', '.join(issues)}"
         diag_msg.status.insert(0, summary)
 
         self.diag_pub.publish(diag_msg)
@@ -257,19 +375,27 @@ class SensorHealthNode(Node):
             sys_msg = SystemStatus()
             sys_msg.header.stamp = self.get_clock().now().to_msg()
             sys_msg.header.frame_id = "base_link"
-            sys_msg.sensors_ok = all_ok
-            # Battery / motor status'leri Teensy /motor_feedback'ten gelmeli
-            # (henuz subscribe edilmedi, default true) - TODO ROADMAP
-            sys_msg.battery_ok = True
-            sys_msg.motors_ok = True
+            sys_msg.sensors_ok = sensors_ok
+            sys_msg.battery_ok = battery_ok
+            sys_msg.motors_ok = motors_ok
             sys_msg.emergency_stop = self.emergency_active
-            sys_msg.autonomous_mode = not self.ekf_diverged
-            sys_msg.battery_voltage = 0.0   # Teensy /motor_feedback bekleniyor
-            sys_msg.battery_percent = 0.0
+            sys_msg.autonomous_mode = system_ok and not self.emergency_active
+            sys_msg.battery_voltage = self.battery_voltage
+            sys_msg.battery_percent = self.battery_percent
             sys_msg.fsm_state = self.last_fsm_state
             sys_msg.jetson_temp_c = 0.0     # /sys/class/thermal okunmali
             sys_msg.motor_temp_c = 0.0
             self.status_pub.publish(sys_msg)
+
+    def _motor_feedback_stale(self, now: float) -> bool:
+        if self.last_motor_feedback_time is None:
+            return True
+        return (now - self.last_motor_feedback_time) > self.motor_feedback_timeout
+
+    def _motor_feedback_ok(self, now: float) -> bool:
+        if self._motor_feedback_stale(now):
+            return False
+        return self.motor_feedback_len >= 5 and self.motor_watchdog_ok
 
     def _fsm_state_cb(self, msg: String):
         self.last_fsm_state = msg.data
