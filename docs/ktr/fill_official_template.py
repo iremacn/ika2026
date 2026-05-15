@@ -198,6 +198,40 @@ KIYASLAMA_BLOCKS = [
         "edildi. sign_11_end tabelası (üzeri kırmızı çizgili 11) yarış "
         "sonu tetikleyici olarak FSM'e eklendi (YARIS_TAMAMLANDI terminal "
         "state, 0.96 confidence ile gerçek HEIC fotoğrafta doğrulandı)."},
+    {"type": "para", "text":
+        "URDF/TF zinciri: TYF'de ika_description paketi yer tutucuydu "
+        "(.gitkeep). KTR öncesi minimal URDF eklendi (base_link, "
+        "base_footprint, 4 tekerlek, 3 kamera, LIDAR, IMU, GPS frame'leri). "
+        "Pan/tilt servo modeli revolute joint olarak yer aldı. Bu sayede "
+        "Nav2 + SLAM TF zinciri /tf üzerinden gerçek araç konfigürasyonunu "
+        "yansıtır; mock perception cloud'larının frame uyumsuzluğu "
+        "(camera_link → camera_front_link) audit P1.1 ile düzeltildi."},
+    {"type": "para", "text":
+        "FSM startup sahte True kaldırıldı: TYF'de FSM BASLANGIC_KONTROL "
+        "alt-akışı (SENSOR/MOTOR/BATTERY/CONNECTION) sembolik olarak "
+        "vardı; KTR öncesi gerçek kaynaklara bağlandı. MOTOR adımı Teensy "
+        "/motor_feedback watchdog_ok + son 1sn recency, BATTERY adımı "
+        "/system_status.battery_ok (sensor_health üzerinden), CONNECTION "
+        "adımı /system_status mesajının son 2sn recency'si "
+        "(Jetson alive heartbeat proxy). Eski battery_ok=True / "
+        "connection_ok=True sabit atamaları kaldırıldı."},
+    {"type": "para", "text":
+        "Watchdog sözleşmesi yeniden tanımlandı: TYF'de ima edilen "
+        "'cmd_vel kesilirse araç frenlenir' iddiası audit P0.2 ile "
+        "denetlendi: teleop_bridge timeout sonrası [0,0] yayınlamaya "
+        "devam ediyordu, bu Teensy donanım watchdog'unu maskeliyordu. "
+        "Düzeltildi: bridge timeout'ta yayını keser, Teensy 200ms "
+        "WATCHDOG_TIMEOUT_MS sonrası set_brake(true) ile sertçe durur. "
+        "Şimdi KTR §11 'cmd_vel kesilirse Teensy frenler' iddiası "
+        "fiilen geçerlidir."},
+    {"type": "para", "text":
+        "Custom mesaj mimarisi yarım: TYF'de 'tip-güvenli ika_msgs "
+        "mimarisi' iddiası vardı; KTR'de gerçek durum belirtilmiştir: "
+        "6 custom msg tanımlı (MotorCommand, MotorFeedback, ShootCommand, "
+        "SignDetection, VehicleState, SystemStatus), runtime'da sadece "
+        "SystemStatus aktif kullanımda; diğer 5'i Float32MultiArray/"
+        "String/Bool ile ad-hoc çalışıyor. Pratik tercih, yarış için "
+        "sorun değil; KTR sonrası kademeli typed-mesaj geçişi planlandı."},
 ]
 
 YAZILIM_BLOCKS = [
@@ -427,24 +461,38 @@ TEST_BLOCKS = [
      "caption": "Şekil 6 — İKA 2026 Test Stratejisi: 3 Seviyeli Test Piramidi. Birim testler hızlı/ucuz, sistem testleri yavaş/sahaya bağımlı."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
-        "Test Sonuçları (2026-05-06 itibariyle):", "bold": True},
+        "Test Sonuçları (2026-05-16 itibariyle):", "bold": True},
     {"type": "para", "text":
         "Birim Testleri — TOPLAM 123/123 GEÇTİ (0 fail, 0 error). "
         "Docker ROS 2 Humble ARM64 container'da doğrulandı. Paket "
         "dağılımı: ika_perception 19 (lane detector pipeline), "
-        "ika_control 17 (teleop bridge + watchdog), ika_fsm 46 "
-        "(state enum, FSM transitions, sign_11_end terminal), "
-        "ika_sensor 18 (DiagnosticArray, EKF divergence), "
-        "ika_navigation 9 (haversine, GPS waypoint), ika_shooting 13 "
-        "(PID, target tracking, retry), ika_msgs 9 (msg dosya formatı), "
-        "Teensy firmware 12 (PID C++ unit test)."},
+        "ika_control 17 (teleop bridge + watchdog — yeni davranış: "
+        "timeout sonrası /motor_cmd yayını kesilir, Teensy donanım "
+        "watchdog'u devreye girer), ika_fsm 46 (state enum, FSM "
+        "transitions, sign_11_end terminal, /system_status startup "
+        "kaynağı), ika_sensor 18 (DiagnosticArray, EKF divergence, "
+        "/motor_feedback motor + battery), ika_navigation 9 "
+        "(haversine, GPS waypoint), ika_shooting 13 (PID, target "
+        "tracking, retry, lazer fail-safe supervisor), ika_msgs 9 "
+        "(msg dosya formatı), Teensy firmware 12 (PID C++ unit test)."},
     {"type": "para", "text":
-        "Offline Smoke Test — 26/26 GEÇTİ. scripts/smoke_test_offline.py "
+        "Offline Smoke Test — 37/37 GEÇTİ. scripts/smoke_test_offline.py "
         "scriptiyle ROS 2 ortamı gerektirmeden Mac/Windows üzerinde "
         "saf-Python doğrulama: yolo_detector multi-model parsing, "
         "CLASS_NAMES 17 sınıf tutarlılığı, sign_reader 13 senaryo, "
-        "FSM parkur_sign:end → YARIS_TAMAMLANDI, config↔best-3.pt "
-        "names birebir uyum."},
+        "FSM parkur_sign:end → YARIS_TAMAMLANDI, /detections target/"
+        "slider tetikleyicileri, /autonomy_enable=false → ACIL_DURDURMA "
+        "geçişi, BASLANGIC_KONTROL BATTERY/CONNECTION /system_status "
+        "kaynaklı, config↔best-3.pt names birebir uyum. 26/26'dan "
+        "37/37'ye genişletme: FSM-algı entegrasyonu ve startup recency "
+        "test kapsamına eklendi (audit_2026-05-16.md sonrası)."},
+    {"type": "para", "text":
+        "Derin Yazılım Audit (2026-05-16) — 4 P0 + 16 P1 risk "
+        "kalemi sistematik olarak listelendi (docs/audit_2026-05-16.md). "
+        "Kapanış durumu: 4 P0 + 6 P1 koddan kapatıldı (12 commit, "
+        "30 saat); kalan 6 P1 saha kalibrasyonu bekliyor; 1 P1 "
+        "(QoS RELIABLE→BEST_EFFORT, 61 publisher/subscriber) Yasin "
+        "chain test verisinden sonra data-driven kapatılacak."},
     {"type": "para", "text":
         "Inference Performans Testi — Jetson Orin Nano TensorRT FP16: "
         "cone_best.engine 3.75 ms/250 FPS, barrier_best.engine 3.0 ms/"
@@ -471,12 +519,19 @@ TEST_BLOCKS = [
     {"type": "para", "text":
         "Test Takvimi (KTR Sonrası):", "bold": True},
     {"type": "para", "text":
-        "Gazebo full pipeline (sim, donanım gerekmez): 2026-05-15. "
-        "Sensor tek tek bağlantı (RPLIDAR, kameralar, IMU, GPS): "
-        "donanım teslimi sonrası 1. hafta. Teensy firmware + manuel "
-        "sürüş: donanım + 2. hafta. PID kalibrasyon "
-        "(Ziegler-Nichols): 3. hafta. Sensor kalibrasyonu (kamera "
-        "intrinsic + LIDAR-kamera extrinsic, checkerboard): 3. hafta. "
+        "Canlı Zincir Testi (Yasin/Jetson): 2026-05-17 — Bag kaydı "
+        "(/camera→/detections→/sign→/fsm→/cmd_vel→/brake→/motor_feedback→"
+        "/shoot/fire_gpio→/diagnostics→/system_status→/tf, 16 topic) ile "
+        "fren açma politikası, watchdog davranışı, lazer fail-safe ve "
+        "Nav2 costmap zinciri canlı kanıtlanacak. Beklenen ölçütler: "
+        "VRAM<6GB, end-to-end gecikme<100ms, sıcaklık<75°C "
+        "(docs/ZINCIR_TEST_PLANI.md). Sensor tek tek bağlantı "
+        "(RPLIDAR ✅ tamam, kameralar/IMU/GPS donanım teslimi sonrası). "
+        "Teensy firmware + manuel sürüş: donanım sonrası 1. hafta "
+        "(firmware Jetson'da derlendi ve Teensy'ye yüklendi, "
+        "micro-ROS Agent + 9 ROS 2 topic canlı). PID kalibrasyon "
+        "(Ziegler-Nichols): 2. hafta. Sensor kalibrasyonu (kamera "
+        "intrinsic + LIDAR-kamera extrinsic, checkerboard): 2. hafta. "
         "11 etap < 15 dk parkur denemesi: 2026-06-25. AKV video "
         "çekimi: 2026-07-15."},
     {"type": "para", "text": ""},
@@ -495,6 +550,52 @@ GUVENLIK_BLOCKS = [
     {"type": "para", "text":
         "Yazılımsal Güvenlik Katmanı (Bu KTR'de odaklandığımız tarafı):", "bold": True},
     {"type": "para", "text":
+        "2026-05-16 Derin Yazılım Audit Sonrası 5 Kritik P0 Güvenlik "
+        "Kapanışı (audit_2026-05-16.md):", "bold": True},
+    {"type": "para", "text":
+        "(1) Brake Release Politikası: Teensy boot'ta fren AKTİF "
+        "(fail-safe). Önceden FSM normal sürüş state'lerine geçişte "
+        "freni açıkça bırakmıyordu — komut akışı görünür ama araç "
+        "hareket etmeme riski vardı. Şimdi: MOVING_STATES "
+        "(MANUEL_MOD/YARI_OTONOM/TAM_OTONOM/SERIT_TAKIP/HIZLANMA/"
+        "TABELA_OKUMA) girişinde brake=False, STOPPED_STATES "
+        "(BASLANGIC/BEKLEME/ACIL/YARIS_TAMAMLANDI/ATIS_MODU) girişinde "
+        "brake=True. RAMPA ve ENGEL özelleşmiş handler'lara bırakıldı."},
+    {"type": "para", "text":
+        "(2) Watchdog Maskelenmesinin Önlenmesi: ika_control "
+        "teleop_bridge timeout sonrası [0,0] yayınlamayı durdurdu. "
+        "Önceden Teensy bunu komut sayıp last_cmd_time'i tazeliyor, "
+        "donanım watchdog hiç tetiklenmiyordu. Şimdi: cmd_vel kesilirse "
+        "bridge yayını keser, Teensy 200ms WATCHDOG_TIMEOUT_MS sonrası "
+        "set_brake(true) yapar. KTR §11 'cmd_vel kesilirse Teensy "
+        "frenler' iddiası bu sözleşme ile gerçekten geçerli."},
+    {"type": "para", "text":
+        "(3) /motor_cmd Validation (Çift Katman): "
+        "Python tarafı (teleop_bridge): math.isfinite ile NaN/Inf "
+        "reddi, last_cmd_time UPDATE EDİLMEZ. "
+        "Firmware tarafı (Teensy main.cpp): size != 2, NULL pointer, "
+        "NaN/Inf veya MOTOR_CMD_MAX_ABS_MPS aşımı durumunda "
+        "reject_motor_cmd_fail_safe(): hedef hız sıfır + watchdog "
+        "false + brake aktif. Bozuk mesaj artık watchdog'u besleyemez."},
+    {"type": "para", "text":
+        "(4) Lazer Fail-Safe Supervisor (İki Katmanlı): "
+        "shooting_node _fire_supervisor 20 Hz bağımsız timer "
+        "(kamera frame'inden bağımsız) — laser_duration + 0.2s "
+        "tolerans aşılırsa zorla _end_fire(success=False). Kamera "
+        "callback durması artık lazer HIGH'da kalmasına neden olamaz. "
+        "Firmware tarafında LASER_MAX_ON_MS donanım fail-safe "
+        "geliştirme listesindedir (M.Emin)."},
+    {"type": "para", "text":
+        "(5) Frame Mismatch Düzeltmesi: yolo_detector ve lane_detector "
+        "PointCloud2 header.frame_id 'camera_link' yayınlıyordu, URDF'de "
+        "'camera_front_link' var. Nav2 obstacle_layer cloud'ları sessizce "
+        "düşürüyordu (Message Filter dropping). Düzeltildi: her iki "
+        "cloud artık 'camera_front_link' yayınlar, sensor_transforms.yaml "
+        "anahtar adı da uyumlu hale getirildi."},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Diğer Yazılım Emniyet Mekanizmaları:", "bold": True},
+    {"type": "para", "text":
         "Watchdog (Teensy 200 ms): cmd_vel veya motor_cmd topic 200 ms "
         "boyunca yenilenmezse Teensy ana döngüsündeki _check_watchdog() "
         "fonksiyonu otomatik PWM=0 + fren aktif + LED uyarı tetikler. "
@@ -507,11 +608,15 @@ GUVENLIK_BLOCKS = [
         "BEKLEME_IDLE'a düşer ve operatör müdahalesi bekler."},
     {"type": "para", "text":
         "Sensor Health Monitor: ika_sensor/sensor_health.py her 1 sn "
-        "DiagnosticArray yayınlar. 5 sensör (LIDAR, IMU, GPS, kamera, "
-        "odom) + EKF + overall = 7 status. Her sensör için "
-        "frequency_hz, expected_hz, min_hz, topic adı yer alır. min_hz "
-        "altında ise sensor down işaretlenir, overall status ERROR "
-        "olur, mesajda hangi sensörlerin düştüğü listelenir."},
+        "DiagnosticArray yayınlar. 7 sensör (LIDAR, 3 kamera, IMU, GPS, "
+        "odom) + EKF + motor_feedback + battery + overall = 11 status. "
+        "Her sensör için frequency_hz, expected_hz, min_hz, topic adı "
+        "yer alır. Motor: Teensy /motor_feedback Float32MultiArray[5] "
+        "watchdog_ok bayrağı + recency. Battery: payload v1 (5 alan) "
+        "için BMS donanım koruma varsayımı, payload v2 (6 alan) "
+        "geldiğinde gerçek voltaj eşiği uygulanır. Konsolide /system_status "
+        "(ika_msgs/SystemStatus) Foxglove/GCS dashboard ve FSM startup "
+        "BATTERY/CONNECTION check kaynağı."},
     {"type": "para", "text":
         "Hız Limiti (FSM-Driven Dynamic): TYF §4.3 madde 11 vaadi "
         "doğrultusunda FSM /fsm/speed_limit_kmh Float32 yayınlar. Nav2 "
@@ -607,12 +712,53 @@ DERSLER_BLOCKS = [
         "Donanım-Yazılım Senkronizasyonu:", "bold": True},
     {"type": "para", "text":
         "Yazılım (YAPILACAKLAR_PLANI Adım 1-3) Jetson'da 1 günde "
-        "tamamlandı (ROS 2 + repo + colcon build + 26/26 smoke). "
+        "tamamlandı (ROS 2 + repo + colcon build + 37/37 smoke). "
         "Donanım (Adım 4-9) sensör teslimi beklendiği için durdu. "
         "Yazılım+donanım hat ayrı yürütülmeliydi — TYF planında bu söz "
         "vardı ama dataset hattı (Hikmet) yazılım hattıyla aynı zamanda "
         "olgunlaştı; donanım gecikmesi sadece test/saha tarafını "
         "etkiledi, yazılım altyapısı yarış-hazır seviyede."},
+    {"type": "para", "text":
+        "Statik Tutarlılık vs Canlı Saha Kanıtı Ayrımı:", "bold": True},
+    {"type": "para", "text":
+        "Önemli ders: 'Kod statik olarak tutarlı' ile 'sahada güvenli "
+        "çalışır' farklı seviyelerdir. 2026-05-15/16 itibariyle entegrasyon "
+        "borçları (FSM-algı bağı, topic standardı, URDF/TF, model fallback, "
+        "CI fail-fast) statik olarak kapatıldı; ancak derin yazılım audit'i "
+        "(audit_2026-05-16.md) statik analizden 4 P0 ortaya çıkardı: "
+        "fren bırakma politikası, watchdog maskelenmesi, NaN validation "
+        "ve lazer kapatma fail-safe. Bunların her biri 'kod derleniyor "
+        "ve testler geçiyor' iddiasının altından çıkan gerçek güvenlik "
+        "açıklarıydı. Ders: KTR'de 'statik temizlik' ile 'canlı kanıt' "
+        "ayrımı net yapılmalı; 'tüm testler geçiyor' iddiası ile "
+        "'sahada güvenle hareket eder' iddiası karıştırılmamalı."},
+    {"type": "para", "text":
+        "Audit-Driven Önceliklendirme:", "bold": True},
+    {"type": "para", "text":
+        "30 saatlik yoğun bir geliştirme turunda yazılım ekibi 14 commit "
+        "ile entegrasyon borçlarını sistematik kapattı: 0daea26 (CI fail-fast "
+        "+ topic standardı + FSM algı), cbb83e0 (URDF + sensor_health "
+        "/motor_feedback), faf9f81 (FSM startup sahte True kaldırıldı), "
+        "47b91a9 (5 P0 audit kapanışı), bfd4052 (Teensy firmware "
+        "motor_cmd fail-safe), a37961e (GPS waypoint guard + post-kinematic "
+        "wheel clamp), 3f478ee (canlı kanıt için bag topic genişletme). "
+        "Her commit explicit audit referansı içerir. Ders: Düzenli derin "
+        "audit yazılım kalitesini reaktif değil proaktif hale getirir; "
+        "tek seferlik refactor yerine 'audit + targeted fix + smoke "
+        "verify' döngüsü daha güvenli."},
+    {"type": "para", "text":
+        "Yazılım Geliştirmede AI Ajan İşbirliği:", "bold": True},
+    {"type": "para", "text":
+        "KTR öncesi yoğun çalışmada GitHub Copilot ve Claude Code gibi "
+        "AI kod ajanları paralel olarak kullanıldı: takım lideri ortak "
+        "git repo üzerinden iki ajanı koordine etti, biri statik audit "
+        "raporu üretirken diğeri targeted fix uyguladı, sonra iki taraf "
+        "git pull/push döngüsü ile senkronize oldu. Birkaç çakışma riski "
+        "ortaya çıktı (aynı dosyaya iki ajan müdahale, eski bir snapshot "
+        "üzerinden yorum) ama git'in atomik commit modeli ve smoke test "
+        "döngüsü bunları yakaladı. Ders: AI ajanları arasındaki tek "
+        "köprü git'tir; 'gerçek-zamanlı işbirliği' yanılgısına düşmemek "
+        "için takım lideri commit/push disiplinini elinde tutmalı."},
 ]
 
 ZAMAN_BLOCKS = [
@@ -623,14 +769,19 @@ ZAMAN_BLOCKS = [
         "2026 (bu doküman). AKV Teslim: 20 Temmuz 2026 (parkur işlevsel "
         "olmalı). TEKNOFEST Yarışma: 30 Eylül - 4 Ekim 2026 (Şanlıurfa)."},
     {"type": "para", "text":
-        "Yazılım Sprint Planı (docs/EKIP_PLANI_2026-04-23.md): "
+        "Yazılım Sprint Planı (docs/EKIP_PLANI_2026-04-23.md, "
+        "docs/ROADMAP.md): "
         "Sprint A (24 Nis-1 May, ROS 2 paketleri + Nav2/SLAM/EKF/FSM "
         "iskelet) - tamamlandı. Sprint B (1-15 May, YOLO ensemble + "
         "LIDAR tracker + sign_reader) - tamamlandı. Sprint C "
-        "(15-25 May, donanım bütünleme - sensör + Teensy + manuel "
-        "sürüş) - donanım bekleniyor. Sprint D (25 May-1 Haz, saha "
-        "test - 11 etap parkur < 15 dk + AKV ön çekim). Sprint E "
-        "(25 May-1 Haz, KTR yazımı - bu doküman) - şu an."},
+        "(13-16 May, kısmi donanım bütünleme: Teensy firmware Jetson'da "
+        "derlendi + yüklendi, micro-ROS Agent çalışıyor + 9 ROS 2 topic "
+        "canlı, RPLIDAR S2 entegre /scan 10 Hz; kameralar+IMU+GPS+motor "
+        "donanım teslimi bekleniyor) - aktif. Sprint C.5 (15-16 May, "
+        "derin yazılım audit + 5 P0 + 6 P1 koddan kapanış, 14 commit) "
+        "- tamamlandı. Sprint D (17 May, Yasin Jetson canlı zincir "
+        "testi - bag/Hz/latency/VRAM kanıtı) - bekleniyor. Sprint E "
+        "(17 May-1 Haz, saha test + KTR finalize) - başlıyor."},
     {"type": "para", "text":
         "Bütçe Planlaması:", "bold": True},
     {"type": "para", "text":
@@ -670,6 +821,22 @@ ZAMAN_BLOCKS = [
     {"type": "para", "text":
         "BYS RF kaybı (Düşük, Çok yüksek) → Donanımsal AND → "
         "otomatik güç kesme."},
+    {"type": "para", "text":
+        "Fren kontratı (audit P0.1, kapatıldı) → MOVING/STOPPED state "
+        "set'leri ile otomatik brake release; KTR §11 risk olarak "
+        "izlenmeye devam, saha testte fiilen kanıtlanacak."},
+    {"type": "para", "text":
+        "Lazer fail-safe (audit P0.4, Python supervisor kapalı; "
+        "firmware LASER_MAX_ON_MS açık görev) → defense-in-depth: "
+        "Python tarafı 20 Hz watchdog aktif, firmware tarafı M.Emin'in "
+        "donanım watchdog görevi olarak işlenmiştir."},
+    {"type": "para", "text":
+        "QoS profil ayarı (audit P1.11, ertelendi) → 61 publisher/"
+        "subscriber default RELIABLE QoS kullanıyor; sensor stream'leri "
+        "için BEST_EFFORT'a geçiş Yasin chain test paket kaybı verisi "
+        "geldikten sonra targeted yapılacak (Wi-Fi/yük altında gerçek "
+        "drop oranı bilinmeden topic'leri körü körüne gevşetmek "
+        "komut/fren mesajları için risk yaratır)."},
 ]
 
 KAYNAKCA_BLOCKS = [
@@ -761,6 +928,26 @@ KAYNAKCA_BLOCKS = [
     {"type": "para", "text":
         "22. ADR-004 Hikmet 17-Sınıflı Ensemble — MEVCUT MASTER KARAR. "
         "docs/decisions/ADR-004-hikmet-ensemble.md"},
+    {"type": "para", "text": ""},
+    {"type": "para", "text":
+        "Audit ve Test Planlama Belgeleri (İç Dökümanlar):", "bold": True},
+    {"type": "para", "text":
+        "23. Derin Yazılım Audit Raporu (2026-05-16). "
+        "docs/audit_2026-05-16.md — 4 P0 + 16 P1 risk kalemi sistematik "
+        "değerlendirmesi; brake policy, watchdog masking, NaN validation, "
+        "lazer fail-safe, frame mismatch P0 kapanışlarına kaynak."},
+    {"type": "para", "text":
+        "24. Canlı Zincir Testi Planı. docs/ZINCIR_TEST_PLANI.md — "
+        "Yasin/Jetson chain test prosedürü, sim için sahte motor_feedback "
+        "publisher komutu, çıktıdan önce 5-nokta failure-mode checklist."},
+    {"type": "para", "text":
+        "25. Proje Geçmişi ve Takım Hafızası. docs/PROJE_GECMISI.md — "
+        "TYF→KTR arası tüm kritik kararların kronolojik kaydı, ADR "
+        "evrimi, donanım entegrasyon kilometre taşları."},
+    {"type": "para", "text":
+        "26. ROADMAP — Yarış-Hazır Yol Haritası (2026-05-16 güncel). "
+        "docs/ROADMAP.md — Sprint A-E planı, kalan P1/P2 borçları, "
+        "saha kalibrasyon takvimi."},
 ]
 
 
