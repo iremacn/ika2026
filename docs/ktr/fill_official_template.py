@@ -10,7 +10,7 @@ Doldurulan bölümler (yazılım ekibi):
   - Takım Organizasyonu (yazılım ekibi tablosu)
   - Proje Mevcut Durum Kıyaslaması (TYF→KTR yazılım sapmaları)
   - 3.3 Yazılım Geliştirme, Algoritma Tasarımı ve Haberleşme (ana içerik)
-  - Test (123/123 birim + 26/26 smoke + 258.9 FPS)
+  - Test (123/123 birim + 37/37 smoke + 258.9 FPS)
   - Güvenlik Ve Emniyet (yazılım katmanı)
   - Öğrenilmiş Dersler (ADR evrimi)
   - Zaman, Bütçe Ve Risk Planlaması (yazılım sprint)
@@ -337,7 +337,7 @@ YAZILIM_BLOCKS = [
         "katmanına girer. Algı katmanı (yolo_detector, lane_detector, "
         "moving_obstacle_tracker, robot_localization EKF) işlenmiş "
         "topicleri (/detections, /perception/obstacle_cloud, "
-        "/perception/lane_cloud, /perception/moving_obstacle, "
+        "/lane/pointcloud, /perception/moving_obstacle, "
         "/odometry/filtered) yayar. Karar katmanı (sign_reader + FSM) "
         "bu girdilerden /sign/command, /fsm/state, "
         "/fsm/speed_limit_kmh, /shoot/trigger, /brake/command, "
@@ -391,7 +391,7 @@ YAZILIM_BLOCKS = [
      "caption": "Şekil 4 — Rampa DUR-KALK Algoritması (§6.10): IMU pitch>15° tetikleyici → 2 sn fren → kalk-devam."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "06_Algo_Autonomous_Shooting.png"),
      "width": 5.5,
-     "caption": "Şekil 5 — Otonom Atış Algoritması: target tespit → Pan/Tilt PID (±5 px) → 3 deneme retry → COMPLETED/FAILED_ALL."},
+     "caption": "Şekil 5 — Otonom Atış Algoritması: target tespit → Pan/Tilt PID (±5 px) → 3 deneme retry → COMPLETED_K/3 veya FAILED_ALL."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Atış Kontrol Yazılımı:", "bold": True},
@@ -483,7 +483,7 @@ TEST_BLOCKS = [
         "FSM parkur_sign:end → YARIS_TAMAMLANDI, /detections target/"
         "slider tetikleyicileri, /autonomy_enable=false → ACIL_DURDURMA "
         "geçişi, BASLANGIC_KONTROL BATTERY/CONNECTION /system_status "
-        "kaynaklı, config↔best-3.pt names birebir uyum. 26/26'dan "
+        "kaynaklı, config↔best-3.pt names birebir uyum. 33/33'ten "
         "37/37'ye genişletme: FSM-algı entegrasyonu ve startup recency "
         "test kapsamına eklendi (audit_2026-05-16.md sonrası)."},
     {"type": "para", "text":
@@ -596,10 +596,11 @@ GUVENLIK_BLOCKS = [
     {"type": "para", "text":
         "Diğer Yazılım Emniyet Mekanizmaları:", "bold": True},
     {"type": "para", "text":
-        "Watchdog (Teensy 200 ms): cmd_vel veya motor_cmd topic 200 ms "
-        "boyunca yenilenmezse Teensy ana döngüsündeki _check_watchdog() "
-        "fonksiyonu otomatik PWM=0 + fren aktif + LED uyarı tetikler. "
-        "firmware/teensy/src/main.cpp ana döngüde her 5 ms çağrılır."},
+        "Watchdog (Teensy 200 ms): /motor_cmd 200 ms boyunca "
+        "yenilenmezse Teensy control timer döngüsünde otomatik PWM=0 + "
+        "fren aktif + LED uyarı tetikler. Üst seviye /cmd_vel kesilirse "
+        "teleop_bridge /motor_cmd yayınını durdurur; böylece aynı "
+        "watchdog yolu devreye girer."},
     {"type": "para", "text":
         "EKF Divergence Detection: robot_localization/ekf_node "
         "/odometry/filtered topic'ten pose.covariance okunur. Eğer "

@@ -174,7 +174,7 @@ Kısa liste:
 
 ### KTR için
 
-- 33/33 smoke test kanıtı
+- 37/37 smoke test kanıtı
 - 123/123 colcon test kanıtı
 - TensorRT model performans kanıtı
 - 60 sn canlı zincir rosbag

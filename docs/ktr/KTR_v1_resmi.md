@@ -106,9 +106,9 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 **Yazılım için referans değerler** (mekanik ekiple koordinasyon notları):
 - Aks genişliği: **0.993 m** (`teleop_bridge` diferansiyel kinematikte kullanılan)
 - Tekerlek yarıçapı: **0.15 m** (odometri hesabında)
-- Dönüş yarıçapı: **5 m** (Nav2 `turning_radius` parametresi, şartname sınırı)
+- Dönüş yarıçapı hedefi: **≤5 m** (şartname sınırı; Nav2/DWB parametreleri saha testinde doğrulanacak)
 - IMU pitch eşik değeri: **15°** (`fsm_node` rampa algılama, mekanik şartname §6.10 ile uyumlu)
-- Fren tipi: **24V elektromanyetik NC** (yazılım `_set_brake(True)` çağrısı = HIGH = çöz; mekanik fail-safe)
+- Fren tipi: **24V elektromanyetik NC** (`/brake/command=True` = fren aktif/LOW, `False` = fren çöz/HIGH; güç kesilirse mekanik fail-safe)
 
 ---
 
@@ -171,7 +171,7 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 
 ![Atış Algoritması Akış Şeması](../../docs/diagrams/06_Algo_Autonomous_Shooting.png)
 
-*Şekil 3.8 — Otonom atış: target tespit → Pan/Tilt PID (±5 px tolerans) → 3 deneme retry → COMPLETED/FAILED_ALL.*
+*Şekil 3.8 — Otonom atış: target tespit → Pan/Tilt PID (±5 px tolerans) → 3 deneme retry → COMPLETED_K/3 veya FAILED_ALL.*
 
 ![Rampa DUR-KALK Algoritması](../../docs/diagrams/07_Algo_Ramp_StopGo.png)
 
@@ -188,7 +188,7 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 
 /scan (LaserScan)        → moving_obstacle_tracker → /perception/moving_obstacle (PoseStamped)
 /camera/front/image_raw  → yolo_detector (TensorRT)  → /detections (Detection2DArray)
-                         → lane_detector             → /perception/lane_cloud (PointCloud2)
+                         → lane_detector             → /lane/pointcloud (PointCloud2)
 /detections              → sign_reader               → /sign/command (String)
 /imu/data + /odom + /gps → robot_localization (EKF)  → /odometry/filtered
 
@@ -271,7 +271,7 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 
 **Doğrulama ortamı:** Docker ROS 2 Humble ARM64 container (`Dockerfile` + `docker-compose.yml`).
 
-#### Offline Smoke Test — **33/33 geçti**
+#### Offline Smoke Test — **37/37 geçti**
 
 `scripts/smoke_test_offline.py` (ROS 2 ortamı gerektirmez, Mac/Windows üzerinde saf-Python):
 - yolo_detector multi-model parsing + CLASS_NAMES 17 sınıf
@@ -281,6 +281,8 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 - FSM `parkur_sign:end → YARIS_TAMAMLANDI` + State enum (14 state)
 - FSM `/detections` target/slider tetikleyicileri
 - FSM `/autonomy_enable=false → ACIL_DURDURMA` güvenli duruş tetikleyicisi
+- FSM BATTERY/CONNECTION startup adımları `/system_status` kaynağıyla
+- Motor feedback recency ve shooting `COMPLETED_K/3` status formatı
 - Config↔best-3.pt names birebir uyum
 
 #### Inference Performans Testi — Jetson Orin Nano TensorRT FP16
@@ -305,7 +307,7 @@ Bu tablo, Jetson/sim üzerinde koşulacak 60 saniyelik zincir testinden sonra do
 | Alan | Değer | Hedef / Not |
 |---|---|---|
 | Test tarihi | ___ | Yasin test çıktısı |
-| Commit | `___` | En az `cbb83e0` veya üstü |
+| Commit | `___` | En az `3f478ee` veya üstü |
 | Donanım | Jetson Orin Nano 8GB + Teensy 4.1 + RPLIDAR S2 | Simülasyon ise ayrıca belirtilecek |
 | Süre | 60 sn | rosbag kayıt |
 | Bag adı | `zincir_jetson_01` | `ros2 bag info` eklenecek |
@@ -329,6 +331,7 @@ Kritik topic zinciri:
   -> sign_reader / FSM
   -> /sign/command + /fsm/state
   -> /cmd_vel + /brake/command + /shoot/trigger
+  -> /motor_feedback + /shoot/fire_gpio + /diagnostics + /system_status
 ```
 
 #### Test Takvimi (KTR sonrası planlanan)
@@ -391,8 +394,9 @@ Kritik topic zinciri:
 ### 5.2 Yazılımsal Güvenlik Katmanı
 
 #### Watchdog (Teensy 200 ms)
-- `cmd_vel` veya `motor_cmd` topic 200 ms boyunca yenilenmezse → PWM=0 + fren aktif + LED uyarı
-- `firmware/teensy/src/main.cpp` ana döngüde `_check_watchdog()` her 5 ms çağrılır
+- `/motor_cmd` 200 ms boyunca yenilenmezse → PWM=0 + fren aktif + LED uyarı
+- Üst seviye `/cmd_vel` kesilirse `teleop_bridge` `/motor_cmd` yayınını durdurur; Teensy watchdog yolu devreye girer
+- `firmware/teensy/src/main.cpp` control timer döngüsünde watchdog kontrolü yapılır
 
 #### EKF Divergence Detection
 - `robot_localization/ekf_node` → `/odometry/filtered` `pose.covariance`
@@ -465,7 +469,7 @@ Sentetik testte az veri olan sınıflar baskın sınıflara (sign_02 81 örnek, 
 
 ### 6.5 Donanım-Yazılım Senkronizasyonu
 
-Yazılım (Adım 1-3) Jetson'da 1 günde tamamlandı (ROS 2 + repo + colcon build + 33/33 smoke). Donanım (Adım 4-9) sensör teslimi beklendiği için durdu. **Yazılım+donanım hat ayrı yürütülmeliydi** — TYF planında bu söz vardı ama dataset hattı (Hikmet) yazılım hattıyla aynı zamanda olgunlaştı, donanım gecikmesi sadece test/saha tarafını etkiledi.
+Yazılım (Adım 1-3) Jetson'da 1 günde tamamlandı (ROS 2 + repo + colcon build + 37/37 smoke). Donanım (Adım 4-9) sensör teslimi beklendiği için durdu. **Yazılım+donanım hat ayrı yürütülmeliydi** — TYF planında bu söz vardı ama dataset hattı (Hikmet) yazılım hattıyla aynı zamanda olgunlaştı, donanım gecikmesi sadece test/saha tarafını etkiledi.
 
 ---
 
@@ -572,7 +576,7 @@ TEKNOFEST Yarışma ─────────── 30 Eylül - 4 Ekim 2026 (�
 | **§3.1 Mekanik** | 🛠️ Mekanik ekibe |
 | **§3.2 Elektronik** | ⚡ Elektronik ekibe |
 | **§3.3 Yazılım/Algoritma/Haberleşme** — 9 paket, 11 etap algoritma, atış PID, micro-ROS, failsafe akışı | ✅ TAM |
-| **§4 Test** — 123/123 birim test, 33/33 smoke, 258.9 FPS, 30/30 HEIC, canlı zincir iskeleti | ✅ TAM / zincir çıktısı bekliyor |
+| **§4 Test** — 123/123 birim test, 37/37 smoke, 258.9 FPS, 30/30 HEIC, canlı zincir iskeleti | ✅ TAM / zincir çıktısı bekliyor |
 | **§5 Güvenlik** — Yazılımsal katman (watchdog, EKF divergence, sensor health, otonom disable). Donanımsal kısım kısa referansla anılmış | ✅ |
 | **§6 Öğrenilmiş Dersler** — ADR evrimi, PyTorch CUDA, dataset, test borcu | ✅ |
 | **§7 Zaman/Bütçe/Risk** — Yazılım sprint takvimi + risk tablosu. Bütçe MANUEL | ✅ Yazılım kısmı |
