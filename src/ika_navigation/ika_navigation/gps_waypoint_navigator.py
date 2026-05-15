@@ -92,6 +92,13 @@ class GpsWaypointNavigator(Node):
 
     def _start_cb(self, msg: Bool):
         if msg.data and not self.goal_sent:
+            # 0/0 hedef placeholder (audit P1.9): manuel start de
+            # auto_start gibi reddetmeli, yoksa Nav2 yanlis goal alir.
+            if self.target_lat == 0.0 and self.target_lon == 0.0:
+                self.get_logger().warn(
+                    "/gps_waypoint/start geldi ama target_lat/lon=0 - "
+                    "manuel start reddedildi (saha koordinati config edilmeli)")
+                return
             self._dispatch_goal()
 
     def _maybe_start(self):

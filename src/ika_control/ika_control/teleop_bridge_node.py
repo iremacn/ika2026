@@ -88,6 +88,16 @@ class TeleopBridgeNode(Node):
         v_left = vx - (wz * self.wheel_sep / 2.0)
         v_right = vx + (wz * self.wheel_sep / 2.0)
 
+        # Post-kinematic teker hizi clamp'i (audit P1.12):
+        # vx ve wz ayri ayri clamp edilse bile birlesik sol/sag fizik
+        # sinirini asabilir (ornek: vx=3, wz=2 -> v_right=3.99). Tek tarafi
+        # max'a sabitlemek yerine curvature'i koruyarak orantili kucult.
+        max_wheel_speed = max(abs(v_left), abs(v_right))
+        if max_wheel_speed > self.max_lin:
+            scale = self.max_lin / max_wheel_speed
+            v_left *= scale
+            v_right *= scale
+
         # Motor komutu gönder
         motor_msg = Float32MultiArray()
         motor_msg.data = [float(v_left), float(v_right)]

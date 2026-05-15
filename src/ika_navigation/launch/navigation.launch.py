@@ -36,8 +36,12 @@ def generate_launch_description():
         DeclareLaunchArgument("use_sim_time", default_value="false"),
         DeclareLaunchArgument("slam_mode", default_value="true",
                               description="true=SLAM mapping, false=localization"),
-        DeclareLaunchArgument("enable_gps_waypoint", default_value="true",
-                              description="GPS Waypoint Navigator (RTK ile mutlak konum)"),
+        # GPS waypoint default false (audit P1.9): target lat/lon 0/0
+        # placeholder iken Nav2 goal Sanliurfa-Istanbul rotasi gibi devasa
+        # mesafede uretilebilir. Saha parkur koordinatlari config edilince
+        # launch parametresi true gecirilmeli.
+        DeclareLaunchArgument("enable_gps_waypoint", default_value="false",
+                              description="GPS Waypoint Navigator (RTK; target lat/lon set edilince true yap)"),
 
         # --- SLAM Toolbox ---
         Node(

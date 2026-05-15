@@ -395,8 +395,7 @@ class FSMNode(Node):
             now = time.monotonic()
             recent = (
                 self.last_motor_feedback_time is not None
-                and (now - self.last_motor_feedback_time)
-                    < self.motor_feedback_timeout
+                and (now - self.last_motor_feedback_time) < self.motor_feedback_timeout
             )
             if self.motors_ok and recent:
                 self.get_logger().info(
