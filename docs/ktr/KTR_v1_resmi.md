@@ -254,7 +254,7 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 2. **Entegrasyon Testleri** (Docker + Gazebo) — colcon build/test, ROS topic akışı, Gazebo full pipeline
 3. **Sistem Testleri** (gerçek araç) — saha testi, parkur denemeleri
 
-### 4.2 Test Sonuçları (2026-05-06 itibariyle)
+### 4.2 Test Sonuçları (2026-05-16 itibariyle)
 
 #### Birim Testleri — **123/123 geçti, 0 fail, 0 error**
 
@@ -271,12 +271,16 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 
 **Doğrulama ortamı:** Docker ROS 2 Humble ARM64 container (`Dockerfile` + `docker-compose.yml`).
 
-#### Offline Smoke Test — **26/26 geçti**
+#### Offline Smoke Test — **33/33 geçti**
 
 `scripts/smoke_test_offline.py` (ROS 2 ortamı gerektirmez, Mac/Windows üzerinde saf-Python):
 - yolo_detector multi-model parsing + CLASS_NAMES 17 sınıf
+- `.engine` dosyası yoksa aynı isimli `.pt` modele fallback
+- `OBSTACLE_CLASSES = {cone, barrier, slider}` ayrımı
 - sign_reader 13 senaryo (sign_NN, sign_11_end, sign_stop, range out)
 - FSM `parkur_sign:end → YARIS_TAMAMLANDI` + State enum (14 state)
+- FSM `/detections` target/slider tetikleyicileri
+- FSM `/autonomy_enable=false → ACIL_DURDURMA` güvenli duruş tetikleyicisi
 - Config↔best-3.pt names birebir uyum
 
 #### Inference Performans Testi — Jetson Orin Nano TensorRT FP16
@@ -294,11 +298,44 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 - **Gerçek HEIC fotoğraf testi** (`scripts/test_yolo_real_photos.py`): 30/30 tespit oranı, ortalama 0.92 confidence, kritik tetikleyiciler tutarlı (sign_stop 0.99, sign_11_end 0.96-0.98)
 - **Sentetik tabela testi** (`scripts/test_yolo_sign_recognition.py`): 6-7/13 doğru tahmin (%46-53) — distribution mismatch (PIL ile çizilen tabela vs gerçek dünya foto), eğitim dağılımının dışı
 
+#### Canlı Zincir Entegrasyon Testi — Yasin Çıktısı Bekleniyor
+
+Bu tablo, Jetson/sim üzerinde koşulacak 60 saniyelik zincir testinden sonra doldurulacaktır. Amaç, KTR'deki entegre sistem iddiasını gerçek topic Hz, latency, TF ve VRAM ölçümleriyle desteklemektir.
+
+| Alan | Değer | Hedef / Not |
+|---|---|---|
+| Test tarihi | ___ | Yasin test çıktısı |
+| Commit | `___` | En az `cbb83e0` veya üstü |
+| Donanım | Jetson Orin Nano 8GB + Teensy 4.1 + RPLIDAR S2 | Simülasyon ise ayrıca belirtilecek |
+| Süre | 60 sn | rosbag kayıt |
+| Bag adı | `zincir_jetson_01` | `ros2 bag info` eklenecek |
+| `/camera/front/image_raw` Hz | ___ Hz | Hedef ≥ 25 Hz |
+| `/detections` Hz | ___ Hz | Hedef ≥ 20 Hz |
+| `/sign/command` Hz / event | ___ | Tabela senaryosuna göre |
+| `/fsm/state` Hz | ___ Hz | FSM 20 Hz loop |
+| `/cmd_vel` Hz | ___ Hz | Navigation/FSM komutu |
+| `/tf` / `/tf_static` | PASS / FAIL | `base_link`, kamera, LIDAR, IMU, GPS frame'leri |
+| End-to-end gecikme | ___ ms | Hedef < 100 ms |
+| VRAM | ___ MB / 8192 MB | Hedef < 6000 MB |
+| Jetson sıcaklık | ___ °C | Thermal throttle yok |
+| Sonuç | PASS / FAIL | Eksik topic/TF varsa FAIL |
+
+Kritik topic zinciri:
+
+```text
+/camera/front/image_raw
+  -> yolo_detector
+  -> /detections
+  -> sign_reader / FSM
+  -> /sign/command + /fsm/state
+  -> /cmd_vel + /brake/command + /shoot/trigger
+```
+
 #### Test Takvimi (KTR sonrası planlanan)
 
 | Test | Tahmini Tarih | Bağımlılık |
 |---|---|---|
-| Gazebo full pipeline (sim) | 2026-05-15 | Donanım gerekmez |
+| Gazebo/Jetson canlı zincir testi | 2026-05-16/17 | Yasin `git pull` + sim/Jetson ortamı |
 | Sensor tek tek bağlantı | Donanım teslimi sonrası 1. hafta | RPLIDAR, kameralar, IMU, GPS |
 | Teensy firmware + manuel sürüş | Donanım + 2. hafta | Motor sürücü + ELRS |
 | PID kalibrasyon (Ziegler-Nichols) | 3. hafta | Saha test alanı |
@@ -363,9 +400,11 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 - FSM otomatik olarak `BEKLEME_IDLE`'a düşer
 
 #### Sensor Health Monitor
-- `ika_sensor/sensor_health.py` her 1 sn DiagnosticArray yayınlar
-- 5 sensör + EKF + overall = 7 status (LIDAR, IMU, GPS, camera, odom, EKF, overall)
+- `ika_sensor/sensor_health_node.py` her 1 sn DiagnosticArray yayınlar
+- 7 sensör + EKF + motor_feedback + battery + overall = 11 status (LIDAR, 3 kamera, IMU, GPS, odom, EKF, motor, batarya, overall)
 - frequency_hz ölçümü, min_hz altında ise sensor down işaretlenir
+- `/motor_feedback` watchdog/stale kontrolü gerçek Teensy verisinden yapılır
+- Batarya voltajı firmware payload'ında yoksa `battery_voltage_missing` uyarısı verilir; payload v2 için `/motor_feedback[5]` hazırdır
 - `/diagnostics` topic — TEKNOFEST izleme arayüzü ile uyumlu
 
 #### Hız Limiti (FSM-Driven Dynamic)
@@ -426,7 +465,7 @@ Sentetik testte az veri olan sınıflar baskın sınıflara (sign_02 81 örnek, 
 
 ### 6.5 Donanım-Yazılım Senkronizasyonu
 
-Yazılım (Adım 1-3) Jetson'da 1 günde tamamlandı (ROS 2 + repo + colcon build + 26/26 smoke). Donanım (Adım 4-9) sensör teslimi beklendiği için durdu. **Yazılım+donanım hat ayrı yürütülmeliydi** — TYF planında bu söz vardı ama dataset hattı (Hikmet) yazılım hattıyla aynı zamanda olgunlaştı, donanım gecikmesi sadece test/saha tarafını etkiledi.
+Yazılım (Adım 1-3) Jetson'da 1 günde tamamlandı (ROS 2 + repo + colcon build + 33/33 smoke). Donanım (Adım 4-9) sensör teslimi beklendiği için durdu. **Yazılım+donanım hat ayrı yürütülmeliydi** — TYF planında bu söz vardı ama dataset hattı (Hikmet) yazılım hattıyla aynı zamanda olgunlaştı, donanım gecikmesi sadece test/saha tarafını etkiledi.
 
 ---
 
@@ -436,7 +475,7 @@ Yazılım (Adım 1-3) Jetson'da 1 günde tamamlandı (ROS 2 + repo + colcon buil
 
 ```
 TYF Teslim ────────────────── 31 Mart 2026 ✅
-KTR Teslim ────────────────── 1 Haziran 2026 (25 gün kaldı)
+KTR Teslim ────────────────── 1 Haziran 2026 (16 gün kaldı)
 AKV Teslim ────────────────── 20 Temmuz 2026
 TEKNOFEST Yarışma ─────────── 30 Eylül - 4 Ekim 2026 (Şanlıurfa)
 ```
@@ -533,10 +572,10 @@ TEKNOFEST Yarışma ─────────── 30 Eylül - 4 Ekim 2026 (�
 | **§3.1 Mekanik** | 🛠️ Mekanik ekibe |
 | **§3.2 Elektronik** | ⚡ Elektronik ekibe |
 | **§3.3 Yazılım/Algoritma/Haberleşme** — 9 paket, 11 etap algoritma, atış PID, micro-ROS, failsafe akışı | ✅ TAM |
-| **§4 Test** — 123/123 birim test, 26/26 smoke, 258.9 FPS, 30/30 HEIC | ✅ TAM |
+| **§4 Test** — 123/123 birim test, 33/33 smoke, 258.9 FPS, 30/30 HEIC, canlı zincir iskeleti | ✅ TAM / zincir çıktısı bekliyor |
 | **§5 Güvenlik** — Yazılımsal katman (watchdog, EKF divergence, sensor health, otonom disable). Donanımsal kısım kısa referansla anılmış | ✅ |
 | **§6 Öğrenilmiş Dersler** — ADR evrimi, PyTorch CUDA, dataset, test borcu | ✅ |
 | **§7 Zaman/Bütçe/Risk** — Yazılım sprint takvimi + risk tablosu. Bütçe MANUEL | ✅ Yazılım kısmı |
 | **§8 Kaynakça** — 22 referans (akademik + iç ADR) | ✅ |
 
-🤖 _Resmi TEKNOFEST KTR şablonu (`dökümanlar/TEKNOFEST_2026_İKA_KTR_ŞABLONU_xi1fe.docx`) yapısına uyumlu hazırlandı (2026-05-06). Yazılım ekibinin sorumluluk alanı %100 doldu._
+🤖 _Resmi TEKNOFEST KTR şablonu (`dökümanlar/TEKNOFEST_2026_İKA_KTR_ŞABLONU_xi1fe.docx`) yapısına uyumlu hazırlandı; canlı zincir ölçümleri geldiğinde §4 test kanıtları sayısal olarak tamamlanacak (2026-05-16)._
