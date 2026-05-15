@@ -16,7 +16,8 @@ transforms:
     yaw: 0.0
 
   # Ön kamera (IMX335) - araç ön, 30cm yükseklik
-  base_link_to_camera_link:
+  # Frame adi URDF ile uyumlu: camera_front_link
+  base_link_to_camera_front_link:
     x: 0.30
     y: 0.00
     z: 0.30

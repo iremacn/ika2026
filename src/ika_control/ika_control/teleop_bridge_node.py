@@ -13,6 +13,8 @@ Parametreler:
   - max_angular_speed: Maksimum açısal hız (rad/s)
 """
 
+import math
+
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
@@ -49,6 +51,7 @@ class TeleopBridgeNode(Node):
 
         # Timeout kontrolü
         self.last_cmd_time = self.get_clock().now()
+        self.timeout_warned = False
         self.create_timer(0.05, self._watchdog_check)  # 20 Hz
 
         self.get_logger().info(
@@ -59,7 +62,21 @@ class TeleopBridgeNode(Node):
 
     def _cmd_vel_cb(self, msg: Twist):
         """cmd_vel → sol/sağ motor hızı dönüşümü (diferansiyel kinematik)."""
+        # NaN/Inf koruma (audit_2026-05-16.md P0):
+        # NaN ile karsilastirma daima False → clamp etkisiz, target_*_mps=NaN
+        # Teensy'ye ulasir, PID NaN uretir, motor davranisi belirsizlesir.
+        # Mesaji tamamen reddet ve last_cmd_time'i UPDATE ETME (watchdog
+        # devreye girsin).
+        if not (math.isfinite(msg.linear.x) and math.isfinite(msg.angular.z)):
+            self.get_logger().warn(
+                f"/cmd_vel NaN/Inf icerdi (lin={msg.linear.x}, "
+                f"ang={msg.angular.z}) - mesaj reddedildi")
+            return
+
         self.last_cmd_time = self.get_clock().now()
+        if self.timeout_warned:
+            self.get_logger().info("/cmd_vel akisi geri geldi")
+            self.timeout_warned = False
 
         # Hız sınırla
         vx = max(-self.max_lin, min(self.max_lin, msg.linear.x))
@@ -77,12 +94,23 @@ class TeleopBridgeNode(Node):
         self.motor_pub.publish(motor_msg)
 
     def _watchdog_check(self):
-        """cmd_vel timeout → motorları durdur."""
+        """cmd_vel timeout → /motor_cmd YAYINI KES.
+
+        ONCEDEN: timeout'ta [0.0, 0.0] yayinlaniyordu. Bu Teensy'nin
+        last_cmd_time'ini update ediyor ve donanim watchdog'u "saglikli"
+        sayiyordu — fren acik kaliyordu (audit_2026-05-16.md P0).
+
+        SIMDI: timeout'ta yayin durur. Teensy 200ms watchdog devreye girer,
+        target_left/right=0 yapar VE freni aktif eder (set_brake(true)).
+        Boylece teleop_bridge crash'i veya cmd_vel kesilmesi gercekten
+        guvenli durusa cevirilir.
+        """
         elapsed = (self.get_clock().now() - self.last_cmd_time).nanoseconds / 1e9
-        if elapsed > self.cmd_timeout:
-            stop_msg = Float32MultiArray()
-            stop_msg.data = [0.0, 0.0]
-            self.motor_pub.publish(stop_msg)
+        if elapsed > self.cmd_timeout and not self.timeout_warned:
+            self.get_logger().warn(
+                f"/cmd_vel {elapsed:.2f}s'dir gelmiyor - /motor_cmd yayini "
+                f"kesildi, Teensy watchdog fren'i aktive edecek")
+            self.timeout_warned = True
 
 
 def main(args=None):

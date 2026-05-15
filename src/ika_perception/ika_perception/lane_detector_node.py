@@ -142,7 +142,8 @@ class LaneDetectorNode(Node):
         msg = PointCloud2()
         msg.header = Header()
         msg.header.stamp = header.stamp
-        msg.header.frame_id = "camera_link"
+        # URDF frame adi: camera_front_link (yolo_detector_node ile ayni gerekce).
+        msg.header.frame_id = "camera_front_link"
         msg.height = 1
         msg.width = len(points)
         msg.fields = [

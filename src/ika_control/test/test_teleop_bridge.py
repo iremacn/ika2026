@@ -150,32 +150,46 @@ class TestSpeedClamping:
 # Watchdog timeout
 # ------------------------------------------------------------------ #
 class TestWatchdog:
-    """Watchdog stops motors when cmd_vel times out."""
+    """Watchdog timeout STOPS publishing (audit_2026-05-16.md P0 fix).
 
-    def test_watchdog_sends_zero_after_timeout(self, bridge_node):
-        """Simulate elapsed time > cmd_timeout -> motors should be zeroed."""
+    Onceden timeout'ta [0,0] yayinlaniyordu — bu Teensy donanim watchdog'unu
+    maskeliyordu. Yeni davranis: yayini kes, Teensy 200ms watchdog devreye
+    girip set_brake(true) yapsin.
+    """
+
+    def test_watchdog_stops_publishing_after_timeout(self, bridge_node):
+        """Elapsed > cmd_timeout -> motor_pub.publish CAGRILMAMALI."""
         mock = capture_motor_cmd(bridge_node)
 
-        # last_cmd_time'i 10 saniye gecmise al — node'un kendi clock_type'iyla
-        # uyumlu kalmak icin Duration cikarimi (Time(nanoseconds=0) hardcoded
-        # SYSTEM_TIME varsayim hatasiyla different-clock-types TypeError verir).
         from rclpy.duration import Duration
         bridge_node.last_cmd_time = (
             bridge_node.get_clock().now() - Duration(seconds=10.0)
         )
 
         bridge_node._watchdog_check()
-        mock.assert_called_once()
-        data = mock.call_args[0][0].data
-        assert abs(data[0]) < 1e-6
-        assert abs(data[1]) < 1e-6
+        mock.assert_not_called()
+        assert bridge_node.timeout_warned is True
 
     def test_watchdog_does_not_fire_if_recent_cmd(self, bridge_node):
-        """Recent cmd_vel -> watchdog should NOT send stop."""
+        """Recent cmd_vel -> watchdog should NOT publish anything."""
         mock = capture_motor_cmd(bridge_node)
         bridge_node.last_cmd_time = bridge_node.get_clock().now()
         bridge_node._watchdog_check()
         mock.assert_not_called()
+        assert bridge_node.timeout_warned is False
+
+    def test_watchdog_warn_resets_when_cmd_returns(self, bridge_node):
+        """Timeout sonrasi /cmd_vel donerse warn flag temizlenir."""
+        from rclpy.duration import Duration
+        bridge_node.last_cmd_time = (
+            bridge_node.get_clock().now() - Duration(seconds=10.0)
+        )
+        bridge_node._watchdog_check()
+        assert bridge_node.timeout_warned is True
+
+        # /cmd_vel geri gelirse callback flag'i resetlemeli
+        bridge_node._cmd_vel_cb(make_twist(linear_x=0.5, angular_z=0.0))
+        assert bridge_node.timeout_warned is False
 
 
 # ------------------------------------------------------------------ #

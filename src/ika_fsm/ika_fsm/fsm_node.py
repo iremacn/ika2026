@@ -82,6 +82,31 @@ AUTONOMOUS_STATES = {
     *TAM_OTONOM_SUBSTATES,
 }
 
+# Brake politikasi (audit_2026-05-16.md P0 fix):
+# Teensy boot'ta fren AKTIF, FSM acikça birakmazsa arac hareket etmez.
+# State giris action'lari `_change_state`'te bu set'lere bakarak fren ayarlar.
+#
+# MOVING: arac hareket halinde olmali -> brake(False)
+# STOPPED: arac duruyor olmali -> brake(True)
+# (RAMPA_MODU ve ENGEL_ALGILAMA'da brake handler'lar dinamik yonetiyor;
+#  ATIS_MODU sartname §6.4 sabit duruşta atis -> stopped sayilir.)
+MOVING_STATES = {
+    State.MANUEL_MOD,
+    State.YARI_OTONOM,
+    State.TAM_OTONOM,
+    State.SERIT_TAKIP,
+    State.HIZLANMA,
+    State.HANDOVER_OPERATOR,
+    State.TABELA_OKUMA,
+}
+STOPPED_STATES = {
+    State.BASLANGIC_KONTROL,
+    State.BEKLEME_IDLE,
+    State.ACIL_DURDURMA,
+    State.YARIS_TAMAMLANDI,
+    State.ATIS_MODU,
+}
+
 
 class StartupCheck(Enum):
     """BASLANGIC_KONTROL alt akis - ardisik kontroller."""
@@ -399,14 +424,22 @@ class FSMNode(Node):
         )
 
         # State giris eylemleri
+        # Once brake politikasi (audit P0): hareket state'lerinde aciklikla
+        # birak, durus state'lerinde aciklikla aktive et. RAMPA_MODU ve
+        # ENGEL_ALGILAMA dinamik handler'lara birakilir (set'lerde yok).
+        if new_state in MOVING_STATES:
+            self._set_brake(False)
+        elif new_state in STOPPED_STATES:
+            self._set_brake(True)
+
         if new_state == State.ACIL_DURDURMA:
             self._stop_vehicle()
-            self._set_brake(True)
         elif new_state == State.RAMPA_MODU:
             self.ramp_stopped = False
             self.ramp_stop_start = None
         elif new_state == State.ATIS_MODU:
             self.shoot_count = 0
+            self._stop_vehicle()  # atis sirasinda arac sabit (sartname §6.4)
             self._stop_vehicle()
 
     def _state_duration(self) -> float:

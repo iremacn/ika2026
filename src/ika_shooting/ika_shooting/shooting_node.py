@@ -78,7 +78,25 @@ class ShootingNode(Node):
         self.fire_pub = self.create_publisher(Bool, "/shoot/fire_gpio", 10)
         self.status_pub = self.create_publisher(String, "/shoot/status", 10)
 
+        # Lazer guvenlik supervisor (audit_2026-05-16.md P0 fix):
+        # Lazer kapatma _aim_cb'ye bagli olmamali. Kamera frame'i kesilirse
+        # firing=True kalir, lazer HIGH kalir. Bagimsiz 20 Hz timer ile
+        # laser_duration asilirsa zorla kapat.
+        self.create_timer(0.05, self._fire_supervisor)
+
         self.get_logger().info("Shooting node ready.")
+
+    def _fire_supervisor(self):
+        """Kamera frame'inden bagimsiz lazer guvenlik kapatici."""
+        if not self.firing or self.fire_start_time is None:
+            return
+        elapsed = (self.get_clock().now() - self.fire_start_time).nanoseconds / 1e9
+        # Saglik marjı: laser_duration + 0.2s tolerans (cifte koruma)
+        if elapsed >= self.laser_duration + 0.2:
+            self.get_logger().warn(
+                f"Lazer supervisor zorla kapatti (elapsed={elapsed:.2f}s) - "
+                f"_aim_cb gelmiyor olabilir, kamera kontrol edilmeli")
+            self._end_fire(success=False)
 
     def _trigger_cb(self, msg: Bool):
         """FSM atis komutu - tum sekansi (3 deneme) baslatir."""

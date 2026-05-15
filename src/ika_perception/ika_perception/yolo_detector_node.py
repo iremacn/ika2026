@@ -288,7 +288,10 @@ class YoloDetectorNode(Node):
         msg = PointCloud2()
         msg.header = Header()
         msg.header.stamp = header.stamp
-        msg.header.frame_id = "camera_link"
+        # URDF frame adi: camera_front_link (ika_description/urdf/ika_car.urdf.xacro).
+        # Nav2 obstacle_layer bu frame'i TF zincirinde arar; uyumsuzluk
+        # cloud'larin sessizce dusurulmesine yol acar.
+        msg.header.frame_id = "camera_front_link"
         msg.height = 1
         msg.width = len(points)
         msg.fields = [
