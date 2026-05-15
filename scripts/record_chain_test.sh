@@ -33,9 +33,13 @@ TOPICS=(
     /cmd_vel
     /brake/command
     /shoot/trigger
+    /shoot/fire_gpio
+    /motor_feedback
     /perception/moving_obstacle/detected
     /autonomy_enable
     /perception/obstacle_cloud
+    /diagnostics
+    /system_status
     /tf
     /tf_static
 )

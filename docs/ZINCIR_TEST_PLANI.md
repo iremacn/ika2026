@@ -100,6 +100,17 @@ Alinacak kanitlar:
 - Jetson testinde 3 model + Nav2 + SLAM birlikte calisirken bellek hatasi olmamali.
 - KTR'de izole `258.9 FPS` iddiasi, bu testten sonra "entegre calisma altinda olculen FPS/VRAM" notuyla ayrilmali.
 
+## Bag'e Eklenen Yeni Topic'ler (a37961e+ sonrasi)
+
+- `/brake/command` — fren ac/kapa zaman cizelgesi (audit P0.1 brake policy kaniti)
+- `/motor_feedback` — Teensy watchdog_ok + hizlar (audit P0.2 watchdog kaniti)
+- `/shoot/fire_gpio` — lazer ac/kapa cizelgesi (audit P0.4 lazer supervisor kaniti)
+- `/diagnostics` — sensor_health DiagnosticArray (motor/battery/EKF status)
+- `/system_status` — FSM startup BATTERY/CONNECTION kaynak teyidi
+
+Bunlar olmadan KTR'de "fren acma politikasi", "watchdog davranisi" ve
+"lazer fail-safe" iddialarini canli kanitla destekleyemeyiz.
+
 ## Cikti Geldiginde Once Bakilacaklar (failure mode checklist)
 
 Bu bes nokta P2 sirasini belirler. Hangisi kirilirsa o oncelik 1 olur.
