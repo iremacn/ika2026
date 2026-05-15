@@ -17,8 +17,8 @@ TAM_OTONOM alt durumlari:
 Gecis tetikleyicileri:
   - IMU pitch > 15° → RAMPA_MODU
   - YOLOv8 "target" class → ATIS_MODU
-  - YOLOv8 engel (cone) → ENGEL_ALGILAMA (moving_obstacle LIDAR ile)
-  - /sign/command (parkur_sign, stop_marking) → TABELA_OKUMA
+  - YOLOv8/LIDAR engel (cone, barrier, slider) → ENGEL_ALGILAMA
+  - /sign/command (parkur_sign, stop) → TABELA_OKUMA
   - Emergency button → ACIL_DURDURMA
   - /run_mode (String) → "manuel"/"yari_otonom"/"tam_otonom"
 """
@@ -31,6 +31,12 @@ from sensor_msgs.msg import Imu
 
 import math
 from enum import Enum, auto
+
+try:
+    from vision_msgs.msg import Detection2DArray
+    _HAS_VISION_MSGS = True
+except ImportError:
+    _HAS_VISION_MSGS = False
 
 
 class State(Enum):
@@ -61,6 +67,12 @@ TAM_OTONOM_SUBSTATES = {
     State.RAMPA_MODU, State.ATIS_MODU, State.HIZLANMA,
 }
 YARI_OTONOM_SUBSTATES = {State.HANDOVER_OPERATOR}
+AUTONOMOUS_STATES = {
+    State.YARI_OTONOM,
+    State.TAM_OTONOM,
+    *YARI_OTONOM_SUBSTATES,
+    *TAM_OTONOM_SUBSTATES,
+}
 
 
 class StartupCheck(Enum):
@@ -83,12 +95,20 @@ class FSMNode(Node):
         self.declare_parameter("ramp_stop_duration_sec", 2.0)
         self.declare_parameter("shoot_max_attempts", 3)
         self.declare_parameter("startup_check_timeout_sec", 10.0)
+        self.declare_parameter("detections_topic", "/detections")
+        self.declare_parameter("detection_confidence_threshold", 0.5)
+        self.declare_parameter("target_class", "target")
+        self.declare_parameter("obstacle_classes", ["cone", "barrier", "slider"])
 
         self.ramp_pitch_thresh = math.radians(
             self.get_parameter("ramp_pitch_threshold_deg").value
         )
         self.ramp_stop_duration = self.get_parameter("ramp_stop_duration_sec").value
         self.shoot_max_attempts = self.get_parameter("shoot_max_attempts").value
+        self.detection_conf_thresh = self.get_parameter(
+            "detection_confidence_threshold").value
+        self.target_class = self.get_parameter("target_class").value
+        self.obstacle_classes = set(self.get_parameter("obstacle_classes").value)
 
         # Durum
         self.state = State.BASLANGIC_KONTROL
@@ -108,8 +128,12 @@ class FSMNode(Node):
         self.emergency_active = False
         self.sign_command = ""
         self.obstacle_detected = False
+        self.yolo_obstacle_detected = False
+        self.moving_obstacle_detected = False
         self.target_detected = False
+        self.target_sequence_completed = False
         self.sensors_ok = False
+        self.autonomy_enabled = True
         self.shoot_count = 0
         self.shoot_completed = False  # shooting node atis bitirdi sinyali
 
@@ -124,6 +148,21 @@ class FSMNode(Node):
         self.create_subscription(String, "/fsm/command", self._command_cb, 10)
         self.create_subscription(String, "/run_mode", self._run_mode_cb, 10)
         self.create_subscription(String, "/shoot/status", self._shoot_status_cb, 10)
+        self.create_subscription(Bool, "/autonomy_enable", self._autonomy_cb, 10)
+        self.create_subscription(Bool, "/perception/moving_obstacle/detected",
+                                 self._moving_obstacle_cb, 10)
+        if _HAS_VISION_MSGS:
+            self.create_subscription(
+                Detection2DArray,
+                self.get_parameter("detections_topic").value,
+                self._detections_cb,
+                10,
+            )
+        else:
+            self.get_logger().warn(
+                "vision_msgs yok - FSM /detections aboneligi devre disi. "
+                "Kurulum: sudo apt install ros-humble-vision-msgs"
+            )
         # Operator handover (yari otonom modunda atis tamamlama butonu)
         self.create_subscription(Bool, "/operator/handover_done",
                                  self._handover_cb, 10)
@@ -173,16 +212,65 @@ class FSMNode(Node):
         if msg.data:
             self.emergency_active = True
 
+    def _autonomy_cb(self, msg: Bool):
+        self.autonomy_enabled = bool(msg.data)
+        if not self.autonomy_enabled and self.state in AUTONOMOUS_STATES:
+            self.get_logger().warn(
+                "/autonomy_enable=false - otonom akis guvenli durusa aliniyor")
+            self._change_state(State.ACIL_DURDURMA)
+
+    def _moving_obstacle_cb(self, msg: Bool):
+        self.moving_obstacle_detected = bool(msg.data)
+        self._refresh_obstacle_flag()
+
+    def _detections_cb(self, msg):
+        """YOLO Detection2DArray sonucundan FSM tetik bayraklarini guncelle."""
+        target = False
+        yolo_obstacle = False
+
+        for det in msg.detections:
+            if not det.results:
+                continue
+            hyp = det.results[0].hypothesis
+            score = float(hyp.score)
+            if score < self.detection_conf_thresh:
+                continue
+
+            cls = hyp.class_id
+            if cls == self.target_class:
+                target = True
+            if cls in self.obstacle_classes:
+                yolo_obstacle = True
+
+        self.target_detected = target
+        if not target:
+            self.target_sequence_completed = False
+        self.yolo_obstacle_detected = yolo_obstacle
+        self._refresh_obstacle_flag()
+
+    def _refresh_obstacle_flag(self):
+        self.obstacle_detected = (
+            self.yolo_obstacle_detected or self.moving_obstacle_detected
+        )
+
     def _command_cb(self, msg: String):
         """Dis komut: 'start_auto', 'start_manual', 'start_yari', 'stop'"""
         cmd = msg.data.strip().lower()
         if cmd in ("start_auto", "start_tam_otonom"):
+            if not self.autonomy_enabled:
+                self.get_logger().warn(
+                    "Otonom baslatma reddedildi: autonomy_enable=false")
+                return
             self.run_mode = "tam_otonom"
             self._change_state(State.TAM_OTONOM)
         elif cmd == "start_manual":
             self.run_mode = "manuel"
             self._change_state(State.MANUEL_MOD)
         elif cmd in ("start_yari", "start_yari_otonom"):
+            if not self.autonomy_enabled:
+                self.get_logger().warn(
+                    "Yari otonom baslatma reddedildi: autonomy_enable=false")
+                return
             self.run_mode = "yari_otonom"
             self._change_state(State.YARI_OTONOM)
         elif cmd == "stop":
@@ -203,6 +291,8 @@ class FSMNode(Node):
     def _handover_cb(self, msg: Bool):
         """Yari-otonom modunda operator atis bitirdi sinyali."""
         if msg.data and self.state == State.HANDOVER_OPERATOR:
+            self.target_sequence_completed = True
+            self.target_detected = False
             self._change_state(State.YARI_OTONOM)
 
     def _startup_timeout(self):
@@ -276,6 +366,10 @@ class FSMNode(Node):
             self._change_state(State.ACIL_DURDURMA)
             return
 
+        if not self.autonomy_enabled and self.state in AUTONOMOUS_STATES:
+            self._change_state(State.ACIL_DURDURMA)
+            return
+
         # State publish
         state_msg = String()
         state_msg.data = self.state.name
@@ -314,9 +408,11 @@ class FSMNode(Node):
         self._stop_vehicle()
         # Otomatik mod secildiyse uygun moda gec
         if self.run_mode == "tam_otonom":
-            self._change_state(State.TAM_OTONOM)
+            if self.autonomy_enabled:
+                self._change_state(State.TAM_OTONOM)
         elif self.run_mode == "yari_otonom":
-            self._change_state(State.YARI_OTONOM)
+            if self.autonomy_enabled:
+                self._change_state(State.YARI_OTONOM)
         elif self.run_mode == "manuel":
             self._change_state(State.MANUEL_MOD)
 
@@ -333,8 +429,11 @@ class FSMNode(Node):
         if self.sign_command:
             self._change_state(State.TABELA_OKUMA)
             return
+        if self.obstacle_detected:
+            self._change_state(State.ENGEL_ALGILAMA)
+            return
         # Atis bolgesi tespit -> handover
-        if self.target_detected:
+        if self.target_detected and not self.target_sequence_completed:
             self.get_logger().info("YARI_OTONOM: Atis bolgesi - operatore devir")
             self._change_state(State.HANDOVER_OPERATOR)
             return
@@ -361,6 +460,12 @@ class FSMNode(Node):
         # Tabela tespiti
         if self.sign_command:
             self._change_state(State.TABELA_OKUMA)
+            return
+        if self.target_detected and not self.target_sequence_completed:
+            self._change_state(State.ATIS_MODU)
+            return
+        if self.obstacle_detected:
+            self._change_state(State.ENGEL_ALGILAMA)
             return
 
     def _handle_engel(self):
@@ -462,6 +567,8 @@ class FSMNode(Node):
         if self.shoot_completed:
             self.get_logger().info("Atis tamamlandi - serit takibe don")
             self.shoot_completed = False
+            self.target_sequence_completed = True
+            self.target_detected = False
             self._change_state(State.SERIT_TAKIP)
             return
 

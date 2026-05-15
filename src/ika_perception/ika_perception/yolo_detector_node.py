@@ -24,7 +24,8 @@ Ciktilar:
   /perception/obstacle_cloud     (PointCloud2 - Nav2 costmap)
   /perception/obstacle_points    (PointCloud2 alias - Algoritma Listesi)
 
-TensorRT INT8: model_path .engine olursa otomatik kullanilir.
+TensorRT: model yolu .engine olursa otomatik kullanilir; yoksa ayni isimli
+.pt dosyasina fallback yapilir.
 Hedef: 55-60 FPS Jetson Orin Nano (VeriSeti Rehber sec.7.3).
 """
 
@@ -74,15 +75,29 @@ def _parse_model_spec(spec: str):
     return path.strip(), classes
 
 
+def _fallback_model_path(path: str):
+    """TensorRT engine yoksa ayni isimli .pt dosyasina dus."""
+    root, ext = os.path.splitext(path)
+    if ext != ".engine":
+        return None
+    fallback = root + ".pt"
+    return fallback if os.path.exists(fallback) else None
+
+
 class YoloDetectorNode(Node):
     def __init__(self):
         super().__init__("yolo_detector")
 
-        # Geriye uyum: model_path tek string verilmisse onu da kabul et
+        # Varsayilan ADR-004 ensemble; launch/config bunu .engine yollarıyla override edebilir.
         self.declare_parameter("models", [
             "models/cone_best.pt:cone",
             "models/barrier_best.pt:barrier",
-            "models/ika_yolov8n.pt:stage_sign,stop_sign,target",
+            (
+                "models/best-3.pt:"
+                "sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,"
+                "sign_07,sign_08,sign_09,sign_10,sign_11,sign_11_end,"
+                "sign_stop,slider,target"
+            ),
         ])
         self.declare_parameter("confidence_threshold", 0.5)
         self.declare_parameter("device", "0")
@@ -151,19 +166,28 @@ class YoloDetectorNode(Node):
                 self.get_logger().warn(str(e))
                 continue
 
-            if not os.path.exists(path):
-                self.get_logger().warn(
-                    f"Model dosyasi yok, atlaniyor: {path} "
-                    f"(siniflar: {class_names})"
-                )
-                continue
+            model_path = path
+            if not os.path.exists(model_path):
+                fallback = _fallback_model_path(model_path)
+                if fallback:
+                    self.get_logger().warn(
+                        f"TensorRT engine yok, PyTorch .pt fallback kullaniliyor: "
+                        f"{model_path} -> {fallback}"
+                    )
+                    model_path = fallback
+                else:
+                    self.get_logger().warn(
+                        f"Model dosyasi yok, atlaniyor: {model_path} "
+                        f"(siniflar: {class_names})"
+                    )
+                    continue
 
             try:
-                model = YOLO(path)
-                if not path.endswith((".engine", ".onnx")):
+                model = YOLO(model_path)
+                if not model_path.endswith((".engine", ".onnx")):
                     model.to(self.device)
             except Exception as e:
-                self.get_logger().error(f"Model yuklenemedi {path}: {e}")
+                self.get_logger().error(f"Model yuklenemedi {model_path}: {e}")
                 continue
 
             # local_id -> global CLASS_NAMES indexi
@@ -171,16 +195,17 @@ class YoloDetectorNode(Node):
             for local_id, cname in enumerate(class_names):
                 if cname not in CLASS_NAMES:
                     self.get_logger().warn(
-                        f"Bilinmeyen sinif '{cname}' ({path}) — atlandi"
+                        f"Bilinmeyen sinif '{cname}' ({model_path}) — atlandi"
                     )
                     continue
                 id_map[local_id] = cname
 
             if not id_map:
-                self.get_logger().warn(f"Gecerli sinif yok, model atlandi: {path}")
+                self.get_logger().warn(
+                    f"Gecerli sinif yok, model atlandi: {model_path}")
                 continue
 
-            self._models.append((model, id_map, path))
+            self._models.append((model, id_map, model_path))
 
     def _image_cb(self, msg: Image):
         if not self._models:

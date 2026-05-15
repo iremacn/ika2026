@@ -20,7 +20,7 @@ def generate_launch_description():
     gazebo_plugin_dir = os.path.join(ws_root, "install", "lib")
 
     # World secimi - launch argumani ile degistirilebilir.
-    # Varsayilan: ika_parkur_demo.world (6-sinif kapsama, 11 etap basitlestirilmis).
+    # Varsayilan: ika_parkur_demo.world (ADR-004 tabela/engel kapsami).
     # Eski legacy: simulation/gazebo/plugins/sliding_obstacle/worlds/sliding_obstacle.world
     default_world = os.path.join(
         ws_root, "simulation", "gazebo", "worlds", "ika_parkur_demo.world"

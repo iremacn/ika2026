@@ -58,7 +58,7 @@ def generate_launch_description():
             }
         ],
         remappings=[
-            ("/camera/image_raw", "/front_camera/image_raw"),
+            ("/camera/front/image_raw", "/front_camera/image_raw"),
         ],
     )
 

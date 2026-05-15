@@ -19,8 +19,8 @@ def generate_launch_description():
             output="screen",
             parameters=[{
                 "use_sim_time": use_sim,
-                "aim_camera_topic": "/camera/image_raw",
-                "target_center_tolerance_px": 30,
+                "aim_camera_topic": "/camera/aim/image_raw",
+                "target_center_tolerance_px": 5,
                 "servo_kp": 0.003,
                 "servo_ki": 0.0001,
                 "servo_kd": 0.001,

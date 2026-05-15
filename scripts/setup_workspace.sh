@@ -17,7 +17,7 @@ source /opt/ros/humble/setup.bash
 echo "[1/4] rosdep bağımlılıkları çözümleniyor..."
 cd "$WS_ROOT"
 rosdep install --from-paths src ika_bringup simulation \
-    --ignore-src -r -y 2>/dev/null || true
+    --ignore-src -r -y
 
 # --- Ek kaynak paketleri (workspace/src altına) ---
 echo "[2/4] Ek kaynak paketleri kontrol ediliyor..."
@@ -45,7 +45,7 @@ colcon build --symlink-install \
 
 # --- Test ---
 echo "[4/4] colcon test çalıştırılıyor..."
-colcon test --return-code-on-test-failure 2>&1 | tail -10 || true
+colcon test --return-code-on-test-failure 2>&1 | tail -10
 
 # Workspace overlay
 echo ""

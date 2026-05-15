@@ -7,9 +7,9 @@ colcon test'in tam karşılığı DEĞİL — entegrasyon testi için Docker vey
 Linux + ROS 2 Humble gerekir.
 
 Kapsama:
-  1. yolo_detector_node — _parse_model_spec, CLASS_NAMES tutarlılığı
+  1. yolo_detector_node — _parse_model_spec, .engine→.pt fallback, CLASS_NAMES
   2. sign_reader_node   — _class_to_command 13 senaryo
-  3. fsm_node           — State enum, _handle_tabela parkur_sign:end → YARIS_TAMAMLANDI
+  3. fsm_node           — State enum, tabela/algı/autonomy kritik geçişleri
   4. Config↔Model uyumu — perception_params.yaml ↔ best-3.pt names
 
 Çalıştırma:
@@ -142,6 +142,11 @@ def test_yolo_detector():
     except ValueError:
         check("parse_model_spec geçersiz raises", True)
 
+    engine_path = os.path.join(REPO_ROOT, "models", "best-3.engine")
+    fallback_path = os.path.join(REPO_ROOT, "models", "best-3.pt")
+    check("engine yoksa .pt fallback bulunur",
+          yd._fallback_model_path(engine_path) == fallback_path)
+
     # CLASS_NAMES
     expected_17 = {
         "cone", "barrier",
@@ -227,6 +232,40 @@ def test_fsm():
     node._handle_tabela()
     check("parkur_sign:5 → SERIT_TAKIP",
           node.state == State.SERIT_TAKIP)
+
+    def detection_msg(cls_name, score=0.90):
+        hyp = types.SimpleNamespace(class_id=cls_name, score=score)
+        result = types.SimpleNamespace(hypothesis=hyp)
+        det = types.SimpleNamespace(results=[result])
+        return types.SimpleNamespace(detections=[det])
+
+    node.state = State.SERIT_TAKIP
+    node._detections_cb(detection_msg("target"))
+    check("/detections target bayragi set eder",
+          node.target_detected is True)
+    node._handle_serit_takip()
+    check("target → ATIS_MODU",
+          node.state == State.ATIS_MODU,
+          f"got state={node.state.name}")
+    node.shoot_completed = True
+    node._handle_atis()
+    check("atis tamamlaninca target tekrar tetiklenmez",
+          node.target_sequence_completed is True and node.target_detected is False)
+
+    node.state = State.SERIT_TAKIP
+    node._detections_cb(detection_msg("slider"))
+    check("/detections slider engel bayragi set eder",
+          node.obstacle_detected is True)
+    node._handle_serit_takip()
+    check("slider → ENGEL_ALGILAMA",
+          node.state == State.ENGEL_ALGILAMA,
+          f"got state={node.state.name}")
+
+    node.state = State.SERIT_TAKIP
+    node._autonomy_cb(types.SimpleNamespace(data=False))
+    check("/autonomy_enable=false → ACIL_DURDURMA",
+          node.state == State.ACIL_DURDURMA,
+          f"got state={node.state.name}")
 
 
 # ---------------------------------------------------------------------------

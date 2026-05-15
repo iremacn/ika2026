@@ -18,7 +18,7 @@ class ImageCaptureNode(Node):
 
         self.declare_parameter("output_dir", "")
         self.declare_parameter("max_images", 2000)
-        self.declare_parameter("image_topic", "/camera/image_raw")
+        self.declare_parameter("image_topic", "/camera/front/image_raw")
 
         output_dir = (
             self.get_parameter("output_dir").get_parameter_value().string_value

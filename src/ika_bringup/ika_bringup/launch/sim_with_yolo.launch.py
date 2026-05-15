@@ -2,21 +2,12 @@
 IKA 2026 - Simulasyon + Gercek YOLO Perception
 
 Gazebo kamera -> YOLO detector -> /detections -> FSM pipeline.
-Model yolu: models/cone_best.pt (warm-start) veya models/ika_6class_v1.pt (final).
+Model yolu: ADR-004 ensemble; .engine yoksa yolo_detector ayni isimli .pt'ye duser.
 
 Kullanim:
-  # Cone warm-start ile (tek sinif test):
+  # TensorRT engine oncelikli, .pt fallback ile:
   ros2 launch ika_bringup sim_with_yolo.launch.py \\
-      model_path:=models/cone_best.pt
-
-  # Tam 6-sinifli modelle:
-  ros2 launch ika_bringup sim_with_yolo.launch.py \\
-      model_path:=models/ika_6class_v1.pt \\
       confidence:=0.4
-
-  # TensorRT engine (Jetson):
-  ros2 launch ika_bringup sim_with_yolo.launch.py \\
-      model_path:=models/ika_6class_v1.engine
 
 Farki (sim_with_mock'tan):
   - mock_perception YOK
@@ -46,7 +37,6 @@ def generate_launch_description():
     pkg_shooting = get_package_share_directory("ika_shooting")
 
     use_sim_time = LaunchConfiguration("use_sim_time")
-    model_path = LaunchConfiguration("model_path")
     confidence = LaunchConfiguration("confidence")
     autonomous = LaunchConfiguration("autonomous")
     enable_shooting = LaunchConfiguration("enable_shooting")
@@ -54,11 +44,6 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="true"),
-        DeclareLaunchArgument(
-            "model_path",
-            default_value="models/cone_best.pt",
-            description="YOLOv8 .pt veya .engine dosya yolu",
-        ),
         DeclareLaunchArgument(
             "confidence",
             default_value="0.3",
@@ -86,7 +71,16 @@ def generate_launch_description():
                     output="screen",
                     parameters=[{
                         "use_sim_time": use_sim_time,
-                        "model_path": model_path,
+                        "models": [
+                            "models/cone_best.engine:cone",
+                            "models/barrier_best.engine:barrier",
+                            (
+                                "models/best-3.engine:"
+                                "sign_01,sign_02,sign_03,sign_04,sign_05,"
+                                "sign_06,sign_07,sign_08,sign_09,sign_10,"
+                                "sign_11,sign_11_end,sign_stop,slider,target"
+                            ),
+                        ],
                         "confidence_threshold": confidence,
                         "input_topic": "/camera/front/image_raw",
                         "device": "0",
@@ -101,7 +95,7 @@ def generate_launch_description():
                     output="screen",
                     parameters=[{"use_sim_time": use_sim_time}],
                 ),
-                # Sign reader (stage_sign OCR)
+                # Sign reader (YOLO sign_* -> FSM command)
                 Node(
                     package="ika_perception",
                     executable="sign_reader",

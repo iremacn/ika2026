@@ -2,13 +2,17 @@
 # Simulasyonda gercek YOLO yerine kullanilir.
 # Koordinatlar odom frame'indedir (aracin baslangic pozisyonuna gore).
 #
-# Obje tipleri (4 sinif - sartname bazli):
+# Obje tipleri (ADR-004 siniflari):
 #   cone            - Nav2 costmap'e engel olarak eklenir (sartname 6.7)
-#   target          - /mock/target_detected -> True publish eder (sartname 6.10)
-#   parkur_sign     - /sign/command -> "parkur_sign:X" publish eder (sartname 6.2)
-#   stop_marking    - /sign/command -> "stop" publish eder (sartname 6.10)
+#   barrier         - Nav2 costmap'e engel olarak eklenir (sartname 6.1)
+#   slider          - Nav2 costmap'e engel olarak eklenir (sartname 6.8)
+#   target          - /detections target + /mock/target_detected (sartname 6.9)
+#   sign_01..11     - /sign/command -> "parkur_sign:X" publish eder
+#   sign_11_end     - /sign/command -> "parkur_sign:end" publish eder
+#   sign_stop       - /sign/command -> "stop" publish eder (sartname 6.10)
 #
-# NOT: moving_obstacle LIDAR + Nav2 ile algilanir, YOLO/mock'a gerek yok
+# Geriye uyum: parkur_sign/stop_marking/stage_sign/moving_obstacle eski
+# adlari mock_perception_node tarafinda ADR-004 siniflarina cevrilir.
 #
 # radius: objenin algilanma mesafesi (metre)
 # value: tabela/hedef icin ek bilgi (opsiyonel)
@@ -36,20 +40,18 @@ objects:
     radius: 3.0
 
   # ---- Parkur asama tabelasi (kirmizi daire + numara) ----
-  - type: parkur_sign
+  - type: sign_05
     x: -1.5
     y: -11.0
     radius: 3.0
-    value: "5"
 
-  - type: parkur_sign
+  - type: sign_08
     x: -2.5
     y: -15.0
     radius: 3.0
-    value: "8"
 
   # ---- Rampa uzerindeki stop isareti ----
-  - type: stop_marking
+  - type: sign_stop
     x: -1.0
     y: -18.5
     radius: 3.0
@@ -59,4 +61,3 @@ objects:
     x: 10.0
     y: -19.0
     radius: 5.0
-

@@ -1,4 +1,5 @@
 from setuptools import setup
+from glob import glob
 
 package_name = "ika_bringup"
 
@@ -9,13 +10,8 @@ setup(
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
         ("share/" + package_name, ["package.xml"]),
-        ("share/" + package_name + "/launch", [
-            "ika_bringup/launch/spawn_ika_car.launch.py",
-            "ika_bringup/launch/data_collection.launch.py",
-            "ika_bringup/launch/robot.launch.py",
-            "ika_bringup/launch/gazebo_full_test.launch.py",
-        ]),
-        ("share/" + package_name + "/config", ["ika_bringup/config/waypoints.yaml"]),
+        ("share/" + package_name + "/launch", glob("ika_bringup/launch/*.py")),
+        ("share/" + package_name + "/config", glob("ika_bringup/config/*")),
     ],
     install_requires=["setuptools"],
     zip_safe=True,

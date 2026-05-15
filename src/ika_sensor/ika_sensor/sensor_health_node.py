@@ -39,8 +39,26 @@ class SensorHealthNode(Node):
                 "count": 0,
                 "ok": False,
             },
-            "camera": {
-                "topic": "/camera/image_raw",
+            "camera_front": {
+                "topic": "/camera/front/image_raw",
+                "msg_type": Image,
+                "expected_hz": 30.0,
+                "min_hz": 10.0,
+                "last_time": None,
+                "count": 0,
+                "ok": False,
+            },
+            "camera_aim": {
+                "topic": "/camera/aim/image_raw",
+                "msg_type": Image,
+                "expected_hz": 30.0,
+                "min_hz": 10.0,
+                "last_time": None,
+                "count": 0,
+                "ok": False,
+            },
+            "camera_rear": {
+                "topic": "/camera/rear/image_raw",
                 "msg_type": Image,
                 "expected_hz": 30.0,
                 "min_hz": 10.0,

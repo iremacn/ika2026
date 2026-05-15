@@ -10,7 +10,7 @@ Kullanim:
   ros2 launch ika_bringup sim_with_mock.launch.py autonomous:=false
 
 Farki (gazebo_full_test.launch.py'dan):
-  - Yeni ika_parkur_demo.world kullanir (6-sinif kapsama)
+  - Yeni ika_parkur_demo.world kullanir (ADR-004 tabela/engel kapsami)
   - Sadece mock perception (YOLO node yok)
   - Rosbag opsiyonel (KTR videosu icin)
 """

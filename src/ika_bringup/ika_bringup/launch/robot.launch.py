@@ -156,7 +156,10 @@ def generate_launch_description():
             cmd=[
                 "ros2", "bag", "record",
                 "-o", "ika_recording",
-                "/scan", "/camera/image_raw",
+                "/scan",
+                "/camera/front/image_raw",
+                "/camera/aim/image_raw",
+                "/camera/rear/image_raw",
                 "/imu/data", "/gps/fix",
                 "/odom", "/odometry/filtered",
                 "/cmd_vel", "/motor_cmd", "/motor_feedback",

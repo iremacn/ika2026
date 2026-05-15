@@ -77,7 +77,7 @@ Visualization Manager:
       Name: Front Camera
       Enabled: true
       Topic:
-        Value: /camera/image_raw
+        Value: /camera/front/image_raw
 
     - Class: rviz_default_plugins/Image
       Name: YOLOv8 Detections

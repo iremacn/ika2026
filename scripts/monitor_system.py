@@ -104,7 +104,9 @@ def main():
     # Kritik topic'ler
     critical_topics = {
         "/scan": ("Lidar", 10.0),
-        "/camera/image_raw": ("Kamera", 25.0),
+        "/camera/front/image_raw": ("On Kamera", 25.0),
+        "/camera/aim/image_raw": ("Atis Kamerasi", 25.0),
+        "/camera/rear/image_raw": ("Arka Kamera", 25.0),
         "/imu/data": ("IMU", 80.0),
         "/odom": ("Odometri", 40.0),
         "/cmd_vel": ("Motor Cmd", 5.0),

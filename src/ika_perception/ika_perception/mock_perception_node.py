@@ -1,5 +1,5 @@
 """
-Mock Perception Node - Simulasyon icin sahte algilama (ADR-002 6-sinif uyumlu)
+Mock Perception Node - Simulasyon icin sahte algilama (ADR-004 uyumlu)
 
 Gercek YOLO/Lane/Sign node'lari yerine koordinat bazli sahte algilama yapar.
 Aracin odom pozisyonuna gore parkurdaki objelerin yakininda ilgili
@@ -9,11 +9,11 @@ Yayinlanan topicler (gercek node'larla ayni):
   /detections                   vision_msgs/Detection2DArray  (YOLO formati)
   /perception/obstacle_cloud    sensor_msgs/PointCloud2       (Nav2 costmap)
   /perception/obstacle_points   sensor_msgs/PointCloud2       (alias)
-  /sign/command                 std_msgs/String               (stage_sign + stop)
-  /mock/target_detected         std_msgs/Bool                 (atis tetigi)
+  /sign/command                 std_msgs/String               (parkur_sign + stop)
+  /mock/target_detected         std_msgs/Bool                 (yardimci atis tetigi)
 
-ADR-002 6 sinif:
-  cone, stage_sign, stop_sign, target, barrier, moving_obstacle
+ADR-004 siniflari:
+  cone, barrier, sign_01..sign_11, sign_11_end, sign_stop, slider, target
 
 Kullanim:
   ros2 run ika_perception mock_perception --ros-args \\
@@ -38,57 +38,54 @@ except ImportError:
 import yaml
 
 
-# ADR-002 sinif ID eslesmesi (datasets/ika_dataset.yaml ile birebir)
-CLASS_IDS = {
-    "cone": 0,
-    "stage_sign": 1,
-    "stop_sign": 2,
-    "target": 3,
-    "barrier": 4,
-    "moving_obstacle": 5,
+SIGN_CLASSES = {f"sign_{i:02d}" for i in range(1, 12)}
+CLASS_NAMES = {
+    "cone", "barrier", "sign_11_end", "sign_stop", "slider", "target",
+    *SIGN_CLASSES,
 }
 
 # Nav2 costmap'e engel olarak giden siniflar (fiziksel engel)
-# stage_sign/stop_sign FSM tetikleyicidir, costmap'e girmez.
+# sign_* ve sign_stop FSM tetikleyicidir, costmap'e girmez.
 # target atis hedefidir, engel degil.
-OBSTACLE_CLASSES = {"cone", "barrier", "moving_obstacle"}
+OBSTACLE_CLASSES = {"cone", "barrier", "slider"}
 
 
 # ika_parkur_demo.world ile uyumlu varsayilan objeler
-# Her obje: type (ADR-002 sinif), x, y, radius (algilama mesafesi), value (opsiyonel)
+# Her obje: type (ADR-004 sinif), x, y, radius (algilama mesafesi)
 DEFAULT_OBJECTS = [
     # ETAP 1: Baslangic tabelasi
-    {"type": "stage_sign", "x": 2.0, "y": 2.0, "radius": 5.0, "value": "1"},
+    {"type": "sign_01", "x": 2.0, "y": 2.0, "radius": 5.0},
     {"type": "barrier", "x": 0.0, "y": 1.5, "radius": 3.0},
     {"type": "barrier", "x": 0.0, "y": -1.5, "radius": 3.0},
 
     # ETAP 5: Koni slalom
-    {"type": "stage_sign", "x": 6.0, "y": 2.0, "radius": 5.0, "value": "5"},
+    {"type": "sign_05", "x": 6.0, "y": 2.0, "radius": 5.0},
     {"type": "cone", "x": 8.0, "y": 0.8, "radius": 4.0},
     {"type": "cone", "x": 10.0, "y": -0.8, "radius": 4.0},
     {"type": "cone", "x": 12.0, "y": 0.8, "radius": 4.0},
     {"type": "cone", "x": 14.0, "y": -0.8, "radius": 4.0},
 
     # ETAP 6: Hareketli engel
-    {"type": "stage_sign", "x": 17.0, "y": 2.0, "radius": 5.0, "value": "6"},
-    {"type": "moving_obstacle", "x": 19.0, "y": 0.0, "radius": 4.0},
+    {"type": "sign_06", "x": 17.0, "y": 2.0, "radius": 5.0},
+    {"type": "slider", "x": 19.0, "y": 0.0, "radius": 4.0},
 
     # ETAP 8: Rampa + stop
-    {"type": "stage_sign", "x": 23.0, "y": 2.0, "radius": 5.0, "value": "8"},
-    {"type": "stop_sign", "x": 25.5, "y": 0.8, "radius": 4.0},
+    {"type": "sign_08", "x": 23.0, "y": 2.0, "radius": 5.0},
+    {"type": "sign_stop", "x": 25.5, "y": 0.8, "radius": 4.0},
 
     # ETAP 9: Atis hedefi
-    {"type": "stage_sign", "x": 38.0, "y": 2.0, "radius": 5.0, "value": "9"},
+    {"type": "sign_09", "x": 38.0, "y": 2.0, "radius": 5.0},
     {"type": "target", "x": 52.0, "y": 0.0, "radius": 15.0},
     {"type": "barrier", "x": 42.0, "y": 2.5, "radius": 3.0},
     {"type": "barrier", "x": 42.0, "y": -2.5, "radius": 3.0},
 
     # ETAP 10: Ikinci rampa + stop
-    {"type": "stage_sign", "x": 60.0, "y": 2.0, "radius": 5.0, "value": "10"},
-    {"type": "stop_sign", "x": 62.5, "y": 0.8, "radius": 4.0},
+    {"type": "sign_10", "x": 60.0, "y": 2.0, "radius": 5.0},
+    {"type": "sign_stop", "x": 62.5, "y": 0.8, "radius": 4.0},
 
     # ETAP 11: Bitis
-    {"type": "stage_sign", "x": 75.0, "y": 2.0, "radius": 5.0, "value": "11"},
+    {"type": "sign_11", "x": 75.0, "y": 2.0, "radius": 5.0},
+    {"type": "sign_11_end", "x": 82.0, "y": 2.0, "radius": 5.0},
 ]
 
 
@@ -114,7 +111,7 @@ class MockPerceptionNode(Node):
         self.image_height = self.get_parameter("image_height").value
 
         self.get_logger().info(
-            f"Mock perception (ADR-002 6-sinif): {len(self.objects)} obje tanimli"
+            f"Mock perception (ADR-004): {len(self.objects)} obje tanimli"
         )
         for obj in self.objects:
             extra = f" value={obj.get('value')}" if "value" in obj else ""
@@ -160,7 +157,7 @@ class MockPerceptionNode(Node):
         rate = self.get_parameter("publish_rate").value
         self.create_timer(1.0 / rate, self._tick)
 
-        self.get_logger().info("Mock perception node baslatildi (6-sinif).")
+        self.get_logger().info("Mock perception node baslatildi (ADR-004).")
 
     def _load_objects(self, yaml_path):
         try:
@@ -210,16 +207,16 @@ class MockPerceptionNode(Node):
             if rel_x < 0:  # Arkada — kamera görmez
                 continue
 
-            obj_type = obj["type"]
+            cls_name = self._object_class(obj)
 
             # 1) /detections (Detection2DArray) - YOLO formati
             if detections_array is not None:
-                det = self._make_detection(obj_type, rel_x, rel_y, dist, header)
+                det = self._make_detection(cls_name, rel_x, rel_y, dist, header)
                 if det is not None:
                     detections_array.detections.append(det)
 
             # 2) Costmap obstacle cloud (fiziksel engel siniflari)
-            if obj_type in OBSTACLE_CLASSES:
+            if cls_name in OBSTACLE_CLASSES:
                 obstacle_points.append((rel_x, rel_y, 0.0))
 
             # 3) FSM tetikleyici topic'ler (cooldown'li)
@@ -227,26 +224,17 @@ class MockPerceptionNode(Node):
             if now_sec - last < 3.0:
                 continue
 
-            if obj_type == "stage_sign":
-                value = obj.get("value", "0")
+            sign_cmd = self._sign_command_for_class(cls_name)
+            if sign_cmd:
                 msg = String()
-                msg.data = f"stage_sign:{value}"
+                msg.data = sign_cmd
                 self.sign_pub.publish(msg)
                 self._last_trigger[i] = now_sec
                 self.get_logger().info(
-                    f"[MOCK] stage_sign etap={value} @ dist={dist:.1f}m"
+                    f"[MOCK] {cls_name} -> {sign_cmd} @ dist={dist:.1f}m"
                 )
 
-            elif obj_type == "stop_sign":
-                msg = String()
-                msg.data = "stop"
-                self.sign_pub.publish(msg)
-                self._last_trigger[i] = now_sec
-                self.get_logger().info(
-                    f"[MOCK] stop_sign @ dist={dist:.1f}m"
-                )
-
-            elif obj_type == "target":
+            elif cls_name == "target":
                 msg = Bool()
                 msg.data = True
                 self.target_pub.publish(msg)
@@ -265,11 +253,37 @@ class MockPerceptionNode(Node):
             self.cloud_pub.publish(cloud)
             self.cloud_alias_pub.publish(cloud)
 
-    def _make_detection(self, obj_type, rel_x, rel_y, dist, header):
-        """ObjeType -> Detection2D mesaji (bbox tahmini pinhole ile)."""
+    @staticmethod
+    def _object_class(obj):
+        """Eski mock YAML adlarini ADR-004 sinif adlarina cevir."""
+        obj_type = obj["type"]
+        if obj_type == "stage_sign":
+            return f"sign_{int(obj.get('value', 0)):02d}"
+        if obj_type == "parkur_sign":
+            return f"sign_{int(obj.get('value', 0)):02d}"
+        if obj_type == "stop_sign":
+            return "sign_stop"
+        if obj_type == "stop_marking":
+            return "sign_stop"
+        if obj_type == "moving_obstacle":
+            return "slider"
+        return obj_type
+
+    @staticmethod
+    def _sign_command_for_class(cls_name):
+        if cls_name == "sign_stop":
+            return "stop"
+        if cls_name == "sign_11_end":
+            return "parkur_sign:end"
+        if cls_name in SIGN_CLASSES:
+            return f"parkur_sign:{int(cls_name.split('_')[1])}"
+        return None
+
+    def _make_detection(self, cls_name, rel_x, rel_y, dist, header):
+        """ADR-004 sinif adi -> Detection2D mesaji (bbox tahmini pinhole ile)."""
         if not _HAS_VISION_MSGS:
             return None
-        if obj_type not in CLASS_IDS:
+        if cls_name not in CLASS_NAMES:
             return None
 
         # Basit pinhole projeksiyon: focal = image_width (1 rad yaklasim)
@@ -280,13 +294,14 @@ class MockPerceptionNode(Node):
         # Sinif bazli nesne boyut tahmini (m)
         size_y_map = {
             "cone": 0.75,
-            "stage_sign": 0.60,
-            "stop_sign": 0.40,
+            **{name: 0.60 for name in SIGN_CLASSES},
+            "sign_11_end": 0.60,
+            "sign_stop": 0.40,
             "target": 0.42,
             "barrier": 0.80,
-            "moving_obstacle": 1.00,
+            "slider": 1.00,
         }
-        nominal = size_y_map.get(obj_type, 0.5)
+        nominal = size_y_map.get(cls_name, 0.5)
         bbox_h = (nominal / focal_m) * fx
         bbox_w = bbox_h * 0.6  # yaklasik oran
 
@@ -302,7 +317,7 @@ class MockPerceptionNode(Node):
         det.bbox.size_y = float(bbox_h)
 
         hyp = ObjectHypothesisWithPose()
-        hyp.hypothesis.class_id = obj_type
+        hyp.hypothesis.class_id = cls_name
         hyp.hypothesis.score = max(0.6, 1.0 - dist / 30.0)  # uzaklastikça düser
         det.results.append(hyp)
         return det
