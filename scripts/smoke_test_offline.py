@@ -267,6 +267,32 @@ def test_fsm():
           node.state == State.ACIL_DURDURMA,
           f"got state={node.state.name}")
 
+    # BATTERY/CONNECTION startup checks artik sahte True degil,
+    # /system_status'tan veya recency'den geliyor.
+    node2 = fsm.FSMNode()
+    node2.startup_step = fsm.StartupCheck.BATTERY
+    node2.system_status_seen = False
+    node2._advance_startup()
+    check("BATTERY adimi system_status yoksa ilerlemiyor",
+          node2.startup_step == fsm.StartupCheck.BATTERY)
+
+    node2._system_status_cb(
+        types.SimpleNamespace(battery_ok=True))
+    node2._advance_startup()
+    check("BATTERY adimi system_status.battery_ok=True ile ilerliyor",
+          node2.startup_step == fsm.StartupCheck.CONNECTION)
+
+    node2._advance_startup()
+    check("CONNECTION adimi recent system_status ile DONE'a geciyor",
+          node2.startup_step == fsm.StartupCheck.DONE)
+
+    node3 = fsm.FSMNode()
+    node3.startup_step = fsm.StartupCheck.CONNECTION
+    node3.system_status_last_time = None
+    node3._advance_startup()
+    check("CONNECTION adimi heartbeat yoksa ilerlemiyor",
+          node3.startup_step == fsm.StartupCheck.CONNECTION)
+
 
 # ---------------------------------------------------------------------------
 def test_config_model_consistency():

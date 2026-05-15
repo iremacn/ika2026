@@ -38,6 +38,14 @@ try:
 except ImportError:
     _HAS_VISION_MSGS = False
 
+try:
+    from ika_msgs.msg import SystemStatus
+    _HAS_SYSTEM_STATUS = True
+except ImportError:
+    _HAS_SYSTEM_STATUS = False
+
+import time
+
 
 class State(Enum):
     # Top-level
@@ -154,6 +162,23 @@ class FSMNode(Node):
         # Teensy /motor_feedback Float32MultiArray[5]: [4] = watchdog_ok flag
         self.create_subscription(
             Float32MultiArray, "/motor_feedback", self._motor_feedback_cb, 10)
+        # /system_status sensor_health'ten gelir; battery + connection heartbeat
+        # iki amac birden: (1) SystemStatus.battery_ok BATTERY check kaynagi,
+        # (2) son mesajin recency'si CONNECTION check (Jetson alive proxy).
+        self.system_status_battery_ok = False
+        self.system_status_seen = False
+        self.system_status_last_time = None
+        self.declare_parameter("system_status_timeout_sec", 2.0)
+        self.system_status_timeout = float(
+            self.get_parameter("system_status_timeout_sec").value)
+        if _HAS_SYSTEM_STATUS:
+            self.create_subscription(
+                SystemStatus, "/system_status",
+                self._system_status_cb, 10)
+        else:
+            self.get_logger().warn(
+                "ika_msgs SystemStatus yok - BATTERY/CONNECTION check'leri "
+                "system_status_timeout_sec sonra startup_timeout'a dusecek")
         if _HAS_VISION_MSGS:
             self.create_subscription(
                 Detection2DArray,
@@ -231,6 +256,12 @@ class FSMNode(Node):
         if len(msg.data) < 5:
             return
         self.motors_ok = msg.data[4] > 0.5
+
+    def _system_status_cb(self, msg):
+        """sensor_health /system_status: battery_ok kaynagi + connection heartbeat."""
+        self.system_status_seen = True
+        self.system_status_last_time = time.monotonic()
+        self.system_status_battery_ok = bool(msg.battery_ok)
 
     def _detections_cb(self, msg):
         """YOLO Detection2DArray sonucundan FSM tetik bayraklarini guncelle."""
@@ -328,14 +359,29 @@ class FSMNode(Node):
                 self.get_logger().info("Motor check OK (Teensy watchdog_ok)")
                 self.startup_step = StartupCheck.BATTERY
         elif self.startup_step == StartupCheck.BATTERY:
-            # Sensor health node'dan gelen battery_ok izlenebilir
-            self.battery_ok = True  # NOTE: /system_status'tan gelmeli
-            self.get_logger().info("Battery check OK")
-            self.startup_step = StartupCheck.CONNECTION
+            # /system_status alindi mi? sensor_health publish ediyor.
+            # battery_ok orada ya gercek voltage'tan ya da firmware v1
+            # icin BMS donanim koruma varsayimindan gelir.
+            if self.system_status_seen and self.system_status_battery_ok:
+                self.battery_ok = True
+                self.get_logger().info(
+                    "Battery check OK (/system_status)")
+                self.startup_step = StartupCheck.CONNECTION
         elif self.startup_step == StartupCheck.CONNECTION:
-            self.connection_ok = True  # NOTE: ELRS/Wi-Fi heartbeat
-            self.get_logger().info("Connection check OK")
-            self.startup_step = StartupCheck.DONE
+            # CONNECTION = sensor_health alive heartbeat. /system_status
+            # son N saniye icinde geldiyse Jetson + sensor_health canli demek.
+            # ELRS/Wi-Fi heartbeat ayri donanim isi (BYS), buradaki check
+            # Jetson tarafi yazilim canliligi icin yeterli kabul edilir.
+            now = time.monotonic()
+            recent = (
+                self.system_status_last_time is not None
+                and (now - self.system_status_last_time) < self.system_status_timeout
+            )
+            if recent:
+                self.connection_ok = True
+                self.get_logger().info(
+                    "Connection check OK (/system_status heartbeat)")
+                self.startup_step = StartupCheck.DONE
         elif self.startup_step == StartupCheck.DONE:
             self._change_state(State.BEKLEME_IDLE)
 

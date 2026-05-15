@@ -331,7 +331,19 @@ class SensorHealthNode(Node):
             issues.append("motor_watchdog")
         diag_msg.status.append(motor_status)
 
-        battery_ok = self.battery_voltage >= self.battery_min_voltage
+        # Battery durumu uc kategori:
+        #   - voltage > 0 ve >= min       -> OK (firmware payload v2 + saglikli)
+        #   - voltage > 0 ve < min        -> ERROR (gercek dusuk batarya)
+        #   - voltage == 0 (firmware v1)  -> UNKNOWN: BMS donanimi koruyor varsayilir,
+        #                                   FSM bloklanmasin diye system_status'a True gider
+        battery_published = self.battery_voltage > 0.0
+        if battery_published:
+            battery_ok = self.battery_voltage >= self.battery_min_voltage
+        else:
+            # Firmware payload v1 (5 alan): voltage yayinlanmiyor.
+            # Donanim BMS'i dusuk voltajda kapatma yapiyor -> yazilim guvenli kabul.
+            battery_ok = True
+
         battery_status = DiagnosticStatus()
         battery_status.name = "ika_sensor/battery"
         battery_status.hardware_id = "battery_pack"
@@ -340,18 +352,20 @@ class SensorHealthNode(Node):
             KeyValue(key="percent", value=f"{self.battery_percent:.1f}"),
             KeyValue(key="min_voltage", value=f"{self.battery_min_voltage:.2f}"),
             KeyValue(key="source", value="/motor_feedback[5]"),
+            KeyValue(key="published", value=str(battery_published)),
         ]
-        if battery_ok:
+        if not battery_published:
+            battery_status.level = DiagnosticStatus.WARN
+            battery_status.message = (
+                "Battery voltage not published by firmware (BMS donanim koruyor)")
+            # Issue listesine eklenmiyor - FSM bloklayici sayilmiyor.
+        elif battery_ok:
             battery_status.level = DiagnosticStatus.OK
             battery_status.message = "Battery voltage OK"
-        elif self.battery_voltage > 0.0:
+        else:
             battery_status.level = DiagnosticStatus.ERROR
             battery_status.message = "Battery voltage below threshold"
             issues.append("battery")
-        else:
-            battery_status.level = DiagnosticStatus.WARN
-            battery_status.message = "Battery voltage not published by firmware"
-            issues.append("battery_voltage_missing")
         diag_msg.status.append(battery_status)
 
         system_ok = sensors_ok and motors_ok and battery_ok
