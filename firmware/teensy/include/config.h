@@ -91,6 +91,10 @@
 #endif
 #define WHEEL_CIRCUMFERENCE (2.0f * 3.14159265f * WHEEL_RADIUS)
 
+#ifndef MOTOR_CMD_MAX_ABS_MPS
+#define MOTOR_CMD_MAX_ABS_MPS 4.0f  // /motor_cmd fiziksel guvenlik siniri
+#endif
+
 // --- Zamanlama ---
 #ifndef PID_LOOP_HZ
 #define PID_LOOP_HZ 100

@@ -19,7 +19,7 @@ Bu dosya repo denetimi, proje geçmişi ve 2026-05-16 entegrasyon temizlik turu 
 | micro-ROS canlı | ✅ Tamam | `/odom`, `/motor_feedback`, `/motor_cmd` zinciri hazır |
 | RPLIDAR S2 | ✅ Tamam | `/scan` canlı veri doğrulandı |
 | Dataset / YOLO | ✅ Tamam | ADR-004: 3 model, 17 sınıf, TensorRT FP16 |
-| Smoke test | ✅ Tamam | `scripts/smoke_test_offline.py` 33/33 |
+| Smoke test | ✅ Tamam | `scripts/smoke_test_offline.py` 37/37 |
 | Colcon test | ✅ Önceki kanıt | 123/123 Docker/ROS ortamında |
 | CI fail-fast | ✅ Tamam | Test maskeleme kaldırıldı |
 | URDF / TF | ✅ Minimal hazır | `ika_description/urdf/ika_car.urdf.xacro` eklendi |
@@ -30,6 +30,11 @@ Bu dosya repo denetimi, proje geçmişi ve 2026-05-16 entegrasyon temizlik turu 
 ---
 
 ## 1. P0 — Şu An Bloker
+
+Kod audit'inden çıkan P0 yazılım borçları kapatıldı: frame mismatch,
+brake release politikası, teleop watchdog masking, lazer supervisor ve
+`/motor_cmd` NaN/invalid fail-safe. Bu başlıkta kalan P0 artık yeni kod
+yazmaktan çok canlı entegrasyon kanıtıdır.
 
 ### 1.1 Yasin Canlı Zincir Testi
 

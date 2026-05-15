@@ -167,6 +167,11 @@ class FSMNode(Node):
         self.target_sequence_completed = False
         self.sensors_ok = False
         self.autonomy_enabled = True
+        # /motor_feedback recency (audit P1.6): bir kez gorulup unutulmasin
+        self.last_motor_feedback_time = None
+        self.declare_parameter("motor_feedback_timeout_sec", 1.0)
+        self.motor_feedback_timeout = float(
+            self.get_parameter("motor_feedback_timeout_sec").value)
         self.shoot_count = 0
         self.shoot_completed = False  # shooting node atis bitirdi sinyali
 
@@ -281,6 +286,7 @@ class FSMNode(Node):
         if len(msg.data) < 5:
             return
         self.motors_ok = msg.data[4] > 0.5
+        self.last_motor_feedback_time = time.monotonic()
 
     def _system_status_cb(self, msg):
         """sensor_health /system_status: battery_ok kaynagi + connection heartbeat."""
@@ -348,9 +354,15 @@ class FSMNode(Node):
             self.run_mode = mode
 
     def _shoot_status_cb(self, msg: String):
-        """Shooting node atis durumu: 'FIRED', 'FAILED', 'COMPLETED'"""
+        """Shooting node atis durumu.
+
+        shooting_node 'COMPLETED_<n>/<m>' formatinda yayinlar (ornek:
+        'COMPLETED_2/3'). FSM 'COMPLETED' veya 'FAILED_ALL' prefix
+        ile esleyen her durumu atis sonu olarak kabul eder
+        (audit_2026-05-16.md P1.5).
+        """
         status = msg.data.strip().upper()
-        if status in ("COMPLETED", "FAILED_ALL"):
+        if status.startswith("COMPLETED") or status == "FAILED_ALL":
             self.shoot_completed = True
 
     def _handover_cb(self, msg: Bool):
@@ -378,10 +390,17 @@ class FSMNode(Node):
                 self.get_logger().info("Sensor check OK")
                 self.startup_step = StartupCheck.MOTOR
         elif self.startup_step == StartupCheck.MOTOR:
-            # _motor_feedback_cb watchdog_ok=1 ise motors_ok=True olur.
-            # Teensy bagli degilse burada bekleyip startup_timeout'a takilir.
-            if self.motors_ok:
-                self.get_logger().info("Motor check OK (Teensy watchdog_ok)")
+            # _motor_feedback_cb watchdog_ok=1 + son N saniyedeki feedback
+            # zorunlu (audit P1.6). Eski feedback ile startup gecmesin.
+            now = time.monotonic()
+            recent = (
+                self.last_motor_feedback_time is not None
+                and (now - self.last_motor_feedback_time)
+                    < self.motor_feedback_timeout
+            )
+            if self.motors_ok and recent:
+                self.get_logger().info(
+                    "Motor check OK (Teensy watchdog_ok + recent feedback)")
                 self.startup_step = StartupCheck.BATTERY
         elif self.startup_step == StartupCheck.BATTERY:
             # /system_status alindi mi? sensor_health publish ediyor.

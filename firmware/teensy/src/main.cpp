@@ -29,6 +29,7 @@
 #include <geometry_msgs/msg/quaternion.h>
 
 #include <Servo.h>
+#include <math.h>
 
 #include "config.h"
 #include "pid.h"
@@ -128,6 +129,19 @@ void set_brake(bool engage) {
     digitalWrite(BRAKE_PIN, engage ? LOW : HIGH);
 }
 
+float clamp_motor_cmd(float value) {
+    if (value > MOTOR_CMD_MAX_ABS_MPS) return MOTOR_CMD_MAX_ABS_MPS;
+    if (value < -MOTOR_CMD_MAX_ABS_MPS) return -MOTOR_CMD_MAX_ABS_MPS;
+    return value;
+}
+
+void reject_motor_cmd_fail_safe() {
+    target_left_mps = 0.0f;
+    target_right_mps = 0.0f;
+    watchdog_ok = false;
+    set_brake(true);
+}
+
 // ============================================================
 // micro-ROS callback: /motor_cmd
 // ============================================================
@@ -135,10 +149,20 @@ void motor_cmd_callback(const void *msgin) {
     const std_msgs__msg__Float32MultiArray *msg =
         (const std_msgs__msg__Float32MultiArray *)msgin;
 
-    if (msg->data.size >= 2) {
-        target_left_mps = msg->data.data[0];
-        target_right_mps = msg->data.data[1];
+    if (msg->data.size != 2 || msg->data.data == NULL) {
+        reject_motor_cmd_fail_safe();
+        return;
     }
+
+    const float left = msg->data.data[0];
+    const float right = msg->data.data[1];
+    if (!isfinite(left) || !isfinite(right)) {
+        reject_motor_cmd_fail_safe();
+        return;
+    }
+
+    target_left_mps = clamp_motor_cmd(left);
+    target_right_mps = clamp_motor_cmd(right);
     last_cmd_time = millis();
     watchdog_ok = true;
 }
