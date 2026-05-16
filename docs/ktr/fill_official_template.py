@@ -120,44 +120,84 @@ def remove_paragraphs_until_next_heading(doc, after_idx):
         p._element.getparent().remove(p._element)
 
 
+def fill_team_organization_table(doc):
+    """Resmi şablondaki takım organizasyonu tablosunu içerikle doldur."""
+    if not doc.tables:
+        print("  ⚠ Takım organizasyonu tablosu bulunamadı")
+        return
+
+    table = doc.tables[0]
+    rows_needed = 1 + len(TEAM_TABLE_ROWS)
+    if len(table.rows) < rows_needed or len(table.columns) < 3:
+        print("  ⚠ Takım organizasyonu tablosu beklenen geometride değil")
+        return
+
+    for row_idx, values in enumerate(TEAM_TABLE_ROWS, start=1):
+        for col_idx, value in enumerate(values):
+            table.cell(row_idx, col_idx).text = value
+    print("  ✓ Takım organizasyonu tablosu dolduruldu")
+
+
 # ============================================================
 # İÇERİKLER — yazılım ekibinin doldurduğu bölümler
 # ============================================================
 
 TAKIM_BLOCKS = [
-    {"type": "para", "text": "Takım Organizasyonu — Yazılım Ekibi:", "bold": True},
-    {"type": "para", "text": ""},
     {"type": "para", "text":
-        "Metehan Ulusoy (Yazılım Lideri / Sistem Entegrasyonu): "
-        "ROS 2 Humble + CI/CD altyapısı, ika_msgs custom mesaj tasarımı, "
-        "Docker + colcon build sistemi, FSM ana çatısı, KTR/TYF dökümantasyonu."},
-    {"type": "para", "text":
-        "Berkant (FSM + Atış + Parkur Mantığı): ika_fsm hiyerarşik durum "
-        "makinesi (3 koşu modu, 14 state), ika_shooting Pan/Tilt PID + 3 "
-        "deneme retry, parkur etap algoritma akışları."},
-    {"type": "para", "text":
-        "Yasin (Navigation + Simülasyon + Jetson Kurulum): ika_navigation "
-        "Nav2 + SLAM Toolbox, GPS Waypoint Navigator, Gazebo URDF/SDF "
-        "altyapısı, Jetson Orin Nano kurulum + TensorRT export."},
-    {"type": "para", "text":
-        "Hikmet (Görüntü İşleme + Yapay Zeka): ika_perception YOLOv8 "
-        "ensemble (3 model, 17 sınıf), Roboflow dataset etiketleme + eğitim, "
-        "lane detection (HSV+Canny+Hough), TensorRT FP16 entegrasyonu."},
-    {"type": "para", "text":
-        "M. Emin (Gömülü Sistem + Motor Kontrol): Teensy 4.1 firmware "
-        "(PlatformIO + C++), 100 Hz PID motor kontrolü, encoder ISR "
-        "(1440 CPR), watchdog 200 ms, micro-ROS UART köprüsü."},
-    {"type": "para", "text":
-        "İrem Acan (Sensor Füzyon + Kalibrasyon): ika_sensor "
-        "robot_localization EKF (encoder + IMU + GPS), sensor health "
-        "monitor, divergence detection, kamera-LIDAR kalibrasyon planı."},
-    {"type": "para", "text": ""},
+        "Yazılım ekibi rolleri resmi şablondaki takım organizasyonu "
+        "tablosunda doldurulmuştur. Mekanik ve elektronik ekip üyeleri "
+        "ilgili ekipler tarafından aynı tabloya eklenebilir."},
     {"type": "para", "text":
         "Not: Bu KTR'nin yazılım, test, güvenlik (yazılım katmanı), "
         "öğrenilmiş dersler ve kaynakça bölümleri yazılım ekibi "
         "tarafından doldurulmuştur. Mekanik (§3.1) ve elektronik "
         "(§3.2) bölümleri ilgili ekipler tarafından tamamlanacaktır.",
         "bold": False},
+]
+
+TEAM_TABLE_ROWS = [
+    (
+        "1",
+        "Yazılım Lideri / Sistem Entegrasyonu",
+        "Metehan Ulusoy — ROS 2 Humble + CI/CD altyapısı, ika_msgs, "
+        "Docker + colcon build sistemi, FSM ana çatısı, KTR/TYF dökümantasyonu.",
+    ),
+    (
+        "2",
+        "FSM + Atış + Parkur Mantığı",
+        "Berkant — ika_fsm hiyerarşik durum makinesi (3 koşu modu, 14 state), "
+        "ika_shooting Pan/Tilt PID + 3 deneme retry, parkur etap algoritmaları.",
+    ),
+    (
+        "3",
+        "Navigation + Simülasyon + Jetson",
+        "Yasin — ika_navigation Nav2 + SLAM Toolbox, GPS Waypoint Navigator, "
+        "Gazebo URDF/SDF altyapısı, Jetson Orin Nano kurulum + TensorRT export.",
+    ),
+    (
+        "4",
+        "Görüntü İşleme + Yapay Zeka",
+        "Hikmet — ika_perception YOLOv8 ensemble (3 model, 17 sınıf), "
+        "Roboflow dataset, lane detection, TensorRT FP16 entegrasyonu.",
+    ),
+    (
+        "5",
+        "Gömülü Sistem + Motor Kontrol",
+        "M. Emin — Teensy 4.1 firmware (PlatformIO + C++), 100 Hz PID motor "
+        "kontrolü, encoder ISR, watchdog 200 ms, micro-ROS UART köprüsü.",
+    ),
+    (
+        "6",
+        "Sensor Füzyon + Kalibrasyon",
+        "İrem Acan — robot_localization EKF, sensor health monitor, "
+        "divergence detection, kamera-LIDAR kalibrasyon planı.",
+    ),
+    (
+        "7",
+        "Mekanik / Elektronik Ekip",
+        "Şasi, güç dağıtımı, BMS, motor sürücü, BYS donanımı ve üretim "
+        "detayları ilgili ekipler tarafından tamamlanacaktır.",
+    ),
 ]
 
 KIYASLAMA_BLOCKS = [
@@ -961,6 +1001,7 @@ def fill_template():
     shutil.copy(TEMPLATE, OUTPUT)
     doc = Document(OUTPUT)
     print(f"Çıktı dosyası kopyalandı: {OUTPUT}")
+    fill_team_organization_table(doc)
 
     # Bölüm bazında doldur — başlık metniyle bul, içeriği insert et
     sections = [
