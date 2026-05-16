@@ -26,7 +26,7 @@ def fig_fps_comparison():
     bars = ax.bar(modes, fps, color=colors, width=0.55, edgecolor="black", linewidth=1.5)
     ax.axhline(y=30, color="orange", linestyle="--", linewidth=2, label="Yarış hedefi: 30 FPS")
     ax.set_ylabel("FPS (Frame per Second)", fontsize=13, fontweight="bold")
-    ax.set_title("YOLOv8n best-3.engine — Inference Performansı\n(Jetson Orin Nano 8GB, 2026-05-06)",
+    ax.set_title("YOLOv8n best-3.engine — Inference Performansı\n(Jetson Orin Nano 8GB, 2026-05-16)",
                  fontsize=14, fontweight="bold")
     ax.set_ylim(0, 290)
     for b, v in zip(bars, fps):
@@ -51,7 +51,7 @@ def fig_test_pyramid():
     layers = [
         ("Sistem Testleri\n(saha — donanım gelince)", 0.95, 0.20, "#ff8866"),
         ("Entegrasyon Testleri\n(Docker + Gazebo sim)", 0.70, 0.40, "#ffcc66"),
-        ("Birim Testleri\n123/123 ✅ + Smoke 26/26 ✅", 0.30, 0.65, "#88dd88"),
+        ("Birim Testleri\n123/123 ✅ + Smoke 37/37 ✅", 0.30, 0.65, "#88dd88"),
     ]
     y = 0
     for label, h, w, color in layers:

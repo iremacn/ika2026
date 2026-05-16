@@ -88,12 +88,21 @@ stateDiagram-v2
         RAMPA_MODU --> SERIT_TAKIP
 
         TABELA_OKUMA --> ATIS_MODU_AUTO: Atış Tabelası
-        
+
         state ATIS_MODU_AUTO {
             Hedef_Arama --> Hedef_Kilitleme
             Hedef_Kilitleme --> Atis_Yap_Otonom
         }
         ATIS_MODU_AUTO --> SERIT_TAKIP
+
+        %% Yarış sonu tetikleyici: sign_11_end tabelası (üzeri kırmızı çizgili 11)
+        TABELA_OKUMA --> YARIS_TAMAMLANDI: sign_11_end
+    }
+
+    %% Terminal state: yarış bitti, fren kilitli, log kapat
+    state YARIS_TAMAMLANDI {
+        Fren_Kilitle --> Log_Kapat
+        Log_Kapat --> [*]
     }
 
     %% --- GÜVENLİK VE ÇIKIŞLAR ---
