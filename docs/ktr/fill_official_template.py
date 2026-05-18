@@ -440,12 +440,15 @@ YAZILIM_BLOCKS = [
         "konsantrik daire) — best-3.engine modelinde 109 etiketli "
         "örnek, 0.94+ confidence ile algılanır."},
     {"type": "para", "text":
-        "Hedefe Yönlenme: Atış kamerası (Global Shutter CSI + 12mm CS "
-        "lens — uzak A3 hedef için seçildi, ~10 m mesafede A3 kağıt "
-        "yeterli pixel kalitesinde yakalanır, motion blur global shutter "
-        "ile bastırılır) → Pan/Tilt servo PID (Kp=0.003, Ki=0.0001, "
-        "Kd=0.001), ±5 piksel tolerans. Servo pinleri: Teensy GPIO "
-        "14 (Pan), 15 (Tilt)."},
+        "Hedefe Yönlenme: Atış kamerası (Raspberry Pi Global Shutter "
+        "Camera — Sony IMX296, 1.6MP 1456x1088 @ 60 FPS, CSI) + 16mm "
+        "Telephoto CS lens (FOV ≈ 22°). 16mm telephoto seçimi: ~10 m "
+        "mesafede A3 (29.7x42 cm) hedef yaklaşık 150 piksel yatay "
+        "olarak yakalanır, ±5 piksel tolerans rahat sağlanır; global "
+        "shutter ile motion blur (araç titreşimi veya hedef hareketi) "
+        "tamamen bastırılır. → Pan/Tilt servo PID (Kp=0.003, "
+        "Ki=0.0001, Kd=0.001), ±5 piksel tolerans. Servo pinleri: "
+        "Teensy GPIO 14 (Pan), 15 (Tilt)."},
     {"type": "para", "text":
         "Lazer İşaretleme: Teensy GPIO pin 12, 1.0 saniye HIGH atış "
         "sinyali. 10 m mesafede ≤1.5 cm nokta çapı (520 nm 5 mW yeşil "

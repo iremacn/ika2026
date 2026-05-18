@@ -112,7 +112,7 @@ Bir araç tasarlanıp üretilecek ki **otonom olarak 11 etaplı parkuru 15 dakik
 | MCU | Teensy 4.1 (MIMXRT1062) | USB-C → Jetson | 100 Hz | ✅ Firmware aktif |
 | LIDAR | RPLIDAR S2 (18m) | USB CP210x | 10 Hz | ✅ /scan akıyor |
 | Ön Kamera | IMX335 (USB) | USB-A → Jetson | 30 FPS | ❌ Bekleniyor |
-| Atış Kamerası | Global Shutter + 12mm CS lens (CSI) | CSI → Jetson | 60 FPS | ✅ Atölyede |
+| Atış Kamerası | RPi Global Shutter Camera (IMX296, 1.6MP 1456×1088) + 16mm Telephoto CS lens | CSI → Jetson | 60 FPS | ✅ Atölyede |
 | Arka Kamera | Arducam IMX477 HQ + 6mm CS (CSI) | CSI → Jetson | 30 FPS | ❌ Bekleniyor |
 | IMU | BNO085 (9-DOF) | I2C → Teensy | 100 Hz | ❌ Bekleniyor |
 | GPS | u-blox ZED-F9P (RTK) | USB → Jetson | 10 Hz | ❌ Bekleniyor |

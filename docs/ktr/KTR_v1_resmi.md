@@ -222,7 +222,7 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 #### 3.3.5 Atış Kontrol Yazılımı
 
 - **Hedef Tespit:** YOLO `target` sınıfı (A3 beyaz/kırmızı konsantrik) — best-3.engine, 109 örnekli sınıf, 0.94+ confidence
-- **Hedefe Yönlenme:** Atış kamerası (Global Shutter CSI + 12mm CS lens — uzak A3 hedef için seçildi, ~10 m mesafede A3 kağıt yeterli pixel kalitesinde yakalanır) → Pan/Tilt servo PID (Kp=0.003, Ki=0.0001, Kd=0.001), ±5 piksel tolerans
+- **Hedefe Yönlenme:** Atış kamerası (Raspberry Pi Global Shutter Camera = Sony IMX296, 1.6MP 1456×1088 @ 60 FPS, CSI bağlantı) + 16mm Telephoto CS lens (FOV ≈ 22°) — uzak A3 hedef için seçildi, ~10 m mesafede A3 kağıt yaklaşık ~150 px yatay (PID için yeterli pixel kalitesi, global shutter ile motion blur yok) → Pan/Tilt servo PID (Kp=0.003, Ki=0.0001, Kd=0.001), ±5 piksel tolerans
 - **Lazer İşaretleme:** GPIO pin 12, 1.0 s HIGH atış sinyali, 10 m mesafede ≤1.5 cm nokta çapı
 - **Retry Logic:** 3 deneme otomatik (`shoot_count` / `shoot_max_attempts`), her deneme timeout 8 s, sonuç durumları: `ATTEMPT_N_TRACKING`, `FIRING`, `COMPLETED_K/3`, `FAILED_ALL`
 - **FSM entegrasyonu:** `target_detected` → `ATIS_MODU` → `shoot_completed=True` (shooting_node sinyal) → `SERIT_TAKIP`

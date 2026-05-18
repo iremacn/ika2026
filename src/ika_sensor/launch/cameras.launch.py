@@ -3,7 +3,8 @@
 
 Dokuman: TYF Yazilim Taslagi sec. 3.1, Donanim Mimarisi
   - On Kamera (genis aci): IMX335, USB, /camera/front/image_raw -> Serit + YOLO
-  - Atis Nisan Kamerasi:   Global Shutter, CSI, /camera/aim/image_raw
+  - Atis Nisan Kamerasi:   RPi Global Shutter Camera (IMX296, 1.6MP) +
+                           16mm Telephoto CS lens, CSI, /camera/aim/image_raw
   - Arka Kamera:            Arducam IMX477 HQ + 6mm CS, CSI, /camera/rear/image_raw
 
 CSI kameralar Jetson'da gscam (nvarguscamerasrc) ile baslatilir.
