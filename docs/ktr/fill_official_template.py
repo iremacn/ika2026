@@ -442,11 +442,12 @@ YAZILIM_BLOCKS = [
     {"type": "para", "text":
         "Hedefe Yönlenme: Atış kamerası (Raspberry Pi Global Shutter "
         "Camera — Sony IMX296, 1.6MP 1456x1088 @ 60 FPS, CSI) + 16mm "
-        "Telephoto CS lens (FOV ≈ 22°). 16mm telephoto seçimi: ~10 m "
-        "mesafede A3 (29.7x42 cm) hedef yaklaşık 150 piksel yatay "
-        "olarak yakalanır, ±5 piksel tolerans rahat sağlanır; global "
-        "shutter ile motion blur (araç titreşimi veya hedef hareketi) "
-        "tamamen bastırılır. → Pan/Tilt servo PID (Kp=0.003, "
+        "Telephoto CS lens (yaklaşık 18° yatay / 22° diyagonal FOV). "
+        "16mm telephoto seçimi: ~10 m mesafede A3 (29.7x42 cm) hedef "
+        "yaklaşık 140-190 piksel yatay görünür, ±5 piksel tolerans "
+        "için yeterli görüntü ölçeği sağlar. Global shutter "
+        "rolling-shutter geometrik bozulmasını önler; kısa pozlama "
+        "ile motion blur azaltılır. → Pan/Tilt servo PID (Kp=0.003, "
         "Ki=0.0001, Kd=0.001), ±5 piksel tolerans. Servo pinleri: "
         "Teensy GPIO 14 (Pan), 15 (Tilt)."},
     {"type": "para", "text":
