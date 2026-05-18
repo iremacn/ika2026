@@ -414,6 +414,13 @@ YAZILIM_BLOCKS = [
         "state, /cmd_vel max linear (3 m/s), 10 sn timeout. İlgili "
         "sensör: encoder odometri."},
     {"type": "para", "text":
+        "Su Geçişi + Yağmurlama (§6.3, 40 cm su): Kamera/lidar yüksek "
+        "montajı ve IP korumalı muhafaza donanım sorumluluğundadır. "
+        "Yazılım tarafında su damlası/yansıma riskine karşı manual "
+        "exposure/focus, sensor_health kamera Hz izleme ve gerekirse "
+        "su geçişinde YOLO confidence artırımı uygulanır. İlgili "
+        "sensörler: ön/arka/atış kamera + LIDAR."},
+    {"type": "para", "text":
         "Engebeli Arazi (§6.9): EKF gevşek kovaryans + Nav2 inflation "
         "azaltma. İlgili sensörler: IMU + LIDAR."},
     {"type": "para", "text":
@@ -869,6 +876,18 @@ ZAMAN_BLOCKS = [
     {"type": "para", "text":
         "BYS RF kaybı (Düşük, Çok yüksek) → Donanımsal AND → "
         "otomatik güç kesme."},
+    {"type": "para", "text":
+        "Su geçişi + yağmurlama (§6.3, 40 cm + üst sprey) kamera/sensör "
+        "algısını bozması (Yüksek, Yüksek) → Ön/arka/atış kameraları "
+        "şeffaf akrilik pencereli IP65 muhafaza (5-10° aşağı eğimli "
+        "pencere + üst yağmur siperliği), USB konnektörler kutu içinde "
+        "+ kablo rakoru + drip loop, pencereye hidrofobik kaplama "
+        "(Rain-X), kutu içine silica gel (buğu önleme), atış kamerası "
+        "için ek PTC heater opsiyonu, saha öncesi hortum/sprey testi, "
+        "manual exposure/focus kalibrasyonu, su geçişinde YOLO "
+        "confidence 0.5→0.65; §7.3 ve §7.7 gereği elektronik "
+        "kompartıman + bağlantılar sızdırmaz (mekanik/elektronik ekip "
+        "kapsamı)."},
     {"type": "para", "text":
         "Fren kontratı (audit P0.1, kapatıldı) → MOVING/STOPPED state "
         "set'leri ile otomatik brake release; KTR §11 risk olarak "

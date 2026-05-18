@@ -209,7 +209,7 @@ TYF teslimi sonrası şartname §6.2 + Şekil-1 yeniden incelendi ve "etap giri�
 | **Taşlı/Çakıllı Yol** (§6.4) | 5 cm taş | EKF kovaryans esnekliği (slip için yumuşatılmış güven) | IMU + encoder |
 | **Yan Eğim** (§6.5) | %20 | IMU roll izleme, kritik açıda hız limiti | IMU |
 | **Hızlanma Parkuru** (§6.11) | 30 m sıfırdan ivme | FSM `HIZLANMA` state, `/cmd_vel` max linear (3 m/s), 10 sn timeout | Encoder odometri |
-| **Su Geçişi** (§6.3) | 40 cm derinlik | URDF su modülü + sızdırmazlık (donanım), yazılım fonksiyonel etki yok | — |
+| **Su Geçişi + Yağmurlama** (§6.3) | 40 cm su + üst yağmurlama | Kamera/lidar yüksek montaj + IP korumalı muhafaza donanım sorumluluğunda; yazılım tarafında su damlası/yansıma riskine karşı manual exposure/focus, sensor_health kamera Hz izleme ve gerekirse su geçişi confidence artırımı uygulanır | Ön/arka/atış kamera + LIDAR |
 | **Engebeli Arazi** (§6.9) | Tümsekler, 5 cm | EKF gevşek kovaryans + Nav2 inflation azaltma | IMU + LIDAR |
 | **Dik Eğim + Atış** (§6.10) | %45 eğim, 'STOP' tabelası, A3 hedef 10 m | IMU pitch>15° → `RAMPA_MODU` (DUR-KALK 2 sn fren). Atış: `sign_stop` → dur. Atış bölgesi → YOLO `target` → `ATIS_MODU` Pan/Tilt PID + 3 deneme | IMU + ön kamera + atış kamerası |
 | **Kayar Engel** (§6.8) | 1m levha, ±20 cm/s | LIDAR DBSCAN cluster + Kalman tracker (primary) + YOLO `slider` (secondary) → Nav2 dinamik obstacle layer | LIDAR + ön kamera |
@@ -521,6 +521,7 @@ TEKNOFEST Yarışma ─────────── 30 Eylül - 4 Ekim 2026 (�
 | `slider` 2 örnek (kullanılamaz) | Yüksek | Düşük | LIDAR primary, kamera secondary — ADR-003 haklı çıkardı |
 | micro-ROS bağlantı kopması | Orta | Yüksek | Teensy local fallback PWM=0 + fren |
 | BYS RF kaybı | Düşük | Çok yüksek | Donanımsal AND → otomatik güç kesme |
+| Su geçişi + yağmurlama (§6.3, 40 cm + üst sprey) kamera/sensör algısını bozması | Yüksek | Yüksek | Ön/arka/atış kameraları şeffaf akrilik pencereli IP65 muhafaza (5-10° aşağı eğimli pencere + üst yağmur siperliği), USB konnektörler kutu içinde + kablo rakoru + drip loop, pencereye hidrofobik kaplama (Rain-X benzeri), kutu içine silica gel (buğu önleme), atış kamerası için ek PTC heater opsiyonu (buğu = hedef kaybı), saha öncesi hortum/sprey testi, manual exposure/focus kalibrasyonu, su geçişinde YOLO confidence 0.5→0.65 (yansıma false positive azaltır); §7.3 ve §7.7 gereği elektronik kompartıman + bağlantılar sızdırmaz |
 
 **Mekanik/Elektronik Riskleri:** <!-- MANUEL: ekipler doldurulacak -->
 
