@@ -420,7 +420,7 @@ YAZILIM_BLOCKS = [
         "Dik Eğim + Atış (§6.10, %45 eğim): IMU pitch>15° → RAMPA_MODU "
         "(DUR-KALK 2 sn fren). Atış: sign_stop → durdur. Atış bölgesi → "
         "YOLO 'target' → ATIS_MODU Pan/Tilt PID + 3 deneme. İlgili "
-        "sensörler: IMU + ön kamera + atış kamerası IMX477."},
+        "sensörler: IMU + ön kamera + Global Shutter atış kamerası."},
     {"type": "para", "text":
         "Kayar Engel (§6.8, 1m levha ±20 cm/s): LIDAR DBSCAN cluster "
         "+ Kalman tracker (primary, ADR-003) + YOLO 'slider' "
@@ -440,9 +440,12 @@ YAZILIM_BLOCKS = [
         "konsantrik daire) — best-3.engine modelinde 109 etiketli "
         "örnek, 0.94+ confidence ile algılanır."},
     {"type": "para", "text":
-        "Hedefe Yönlenme: Atış kamerası (Arducam IMX477 CSI) → Pan/Tilt "
-        "servo PID (Kp=0.003, Ki=0.0001, Kd=0.001), ±5 piksel tolerans. "
-        "Servo pinleri: Teensy GPIO 14 (Pan), 15 (Tilt)."},
+        "Hedefe Yönlenme: Atış kamerası (Global Shutter CSI + 12mm CS "
+        "lens — uzak A3 hedef için seçildi, ~10 m mesafede A3 kağıt "
+        "yeterli pixel kalitesinde yakalanır, motion blur global shutter "
+        "ile bastırılır) → Pan/Tilt servo PID (Kp=0.003, Ki=0.0001, "
+        "Kd=0.001), ±5 piksel tolerans. Servo pinleri: Teensy GPIO "
+        "14 (Pan), 15 (Tilt)."},
     {"type": "para", "text":
         "Lazer İşaretleme: Teensy GPIO pin 12, 1.0 saniye HIGH atış "
         "sinyali. 10 m mesafede ≤1.5 cm nokta çapı (520 nm 5 mW yeşil "
@@ -462,7 +465,7 @@ YAZILIM_BLOCKS = [
         "Alınan: /odom (10 Hz), /imu/data (100 Hz)."},
     {"type": "para", "text":
         "Sensör → Jetson: USB (RPLIDAR S2, IMX335 ön kamera, ZED-F9P "
-        "GPS), CSI (IMX477 atış, RPi GS arka), Teensy aracılı I2C "
+        "GPS), CSI (Global Shutter atış, IMX477 arka), Teensy aracılı I2C "
         "(BNO085 IMU)."},
     {"type": "para", "text":
         "RC alıcı → Teensy: ELRS UART, 100 ms heartbeat, manuel sürüş "

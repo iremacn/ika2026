@@ -23,7 +23,7 @@
 | Mikrodenetleyici | Teensy 4.1 | PID motor kontrol, encoder, fren |
 | Lidar | RPLIDAR S2 | SLAM, engel algilama (18m) |
 | On Kamera | IMX335 | YOLOv8 nesne algilama |
-| Nisan Kamerasi | Arducam IMX477 | Atis hedef takibi |
+| Nisan Kamerasi | Global Shutter | Atis hedef takibi |
 | IMU | BNO085 | Egim/yon olcumu (100 Hz) |
 | GPS | ZED-F9P | RTK konumlama (cm hassasiyet) |
 | Motor Surucu | (belirtilecek) | DC motor kontrolu |
@@ -120,7 +120,7 @@
 - RF heartbeat: ELRS 100 ms
 
 ## 7. ATIS SISTEMI
-- Kamera: Arducam IMX477
+- Kamera: Global Shutter
 - Hedef: A3 beyaz kagit (10m mesafe)
 - Kontrol: Pan/tilt servo PID
 - Deneme: 3 atis hakki

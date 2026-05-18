@@ -204,7 +204,7 @@ packages = [
      "ATIS_MODU (3 deneme), HIZLANMA (30m sprint), ACIL_DURDURMA. "
      "IMU pitch > 15° → otomatik rampa moduna geçiş. Acil durdurma her durumda öncelikli."),
     ("ika_shooting",
-     "Pan/tilt servo PID hedef takip node'u. Arducam IMX477 ile beyaz A3 kağıt "
+     "Pan/tilt servo PID hedef takip node'u. Global Shutter nisan kamerasi ile beyaz A3 kagit "
      "(atış hedefi) tespiti. HSV + kontur analizi ile hedef merkeze oturtulur, "
      "servo komutları gönderilir, hedef kilitlenince atış tetiklenir. "
      "FSM ile koordineli 3 atış denemesi."),

@@ -25,7 +25,7 @@ transforms:
     pitch: 0.0    # hafif asagi bakabilir (-0.1 rad)
     yaw: 0.0
 
-  # Nişan kamerası (Arducam IMX477) - atis sistemi üzerinde
+  # Nişan kamerası (Global Shutter) - atis sistemi üzerinde
   base_link_to_aim_camera_link:
     x: 0.10
     y: 0.00
@@ -52,7 +52,7 @@ transforms:
     pitch: 0.0
     yaw: 0.0
 
-  # Arka kamera (RPi Global Shutter) - araç arka
+  # Arka kamera (Arducam IMX477 HQ) - araç arka
   base_link_to_rear_camera_link:
     x: -0.50
     y: 0.00

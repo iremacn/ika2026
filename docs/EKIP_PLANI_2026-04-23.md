@@ -77,8 +77,8 @@ Her sensörü **tek tek** bağla, doğrula, sonraki sensöre geç:
 | 2 | BNO085 IMU (I2C) | `i2cdetect -y 1` (adres 0x4A)<br>`ros2 topic hz /imu/data` | ~100 Hz |
 | 3 | ZED-F9P GPS (USB) | `ros2 topic echo /gps/fix --once` | NavSatFix mesajı |
 | 4 | Ön kamera IMX335 (USB) | `v4l2-ctl --list-devices`<br>`ros2 topic hz /camera/front/image_raw` | ~30 Hz |
-| 5 | Atış kamerası IMX477 (CSI) | `nvgstcapture-1.0`<br>`ros2 topic hz /camera/aim/image_raw` | ~30 Hz |
-| 6 | Arka kamera RPi GS (CSI) | `ros2 topic hz /camera/rear/image_raw` | ~30 Hz |
+| 5 | Atış kamerası Global Shutter (CSI) | `nvgstcapture-1.0`<br>`ros2 topic hz /camera/aim/image_raw` | ~60 Hz |
+| 6 | Arka kamera IMX477 HQ (CSI) | `ros2 topic hz /camera/rear/image_raw` | ~30 Hz |
 
 **Çıktı kanıtı**: `ros2 topic list` çıktısı + her topic için `hz` screenshot.
 

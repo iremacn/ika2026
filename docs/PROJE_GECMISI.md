@@ -112,8 +112,8 @@ Bir araç tasarlanıp üretilecek ki **otonom olarak 11 etaplı parkuru 15 dakik
 | MCU | Teensy 4.1 (MIMXRT1062) | USB-C → Jetson | 100 Hz | ✅ Firmware aktif |
 | LIDAR | RPLIDAR S2 (18m) | USB CP210x | 10 Hz | ✅ /scan akıyor |
 | Ön Kamera | IMX335 (USB) | USB-A → Jetson | 30 FPS | ❌ Bekleniyor |
-| Atış Kamerası | Arducam IMX477 (CSI) | CSI → Jetson | 60 FPS | ❌ Bekleniyor |
-| Arka Kamera | RPi Global Shutter (CSI) | CSI → Jetson | 30 FPS | ❌ Bekleniyor |
+| Atış Kamerası | Global Shutter + 12mm CS lens (CSI) | CSI → Jetson | 60 FPS | ✅ Atölyede |
+| Arka Kamera | Arducam IMX477 HQ + 6mm CS (CSI) | CSI → Jetson | 30 FPS | ❌ Bekleniyor |
 | IMU | BNO085 (9-DOF) | I2C → Teensy | 100 Hz | ❌ Bekleniyor |
 | GPS | u-blox ZED-F9P (RTK) | USB → Jetson | 10 Hz | ❌ Bekleniyor |
 | Encoder | Manyetik quadrature 1440 CPR | GPIO → Teensy | event-driven | ❌ Bekleniyor |
@@ -614,7 +614,8 @@ python3 docs/ktr/fill_official_template.py
 ✅ Jetson Orin Nano 8GB + NVMe SSD 1TB
 ✅ Teensy 4.1 (firmware aktif, 9 ROS 2 topic)
 ✅ RPLIDAR S2 (USB CP210x, /scan 10 Hz, 18m)
-❌ IMX335 ön kamera, IMX477 atış, RPi GS arka
+✅ Global Shutter atış kamerası (lens var)
+❌ IMX335 ön kamera, IMX477 arka kamera
 ❌ BNO085 IMU
 ❌ ZED-F9P GPS
 ❌ Cytron motor sürücü + 4× DC motor
@@ -747,8 +748,8 @@ Dokümantasyon:       KTR v0 + KTR v1 resmi DOCX + 9 sistem diyagramı + bu dok�
 | # | Donanım | Yazılım İşi | Süre |
 |---|---|---|---|
 | 1 | IMX335 ön kamera | image_pipeline + YOLO inference | 1 sa |
-| 2 | IMX477 atış kamerası | CSI + atış PID kalibrasyon | 2 sa |
-| 3 | RPi GS arka kamera | CSI + geri görüş | 1 sa |
+| 2 | Global Shutter atış kamerası | CSI + atış PID kalibrasyon | 2 sa |
+| 3 | IMX477 arka kamera | CSI + geri görüş | 1 sa |
 | 4 | BNO085 IMU | I2C → Teensy → micro-ROS + EKF | 2 sa |
 | 5 | ZED-F9P GPS | USB + RTK NTRIP setup | 3 sa |
 | 6 | Cytron + 4× motor | Teensy GPIO + encoder kalibrasyon | 2 sa |

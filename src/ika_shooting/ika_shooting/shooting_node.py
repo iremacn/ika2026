@@ -1,7 +1,7 @@
 """
 IKA 2026 - Atis Sistemi Node'u
 
-Arducam IMX477 ile hedef (A3 beyaz kagit) tespit eder,
+Global Shutter nisan kamerasi ile hedef (A3 beyaz kagit) tespit eder,
 pan/tilt servo ile hedefi merkezler ve atis mekanizmasini tetikler.
 
 Akis:

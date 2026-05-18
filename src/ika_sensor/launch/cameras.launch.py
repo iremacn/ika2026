@@ -3,8 +3,8 @@
 
 Dokuman: TYF Yazilim Taslagi sec. 3.1, Donanim Mimarisi
   - On Kamera (genis aci): IMX335, USB, /camera/front/image_raw -> Serit + YOLO
-  - Atis Nisan Kamerasi:   Arducam IMX477 High-res, CSI, /camera/aim/image_raw
-  - Arka Kamera:            RPi Global Shutter, CSI, /camera/rear/image_raw
+  - Atis Nisan Kamerasi:   Global Shutter, CSI, /camera/aim/image_raw
+  - Arka Kamera:            Arducam IMX477 HQ + 6mm CS, CSI, /camera/rear/image_raw
 
 CSI kameralar Jetson'da gscam (nvarguscamerasrc) ile baslatilir.
 USB kameralar v4l2_camera ile.
@@ -110,20 +110,20 @@ def _launch_setup(context, *args, **kwargs):
     ]
 
     if use_csi:
-        # --- ATIS NISAN KAMERASI (CSI - Arducam IMX477) ---
+        # --- ATIS NISAN KAMERASI (CSI - Global Shutter / RPi GS) ---
         nodes.append(_gscam_node(
             name="camera_aim", ns="aim",
             sensor_id=aim_csi_id,
             frame_id="camera_aim_link",
-            width=1920, height=1080, fps=30,
+            width=1456, height=1088, fps=60,
             use_sim_time=use_sim_time,
         ))
-        # --- ARKA KAMERA (CSI - RPi Global Shutter) ---
+        # --- ARKA KAMERA (CSI - Arducam IMX477 HQ) ---
         nodes.append(_gscam_node(
             name="camera_rear", ns="rear",
             sensor_id=rear_csi_id,
             frame_id="camera_rear_link",
-            width=1280, height=720, fps=30,
+            width=1920, height=1080, fps=30,
             use_sim_time=use_sim_time,
         ))
 
@@ -140,10 +140,10 @@ def generate_launch_description():
             description="On kamera USB cihazi (IMX335)"),
         DeclareLaunchArgument(
             "aim_csi_id", default_value="0",
-            description="Atis nisan kamerasi CSI sensor ID (Arducam IMX477)"),
+            description="Atis nisan kamerasi CSI sensor ID (Global Shutter)"),
         DeclareLaunchArgument(
             "rear_csi_id", default_value="1",
-            description="Arka kamera CSI sensor ID (RPi Global Shutter)"),
+            description="Arka kamera CSI sensor ID (Arducam IMX477 HQ)"),
         DeclareLaunchArgument(
             "use_csi", default_value="true",
             description="CSI kameralari baslat (Jetson icin true, dev makinede false)"),

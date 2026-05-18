@@ -47,8 +47,8 @@
 | Mikrodenetleyici | Teensy 4.1 | PID motor, encoder, fren GPIO, BYS nabız |
 | LIDAR | RPLIDAR S2 | SLAM, engel (18 m) |
 | Ön kamera | IMX335 (USB) | YOLOv8 + şerit |
-| Atış nişan kamerası | Arducam IMX477 (CSI) | Pan/tilt PID hedef |
-| Arka kamera | RPi Global Shutter (CSI) | Geri görüş, arka engel |
+| Atış nişan kamerası | Global Shutter (CSI) | Pan/tilt PID hedef |
+| Arka kamera | Arducam IMX477 HQ (CSI) | Geri görüş, arka engel |
 | IMU | BNO085 | Roll/pitch/yaw 100 Hz |
 | GPS | ZED-F9P (RTK) | cm hassasiyet 10 Hz, NTRIP |
 | Motor sürücü | 2× Cytron SmartDriveDuo-60 | 4×24V/250W DC motor |
@@ -216,7 +216,7 @@ SERIT_TAKIP, ENGEL_ALGILAMA, TABELA_OKUMA, RAMPA_MODU, ATIS_MODU, HIZLANMA
 
 ## 8. ATIŞ SİSTEMİ
 
-- Kamera: **Arducam IMX477** (CSI)
+- Kamera: **Global Shutter** (CSI)
 - Hedef tespit: HSV beyaz mask + en büyük kontur (A3 kağıt, 10 m)
 - **PID Pan/Tilt**: Kp=0.003, Ki=0.0001, Kd=0.001
 - **Tolerans**: ±5 piksel (TYF/Algoritma Listesi)

@@ -18,7 +18,7 @@ System_Boundary(vehicle_boundary, "İnsansız Kara Aracı") {
     ContainerDb(storage, "Veri Kayıt Birimi", "Samsung 970 Evo Plus SSD", "Video ve Telemetri logları (ROS Bag).")
     
     Container(sensors_lidar, "Lidar Sensörü", "RPLIDAR S2", "18m menzilli 2D tarama.")
-    Container(sensors_cam, "Kamera Grubu", "IMX335, Arducam, RPi Global Shutter", "Şerit takibi ve hedef tespiti için 3 adet kamera.")
+    Container(sensors_cam, "Kamera Grubu", "IMX335 USB, Global Shutter atış, IMX477 arka", "Şerit takibi, hedef tespiti ve geri görüş için 3 adet kamera.")
     Container(sensors_gps, "Konumlandırma", "ZED-F9P & BNO085 IMU", "RTK GPS ve oryantasyon verisi.")
 }
 
