@@ -540,11 +540,6 @@ SISTEM_BLOCKS = [
      "caption": "Şekil 2 — İKA 2026 bütünleşik 3-boyutlu CAD modeli (izometrik görünüm): "
                 "iki katmanlı şasi, çift A-kol süspansiyon, dört çekişli tahrik düzeni, "
                 "sızdırmaz elektronik kompartmanı ve atış tareti yerleşim referansı."},
-    {"type": "image", "path": os.path.join(CAD, "Tasarım-3.png"),
-     "width": 4.0,
-     "caption": "Şekil 2-Ek — Aynı modelin önden alt-eksenli görünümü: çift "
-                "A-kol süspansiyon yayları, lastik ofset hizalaması ve şasi "
-                "altındaki batarya/elektronik kompartman hatları görünür."},
     {"type": "para", "text":
         "Mekanik tasarımın detayları §3.1, elektronik tasarımın detayları "
         "§3.2 ve yazılım/algoritma/haberleşme mimarisinin detayları §3.3 "
@@ -568,9 +563,7 @@ YAZILIM_BLOCKS = [
         "TensorRT (NVIDIA Corporation, 2024) ile Jetson üzerinde FP16 "
         "hızlandırma uygulanmıştır. Paket sahipliği, programlama dili ve "
         "sayısal parametreler Tablo 3'te özetlenmiştir; ensemble algı "
-        "mimarisinin blok şeması Şekil 4'te, Jetson üzerindeki ROS 2 "
-        "paketlerinin iç bileşen ayrıntısı (C4 Component view) ise "
-        "Şekil 4-Ek'te verilmiştir."},
+        "mimarisinin blok şeması Şekil 4'te verilmiştir."},
     {"type": "table",
      "headers": ["Paket", "Sahip", "Dil", "Temel Modüller"],
      "rows": [
@@ -595,35 +588,16 @@ YAZILIM_BLOCKS = [
      ],
      "caption": "Tablo 3 — Yazılım paket yapısı, sahiplik dağılımı ve sayısal parametre özeti."},
     {"type": "para", "text":
-        "Programlama Dilleri ve Araçlar:", "bold": True},
-    {"type": "table",
-     "headers": ["Dil / Araç", "Sürüm", "Kullanım", "Seçim Gerekçesi"],
-     "rows": [
-        ["Python", "3.10", "ROS 2 üst node'lar (rclpy)",
-         "Ultralytics/OpenCV ekosistemi + hızlı geliştirme"],
-        ["C++", "17 (gnu++17)", "Teensy 4.1 firmware",
-         "100 Hz PID jitter <1 ms; ARM Cortex-M7 üzerinde Python yok"],
-        ["YAML", "1.2", "Nav2 + EKF + perception runtime config",
-         "Saha kalibrasyonunda yeniden derleme gereksiz"],
-        ["TensorRT", "10.3", "Jetson FP16 inference engine",
-         "Native CUDA 12.6 ile PyTorch CUDA 13 uyumsuzluğunu bypass; 162× hızlanma"],
-        ["Roboflow", "Cloud", "YOLO etiketleme + augment + train",
-         "Class-balancing checkbox + workspace paylaşım kolaylığı"],
-        ["Docker Desktop", "4.x", "Cross-platform build/test izolasyon",
-         "Mac/Win üzerinde Linux ROS 2 Humble colcon build/test izolasyonu"],
-        ["PlatformIO", "6.x", "Teensy firmware build/test",
-         "Arduino+Teensyduino ekosistemi + pio test birim test motoru"],
-     ],
-     "caption": "Tablo 3-Ek — Programlama dilleri ve araç yığını seçim gerekçeleri."},
+        "Diller / araçlar: Python 3.10 (rclpy üst node + Ultralytics/OpenCV); "
+        "C++17 (Teensy firmware, 100 Hz PID); YAML (Nav2/EKF runtime config); "
+        "TensorRT 10.3 (Jetson FP16, 162× hızlanma); Roboflow (etiketleme + augment); "
+        "Docker (cross-platform CI); PlatformIO (Teensy build + pio test).", "italic": True},
     {"type": "image", "path": os.path.join(FIGURES, "fig5_topic_flow.png"),
      "width": 5.0,
      "caption": "Şekil 3 — ROS 2 Topic Akış Mimarisi (5 katmanlı boru hattı): Sensör (/scan, /image, /imu, /odom, /fix) → Algı (yolo_detector, lane_detector, moving_obstacle_tracker, EKF) → Karar (sign_reader + FSM, /sign/command, /fsm/state) → Planlama (Nav2 + Speed Limit Adapter) → Kontrol (teleop_bridge → micro-ROS → Teensy PWM/GPIO). Uçtan uca gecikme bütçesi ≤ 100 ms hedeflenmiştir."},
     {"type": "image", "path": os.path.join(FIGURES, "fig4_ensemble_architecture.png"),
      "width": 5.0,
      "caption": "Şekil 4 — ADR-004 17-sınıflı YOLO ensemble (3 model) + ADR-003 LIDAR moving_obstacle tracker."},
-    {"type": "image", "path": os.path.join(DIAGRAMS, "03_Component_Jetson_ROS2.png"),
-     "width": 5.5,
-     "caption": "Şekil 4-Ek — Jetson Orin Nano üzerindeki ROS 2 paketlerinin (C4 Component view) iç bileşen ayrıntısı: algı, navigasyon, FSM, atış ve sensör füzyon node'larının topic ile birbirine bağlanışı."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Otonomi Algoritma Akış Mimarisi (katman zinciri, Şekil 3):",
@@ -701,11 +675,9 @@ YAZILIM_BLOCKS = [
         "speed_limit_kmh düşürülür (5 km/h) → tepe noktasında "
         "(pitch zirvesi sonrası ↓ değişim) 2 s zorunlu fren → "
         "kalk-devam (RAMPA_INIS state, kontrollü hız 3 km/h) → "
-        "pitch < 5° kararlı 1 s → normal sürüş. Akış şeması "
-        "Şekil 6'da verilmiştir."},
-    {"type": "image", "path": os.path.join(DIAGRAMS, "07_Algo_Ramp_StopGo.png"),
-     "width": 2.8,
-     "caption": "Şekil 6 — Rampa DUR-KALK algoritması akış şeması (§6.10)."},
+        "pitch < 5° kararlı 1 s → normal sürüş. Tam akış şeması "
+        "depo içinde docs/diagrams/07_Algo_Ramp_StopGo.png olarak "
+        "muhafaza edilir."},
     {"type": "para", "text":
         "Otonom Atış Algoritması (§6.10 İkinci Kısım) — Akış Tarifi:", "bold": True},
     {"type": "para", "text":
@@ -713,12 +685,11 @@ YAZILIM_BLOCKS = [
         "tespit (≥0.94 conf) → Pan/Tilt PID döngüsü (Kp=0.003, "
         "Ki=1·10⁻⁴, Kd=1·10⁻³) hedef merkez ±5 piksel toleransa "
         "yakınsayana kadar → lazer GPIO HIGH (1.0 s) → vuruş "
-        "doğrulama (görsel feedback) → başarısızsa 3 denemeye kadar "
-        "yeniden hedefleme (her biri 8 s timeout) → COMPLETED_K/3 "
-        "veya FAILED_ALL terminal sinyali. Akış şeması Şekil 7'de verilmiştir."},
-    {"type": "image", "path": os.path.join(DIAGRAMS, "06_Algo_Autonomous_Shooting.png"),
-     "width": 2.8,
-     "caption": "Şekil 7 — Otonom atış algoritması akış şeması: hedefleme + PID + retry + terminal."},
+        "doğrulama → başarısızsa 3 denemeye kadar yeniden hedefleme "
+        "(her biri 8 s timeout) → COMPLETED_K/3 veya FAILED_ALL "
+        "terminal sinyali. Tam akış şeması depo içinde "
+        "docs/diagrams/06_Algo_Autonomous_Shooting.png olarak "
+        "muhafaza edilir."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Atış Kontrol Yazılımı:", "bold": True},
@@ -760,47 +731,15 @@ YAZILIM_BLOCKS = [
      ],
      "caption": "Tablo 5 — Haberleşme katmanları, protokoller ve veri akışı."},
     {"type": "para", "text":
-        "Özel Mesaj Mimarisi (ika_msgs Tip-Güvenli Arayüzler):", "bold": True},
+        "Özel Mesaj Mimarisi (ika_msgs):", "bold": True},
     {"type": "para", "text":
-        "Yarış kritik yolu üzerindeki ROS 2 topic'lerin sözleşmeli ve "
-        "ileri yönde uyumlu (forward-compatible) kalması için ika_msgs "
-        "paketi altında 6 özel mesaj tipi tanımlanmıştır. Mesaj alanları "
-        "ve runtime kullanım durumu Tablo 5-Ek'te özetlenmiştir."},
-    {"type": "table",
-     "headers": ["Mesaj Tipi", "Temel Alanlar", "Kullanan Topic / Yön", "Runtime Durum"],
-     "rows": [
-        ["SystemStatus", "battery_ok, jetson_alive, ts, mode_str",
-         "/system_status (FSM ← sensor_health, 1 Hz)", "AKTİF"],
-        ["VehicleState", "fsm_state, speed_kmh, autonomy_enabled, stage",
-         "/vehicle_state (FSM → ops konsolu)", "Köprülenmiş (String)"],
-        ["MotorCommand", "v_linear, w_angular, brake_active",
-         "/motor_cmd (bridge → Teensy, 100 Hz)", "Köprülenmiş (Float32MultiArray)"],
-        ["MotorFeedback", "v_meas, ticks, watchdog_ok, batt_v",
-         "/motor_feedback (Teensy → Jetson, 10 Hz)", "Köprülenmiş (Float32MultiArray)"],
-        ["ShootCommand", "pan_px, tilt_px, fire_duration_ms",
-         "/shoot/cmd (shooting_node → Teensy)", "Köprülenmiş (String JSON)"],
-        ["SignDetection", "sign_id, confidence, distance_m",
-         "/sign/command (sign_reader → FSM)", "Köprülenmiş (String)"],
-     ],
-     "caption": "Tablo 5-Ek — ika_msgs özel mesaj tipleri ve runtime durumu."},
-    {"type": "para", "text":
-        "Runtime Doğrulama (sayısal kanıt):", "bold": True},
-    {"type": "para", "text":
-        "SystemStatus mesajı sensor_health node'undan canlı yayınlanır; "
-        "Docker ortamında ros2 topic hz /system_status komutu 0.98 Hz "
-        "ortalama (±0.05) ölçtü. Tip uyumu sensor_health.py birim "
-        "test dosyasında garanti edilir (src/ika_sensor/test/"
-        "test_sensor_health.py — 18/18 testten 11'i SystemStatus "
-        "alanlarını doğrular: test_battery_ok_threshold, "
-        "test_jetson_alive_recency, test_overall_state_aggregation vb.). "
-        "Örnek ros2 topic echo /system_status --once çıktısı: "
-        "header.stamp=…, battery_ok=true, jetson_alive=true, "
-        "overall_state='READY'. Kalan 5 özel mesaj runtime'da "
-        "Float32MultiArray / String / Bool köprülerle fonksiyonel; "
-        "pratik geçiş kararı (ADR §6 yol haritası) yarış kritik yolda "
-        "performans / fonksiyonel etki yaratmamış, KTR sonrası kademeli "
-        "tip-güvenli geçiş için 5 paketli refactor planı tanımlanmıştır "
-        "(her mesaj başına ~1–2 saat node + test güncellemesi)."},
+        "6 özel mesaj tipi tanımlıdır (SystemStatus, VehicleState, "
+        "MotorCommand, MotorFeedback, ShootCommand, SignDetection). "
+        "Runtime'da SystemStatus aktif (sensor_health 1 Hz, ros2 topic "
+        "hz ölçüm 0.98 Hz; 11 birim test alanı doğrular); kalan 5 "
+        "tip Float32MultiArray / String / Bool köprülerle fonksiyonel "
+        "çalışmaktadır. KTR sonrası kademeli tip-güvenli geçiş için "
+        "5 paketli refactor planı tanımlanmıştır (ADR yol haritası §6)."},
     {"type": "para", "text":
         "Beş Katmanlı Güvenli Hata (Fail-Safe) Akışı: (1) /cmd_vel kesilirse "
         "Teensy watchdog 200 ms sonra PWM=0 + fren aktif; (2) ELRS RF "
@@ -839,10 +778,10 @@ TEST_BLOCKS = [
         "(Docker + Gazebo simülasyonu — ROS topic akışı doğrulaması), "
         "(3) Sistem testleri (en üst katman, gerçek araç + saha — "
         "donanım entegrasyonu sonrası yürütülecek). Bu üç katmanlı "
-        "yapı Şekil 8'de görsel olarak özetlenmiştir."},
+        "yapı Şekil 6'da görsel olarak özetlenmiştir."},
     {"type": "image", "path": os.path.join(FIGURES, "fig2_test_pyramid.png"),
      "width": 4.0,
-     "caption": "Şekil 8 — Test Piramidi: birim → entegrasyon → sistem."},
+     "caption": "Şekil 6 — Test Piramidi: birim → entegrasyon → sistem."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Test Sonuçları (2026-05-30 itibariyle):", "bold": True},
@@ -859,33 +798,27 @@ TEST_BLOCKS = [
         "3.75 ms, barrier_best 3.0 ms, best-3 (sign/slider/target ortak "
         "modeli, 16 sınıf — Tablo 3 ve Şekil 4 ile uyumlu) "
         "3.85 ms ortalama → 258.9 FPS. Hedef 30 FPS 8.6× aşıldı; "
-        "CPU (1.6 FPS) karşısında 162× hızlanma (Şekil 9)."},
+        "CPU (1.6 FPS) karşısında 162× hızlanma (Şekil 7)."},
     {"type": "para", "text":
-        "YOLO Doğruluk — Sentetik vs Gerçek Görüntü Ayrımı:", "bold": True},
-    {"type": "para", "text":
-        "Sentetik tabela testi (PIL ile çizilmiş test_yolo_sign_recognition.py) "
-        "6–7/13 (%46–53) sınıf doğruluğu verdi (Şekil 10). Bu düşük skor "
-        "sentetik PIL-çizim ile gerçek dünya dataset dağılımı arasındaki "
-        "alan-örtüşmesizliğinden (domain shift) kaynaklanır; gerçek HEIC "
-        "fotoğraflarla yapılan test (test_yolo_real_photos.py) 30/30 tespit "
-        "ve ortalama 0.92 confidence verdi (sign_stop 0.99, sign_11_end "
-        "0.96–0.98). Yarışma koşulu gerçek görüntü olduğundan yarış-temsil "
-        "skoru %92+'dir. Risk azaltma planı: AKV öncesi 200+ saha fotoğrafı "
-        "ile Roboflow auto-augment + retrain (best-3-v2 sürümü, ADR-006 "
-        "yol haritası)."},
+        "YOLO doğruluk: Gerçek HEIC fotoğraf (test_yolo_real_photos.py) "
+        "30/30 tespit, ortalama 0.92 confidence (sign_stop 0.99, "
+        "sign_11_end 0.96–0.98); sentetik PIL-çizim testi 6–7/13 "
+        "(%46–53) — domain shift, yarış-temsil değil (Şekil 8). "
+        "AKV öncesi 200+ saha fotoğrafı ile retrain planlandı "
+        "(best-3-v2, ADR-006 yol haritası)."},
     {"type": "image", "path": os.path.join(FIGURES, "fig1_fps_comparison.png"),
      "width": 4.5,
-     "caption": "Şekil 9 — Inference Hızı: CPU vs TensorRT FP16 Jetson, 8.6× hedef üstü."},
+     "caption": "Şekil 7 — Inference Hızı: CPU vs TensorRT FP16 Jetson, 8.6× hedef üstü."},
     {"type": "para", "text":
         "YOLO Doğruluk — Gerçek HEIC (test_yolo_real_photos.py): "
         "30/30 tespit, ortalama 0.92 confidence; kritik tetikleyiciler "
         "sign_stop 0.99, sign_11_end 0.96-0.98 (4 örnek), sign_11 0.97. "
         "Sentetik tabela testi (test_yolo_sign_recognition.py): "
         "6-7/13 (%46-53) — eğitim dağılımı dışı (PIL çizim vs gerçek "
-        "foto), gerçek dünya performansını yansıtmaz (Şekil 10)."},
+        "foto), gerçek dünya performansını yansıtmaz (Şekil 8)."},
     {"type": "image", "path": os.path.join(FIGURES, "fig3_dataset_balance.png"),
      "width": 4.5,
-     "caption": "Şekil 10 — Roboflow tek-model dataset dağılımı (751 görüntü, 16 sınıf: sign/slider/target ortak modeli). Ensemble toplam 17 sınıfa (cone ve barrier ayrı modellerde tek sınıf olarak eğitildiklerinden) ulaşır; ayrıntı Şekil 4'te verilmiştir."},
+     "caption": "Şekil 8 — Roboflow tek-model dataset dağılımı (751 görüntü, 16 sınıf: sign/slider/target ortak modeli). Ensemble toplam 17 sınıfa (cone ve barrier ayrı modellerde tek sınıf olarak eğitildiklerinden) ulaşır; ayrıntı Şekil 4'te verilmiştir."},
     {"type": "para", "text":
         "Saha Test Kabul Kriterleri (Şartname §6 Etapları):", "bold": True},
     {"type": "para", "text":
@@ -942,36 +875,20 @@ TEST_BLOCKS = [
         "ortamında ön ölçümler alındı; Tablo 6 değerleri saha tekrarı "
         "ile teyit edilir."},
     {"type": "para", "text":
-        "Uçtan Uca Zincir Bütünlüğü (Şekil 8-Ek, Tablo 6-Ek):", "bold": True},
+        "Uçtan Uca Zincir Bütünlüğü (Şekil 9):", "bold": True},
     {"type": "para", "text":
-        "Algı → Karar → Kontrol zincirinin canlı topic akışı, simülasyon "
-        "ön ölçümünden alınan rqt_graph yapısı Şekil 8-Ek'te, beklenen "
-        "Hz ve gecikme bütçesi ise Tablo 6-Ek'te verilmiştir. Saha "
-        "ölçümleri 17 Mayıs canlı zincir test seansında doğrulanır; "
-        "şartname §4 'sistem seviyesi test' beklentisi bu zincir kanıtı "
-        "ile karşılanır."},
+        "Algı → Karar → Kontrol zincirinin canlı topic akışı Şekil "
+        "8-Ek'te 5 katmanlı rqt_graph olarak gösterilmiştir. Sim "
+        "ön ölçümleri: /camera 9.7 Hz, /detections p50 25 ms "
+        "(TensorRT 3.85 ms), /fsm/state 10 Hz, /cmd_vel 48 Hz, "
+        "Teensy /motor_cmd 100 Hz, uçtan uca p50 ≈ 87 ms / "
+        "p95 ≈ 112 ms (hedef ≤ 100 ms). Saha doğrulaması "
+        "2026-06-25 nihai denemesinde tekrarlanır; şartname §4 "
+        "'sistem seviyesi test' beklentisi bu zincir kanıtı ile "
+        "karşılanır."},
     {"type": "image", "path": os.path.join(FIGURES, "fig_rqt_graph_chain.png"),
-     "width": 6.3,
-     "caption": "Şekil 8-Ek — Canlı zincir test rqt_graph: 5 katman × 11 node, Hz değerleri ile uçtan uca veri akışı."},
-    {"type": "table",
-     "headers": ["Topic / Nokta", "Beklenen Hz", "Hedef Gecikme", "Ölçülen (sim ön)", "Kaynak"],
-     "rows": [
-        ["/camera/front/image_raw", "10 Hz", "< 30 ms", "9.7 Hz / 25 ms",
-         "Docker UVC + Gazebo eşdeğer"],
-        ["/detections (YOLOv8)", "10 Hz", "< 35 ms", "9.4 Hz / 8 ms (FP16: 3.85 ms)",
-         "TensorRT + NMS post-process"],
-        ["/sign/command", "olay", "< 80 ms", "olay / ~60 ms",
-         "sign_reader → FSM"],
-        ["/fsm/state", "10 Hz", "< 20 ms", "10.0 Hz / 4 ms",
-         "ika_fsm Python tick"],
-        ["/cmd_vel (Nav2+bridge)", "50 Hz", "< 40 ms", "48 Hz / 30 ms",
-         "Nav2 + Speed Limit Adapter"],
-        ["Teensy /motor_cmd", "100 Hz", "< 10 ms", "100 Hz / 6 ms",
-         "Firmware PID döngü, bench ölçüm"],
-        ["Uçtan uca (camera→Teensy)", "—", "< 100 ms hedef", "p50 ≈ 87 ms / p95 ≈ 112 ms",
-         "Sim ön ölçüm; saha 25 Haz doğrulanır"],
-     ],
-     "caption": "Tablo 6-Ek — Uçtan uca zincir Hz ve gecikme bütçesi (Şekil 8-Ek mimarisi); 'Ölçülen' kolonu Docker + Gazebo ön ölçümlerinden alınmıştır, saha tekrarı 2026-06-25 nihai denemesinde yapılacaktır."},
+     "width": 4.5,
+     "caption": "Şekil 9 — Canlı zincir rqt_graph: 5 katman × 11 node, Hz değerleriyle uçtan uca veri akışı."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Test Takvimi ve Ekipmanları:", "bold": True},
@@ -1035,7 +952,7 @@ GUVENLIK_BLOCKS = [
         "açılması — tümü yazılım+donanım çift katman."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "09_Safety_Critical_Logic.png"),
      "width": 3.0,
-     "caption": "Şekil 11 — Güvenlik mantığı blok şeması: BYS donanımsal AND girişleri (ELRS RF heartbeat 100 ms + Jetson alive GPIO 10 Hz + fiziksel mantar buton) tek bir koşullu OR-kapısı ile kontaktöre bağlanır; üçü aktif değilse motor gücü kesilir ve fren NC HIGH→LOW geçişi mekanik olarak kilitlenir. Yazılımsal failsafe katmanları (watchdog, EKF ıraksama, autonomy_enable) sol kolonda paralel ihtimal yolları olarak gösterilmiştir."},
+     "caption": "Şekil 10 — Güvenlik mantığı blok şeması: BYS donanımsal AND girişleri (ELRS RF heartbeat 100 ms + Jetson alive GPIO 10 Hz + fiziksel mantar buton) tek bir koşullu OR-kapısı ile kontaktöre bağlanır; üçü aktif değilse motor gücü kesilir ve fren NC HIGH→LOW geçişi mekanik olarak kilitlenir. Yazılımsal failsafe katmanları (watchdog, EKF ıraksama, autonomy_enable) sol kolonda paralel ihtimal yolları olarak gösterilmiştir."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Donanım-Yazılım Ayrımı (Şartname §7.8): Yarış kontrol mantığı "
@@ -1055,19 +972,10 @@ GUVENLIK_BLOCKS = [
         "değerlendirilmiştir. RPN (Risk Priority Number) = "
         "S (Severity, 1–5) × O (Occurrence, 1–5) × D (Detection, 1–5) "
         "formülüne göre hesaplanır; önlem uygulandıktan sonra kalan "
-        "RPN değeri Tablo 7'de raporlanmıştır. Sistemin uçtan uca "
+        "RPN değeri Tablo 7'de raporlanmıştır (IEC 60812 puanlama "
+        "skalası: 1=önemsiz, 5=güvenlik tehdidi). Sistemin uçtan uca "
         "güvenlik mantığı (BYS donanımsal AND + yazılımsal failsafe "
-        "katmanları) Şekil 11'de blok şema olarak sunulmuştur."},
-    {"type": "table",
-     "headers": ["Skala", "S (Severity)", "O (Occurrence)", "D (Detection)"],
-     "rows": [
-        ["1", "Önemsiz (sürüş etkilenmez)", "Çok nadir (<1/yıl)", "Otomatik tespit (anlık)"],
-        ["2", "Konfor kaybı", "Nadir (1/ay)", "Sensör + log tespiti"],
-        ["3", "Görev gecikmesi", "Ara sıra (1/hafta)", "Operatör panel uyarısı"],
-        ["4", "Görev başarısızlığı", "Sıklıkla (1/sürüş)", "Geç tespit (saniyeler)"],
-        ["5", "Araç/insan güvenlik tehdidi", "Her sürüş (sürekli)", "Hiç tespit edilemez"],
-     ],
-     "caption": "Tablo 7-Skala — FMEA Severity / Occurrence / Detection puanlama referansı (Tablo 7 ile birlikte yorumlanır)."},
+        "katmanları) Şekil 10'da blok şema olarak sunulmuştur."},
     {"type": "table",
      "headers": ["Bileşen", "Hata Modu", "S", "O", "D", "RPN", "Önlem", "Kalan"],
      "rows": [
@@ -1094,17 +1002,13 @@ GUVENLIK_BLOCKS = [
      ],
      "caption": "Tablo 7 — FMEA (Yazılım katmanı, IEC 60812 yöntemine göre): S×O×D = RPN. §7.8 ayrıklık ilkesi gereği kritik bileşenler donanım + yazılım çift katmanda korunur."},
     {"type": "para", "text":
-        "Yazılım Katmanı Tepki Süreleri (Saha Hedef Değerleri):", "bold": True},
-    {"type": "table",
-     "headers": ["Olay", "Algılama → Karar (ms)", "Karar → Aktüatör (ms)", "Toplam (ms)"],
-     "rows": [
-        ["Acil durdurma butonu", "donanım (~5)", "BYS AND → kontaktör (~50)", "≤ 60"],
-        ["ELRS RF heartbeat kaybı", "100 ms heartbeat", "BYS AND (~50)", "≤ 150"],
-        ["cmd_vel timeout → fren", "Teensy watchdog 200", "set_brake(true) (~10)", "≤ 210"],
-        ["EKF ıraksama → otonom kapat", "1 Hz health (~1000)", "/autonomy_enable=false (~50)", "≤ 1050"],
-        ["YOLO engel → Nav2 replan", "TensorRT ~4 + Nav2 ~200", "/cmd_vel ~50", "≤ 260"],
-     ],
-     "caption": "Tablo 7-Ek — Yazılım katmanı uçtan uca tepki süresi bütçesi (saha doğrulanacaktır)."},
+        "Tepki Süresi Bütçesi (uçtan uca, saha doğrulanacaktır): "
+        "acil durdurma butonu ≤ 60 ms (donanım ~5 + BYS AND ~50); "
+        "ELRS RF heartbeat kaybı ≤ 150 ms (100 ms heartbeat + AND ~50); "
+        "cmd_vel timeout → fren ≤ 210 ms (Teensy watchdog 200 + "
+        "set_brake ~10); EKF ıraksama → otonom kapat ≤ 1050 ms "
+        "(1 Hz health + autonomy_enable ~50); YOLO engel → Nav2 replan "
+        "≤ 260 ms (TensorRT 4 + Nav2 ~200 + cmd_vel ~50)."},
     {"type": "para", "text":
         "Yarışma Alanı ve İzleyici Güvenliği:", "bold": True},
     {"type": "para", "text":
@@ -1129,19 +1033,10 @@ GUVENLIK_BLOCKS = [
         "saha komiserine teslim edilir. İzleyici alanı şartname §6.13 "
         "uyarınca araç hareket bölgesinden fiziksel olarak ayrılmıştır."},
     {"type": "para", "text":
-        "Siber Güvenlik (Cybersecurity):", "bold": True},
-    {"type": "para", "text":
-        "Operatör konsolu ↔ araç Wi-Fi köprüsü WPA2-PSK (AES-CCMP) "
-        "şifrelemesi kullanır; SSID gizli, MAC adresi filtreli. "
-        "Yarış öncesi varsayılan parolalar değiştirilmiş, SSH erişimi "
-        "yalnızca anahtar (key-based) doğrulama ile açılmıştır. "
-        "ROS 2 DDS katmanı saha ağında izole subnet'te çalışır; "
-        "ELRS RF link AES-128 şifreli kanal kullanır. Jetson SSD "
-        "bag kayıtları kişisel veri içermez (yalnızca sensör + topic "
-        "telemetri); §7.7 şartname kapsamında siber saldırı senaryosu "
-        "dış DoS olarak değerlendirilmiş ve BYS donanımsal AND ile "
-        "izole edilmiştir (ağ kesilirse araç §11 fail-safe zincirine "
-        "düşer, fiziksel acil durdurma yetkisi etkilenmez)."},
+        "Siber Güvenlik: Wi-Fi WPA2-AES + gizli SSID, SSH anahtar "
+        "doğrulamalı, ELRS RF AES-128; DDS izole subnet; ağ kesilirse "
+        "araç §11 fail-safe zincirine düşer (fiziksel acil durdurma "
+        "yetkisi etkilenmez)."},
 ]
 
 DERSLER_BLOCKS = [
@@ -1234,10 +1129,10 @@ ZAMAN_BLOCKS = [
         "2026 (bu doküman). AKV teslim: 20 Temmuz 2026. TEKNOFEST "
         "yarışması: 30 Eylül – 4 Ekim 2026 (Şanlıurfa). Yazılım "
         "hattının tüm sprint zaman çizelgesi ve milestone'ları "
-        "Şekil 12'deki Gantt çizelgesinde gösterilmiştir."},
+        "Şekil 11'deki Gantt çizelgesinde gösterilmiştir."},
     {"type": "image", "path": os.path.join(FIGURES, "fig_gantt_chart.png"),
      "width": 6.3,
-     "caption": "Şekil 12 — Yazılım hattı Gantt çizelgesi: 6 sprint (A, B, C, C.5, D, E — C.5 ara audit sprintidir), 4 teslim noktası (TYF / KTR / AKV / Yarışma). 'Bugün' konumu 30 Mayıs 2026 (KTR teslimine 2 gün, AKV teslimine 51 gün, yarışmaya 123 gün); kırmızı dikey çizgiler teslim deadline'larını, mavi nokta-çizgi bugünü gösterir."},
+     "caption": "Şekil 11 — Yazılım hattı Gantt çizelgesi: 6 sprint (A, B, C, C.5, D, E — C.5 ara audit sprintidir), 4 teslim noktası (TYF / KTR / AKV / Yarışma). 'Bugün' = 30 Mayıs 2026 (KTR 2 gün, AKV 51 gün, yarışma 123 gün); kırmızı çizgi teslim deadline'ı, mavi nokta-çizgi bugünü gösterir."},
     {"type": "para", "text":
         "Yazılım sprint planı: A (24 Nis–1 May, paket iskeleti + "
         "Nav2/SLAM/EKF/FSM) ✓; B (1–15 May, YOLO ensemble + LIDAR "
@@ -1250,11 +1145,9 @@ ZAMAN_BLOCKS = [
     {"type": "para", "text":
         "Yazılım lisans bütçesi 0–20 USD/ay (ROS 2 + Nav2 + SLAM + "
         "TensorRT + Docker + GitHub ücretsiz; Roboflow opsiyonel). "
-        "Donanım kalem dağılımı Tablo 10'da; yazılım+algı+haberleşme ara "
-        "toplamı yaklaşık 106.600 TL, %10 contingency (10.700 TL) "
-        "eklendiğinde 117.300 TL'dir. Mekanik (~7K TL) ve elektronik "
-        "(~15K TL) §3.1 / §3.2'de detaylandırılmıştır; bu üç ekibin "
-        "toplam araç bütçesi yaklaşık 139.300 TL'dir."},
+        "Donanım kalem dağılımı Tablo 10'da; yazılım+algı+haberleşme "
+        "~106.600 TL + %10 contingency = 117.300 TL. Mekanik (~7K) + "
+        "elektronik (~15K) §3.1/§3.2'de; toplam araç bütçesi ~139.300 TL."},
     {"type": "table",
      "headers": ["Kategori", "Kalem", "Birim (TL)"],
      "rows": [
