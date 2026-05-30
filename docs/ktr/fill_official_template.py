@@ -553,90 +553,60 @@ GUVENLIK_BLOCKS = [
     {"type": "para", "text":
         "Yazılımsal Güvenlik Katmanı (Bu KTR'de odaklandığımız tarafı):", "bold": True},
     {"type": "para", "text":
-        "2026-05-16 Derin Yazılım Audit Sonrası 5 Kritik P0 Güvenlik "
-        "Kapanışı (audit_2026-05-16.md):", "bold": True},
+        "2026-05-16 Audit 5 Kritik P0 Güvenlik Kapanışı "
+        "(audit_2026-05-16.md):", "bold": True},
     {"type": "para", "text":
-        "(1) Brake Release: Teensy boot'ta fren AKTİF (fail-safe). "
-        "FSM MOVING_STATES (MANUEL_MOD/YARI/TAM_OTONOM/SERIT_TAKIP/"
-        "HIZLANMA/TABELA_OKUMA) state-girişinde brake=False; "
-        "STOPPED_STATES (BASLANGIC/BEKLEME/ACIL/YARIS_TAMAMLANDI/"
-        "ATIS_MODU) brake=True. RAMPA + ENGEL özel handler. Önceden "
-        "drive state'lerinde brake release yoktu; komut akıyor ama "
-        "araç hareket etmeme riski vardı."},
-    {"type": "para", "text":
+        "(1) Brake Release: Teensy boot brake AKTİF (fail-safe). FSM "
+        "MOVING_STATES (MANUEL/YARI/TAM_OTONOM/SERIT/HIZLANMA/TABELA) "
+        "state-girişinde brake=False; STOPPED_STATES (BASLANGIC/BEKLEME/"
+        "ACIL/YARIS_TAMAMLANDI/ATIS) brake=True; RAMPA+ENGEL özel handler. "
+        "Önceden drive state'lerde brake release yoktu — komut akıyor "
+        "ama araç hareketsiz kalma riski vardı. "
         "(2) Watchdog Maskeleme Önlemi: teleop_bridge timeout sonrası "
-        "[0,0] yayınlamayı bıraktı (önceden Teensy last_cmd_time'i "
-        "tazeliyordu, donanım watchdog hiç tetiklenmiyordu). cmd_vel "
-        "kesilirse bridge yayını keser → Teensy 200 ms WATCHDOG_TIMEOUT_MS "
-        "sonrası set_brake(true). §11 'cmd_vel kesilirse Teensy frenler' "
-        "iddiası bu sözleşme ile fiilen geçerli."},
+        "[0,0] yayını durduruldu (önceden Teensy last_cmd_time'i "
+        "tazeliyordu). cmd_vel kesilirse Teensy 200 ms WATCHDOG_TIMEOUT_MS "
+        "sonrası set_brake(true) — §11 iddiası fiilen geçerli. "
+        "(3) /motor_cmd Çift Katman: Python math.isfinite NaN/Inf reddi "
+        "(last_cmd_time tazelenmez) + Teensy size/NULL/NaN/"
+        "MOTOR_CMD_MAX_ABS_MPS reject_motor_cmd_fail_safe (hız=0 + "
+        "watchdog=false + brake aktif). "
+        "(4) Lazer Fail-Safe: shooting_node _fire_supervisor 20 Hz "
+        "bağımsız timer (kameradan ayrı); laser_duration+0.2 s aşımında "
+        "_end_fire(False). Firmware LASER_MAX_ON_MS donanım watchdog "
+        "(M.Emin) görev listesinde. "
+        "(5) Frame Mismatch: yolo_detector + lane_detector PointCloud2 "
+        "frame_id 'camera_link' → 'camera_front_link' (URDF uyumu); "
+        "Nav2 obstacle_layer sessiz drop sorunu kapandı; "
+        "sensor_transforms.yaml hizalandı."},
     {"type": "para", "text":
-        "(3) /motor_cmd Çift Katman Validation: Python (teleop_bridge) "
-        "math.isfinite NaN/Inf reddi, last_cmd_time tazelenmez. Teensy "
-        "(main.cpp) size!=2, NULL, NaN/Inf veya MOTOR_CMD_MAX_ABS_MPS "
-        "aşımı → reject_motor_cmd_fail_safe(): hız=0, watchdog=false, "
-        "brake aktif. Bozuk mesaj artık watchdog'u besleyemez."},
-    {"type": "para", "text":
-        "(4) Lazer Fail-Safe Supervisor (İki Katmanlı): shooting_node "
-        "_fire_supervisor 20 Hz bağımsız timer (kamera frame'inden "
-        "ayrı) — laser_duration+0.2 s tolerans aşılırsa zorla "
-        "_end_fire(False). Kamera callback durması lazer HIGH'da "
-        "kalmasına yol açamaz. Firmware LASER_MAX_ON_MS donanım "
-        "watchdog (M.Emin) geliştirme listesinde."},
-    {"type": "para", "text":
-        "(5) Frame Mismatch Düzeltmesi: yolo_detector + lane_detector "
-        "PointCloud2 frame_id 'camera_link' → 'camera_front_link' "
-        "(URDF uyumu). Önceden Nav2 obstacle_layer cloud'ları sessizce "
-        "düşürüyordu (Message Filter dropping); sensor_transforms.yaml "
-        "anahtar adı da hizalandı."},
-    {"type": "para", "text":
-        "Diğer Yazılım Emniyet Mekanizmaları:", "bold": True},
-    {"type": "para", "text":
-        "Watchdog (Teensy 200 ms): /motor_cmd yenilenmezse PWM=0 + fren "
-        "aktif + LED uyarı. /cmd_vel kesilirse teleop_bridge "
-        "/motor_cmd yayınını durdurur — aynı watchdog yolu devreye girer."},
-    {"type": "para", "text":
-        "EKF Divergence: robot_localization /odometry/filtered "
-        "pose.covariance > 1.0 m² veya yaw_cov > 0.5 rad² → "
-        "sensor_health /autonomy_enable=false; FSM BEKLEME_IDLE'a düşer."},
-    {"type": "para", "text":
-        "Sensor Health Monitor (sensor_health.py, 1 Hz DiagnosticArray, "
-        "11 status): 7 sensör + EKF + motor_feedback + battery + overall; "
-        "her birinde frequency_hz / expected_hz / min_hz / topic. "
-        "Motor: /motor_feedback Float32MultiArray[5] watchdog_ok + recency. "
-        "Battery: payload v1 BMS donanım koruma varsayımı, payload v2 "
-        "(6 alan) geldiğinde gerçek voltaj eşiği. Konsolide /system_status "
-        "(ika_msgs/SystemStatus) → Foxglove/GCS + FSM BATTERY/CONNECTION "
-        "kaynağı."},
-    {"type": "para", "text":
-        "Hız Limiti (TYF §4.3 m.11): FSM /fsm/speed_limit_kmh Float32 "
-        "→ Nav2 Speed Limit Adapter runtime max_velocity. Hız tabelası "
-        "YOLO ensemble'da yok (dataset eğitilmedi), altyapı korundu."},
-    {"type": "para", "text":
-        "Otonom Disable Tetikleyicileri: (1) EKF divergence, (2) ELRS RF "
-        "kaybı → manuel mod, (3) Acil buton, (4) /autonomy_enable=false, "
-        "(5) BYS donanımsal AND açılması. Tümü yazılım + donanım çift "
-        "katman."},
+        "Diğer Yazılım Emniyet Mekanizmaları: Watchdog (Teensy 200 ms) "
+        "/motor_cmd yenilenmezse PWM=0 + fren + LED; /cmd_vel kesilirse "
+        "teleop_bridge yayını durur, aynı yol tetiklenir. EKF Divergence: "
+        "/odometry/filtered pose_cov>1.0 m² veya yaw_cov>0.5 rad² → "
+        "sensor_health /autonomy_enable=false → FSM BEKLEME_IDLE. "
+        "Sensor Health (sensor_health.py, 1 Hz DiagnosticArray, 11 status: "
+        "7 sensör + EKF + motor + battery + overall); motor "
+        "/motor_feedback Float32MultiArray[5] watchdog_ok+recency, "
+        "battery payload v1 BMS koruma → v2 gerçek voltaj eşiği. "
+        "Konsolide /system_status → Foxglove/GCS + FSM "
+        "BATTERY/CONNECTION kaynağı. Hız Limiti (TYF §4.3 m.11): FSM "
+        "/fsm/speed_limit_kmh → Nav2 Speed Limit Adapter runtime "
+        "max_velocity (hız tabelası eğitilmedi, altyapı korundu). "
+        "Otonom Disable: (1) EKF divergence, (2) ELRS RF kaybı→manuel, "
+        "(3) Acil buton, (4) /autonomy_enable=false, (5) BYS AND "
+        "açılması — tümü yazılım+donanım çift katman."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "09_Safety_Critical_Logic.png"),
      "width": 6.5,
      "caption": "Şekil 9 — Güvenlik Mantığı: BYS AND (RF + Jetson sağlık + buton) + yazılımsal failsafe."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
-        "Donanım-Yazılım Ayrımı (Şartname Gereği):", "bold": True},
-    {"type": "para", "text":
-        "Yarış kontrol mantığı (FSM, Nav2, YOLO inference) Jetson "
-        "Orin Nano üzerinde Linux + ROS 2 Humble ile koşar. Emniyet "
-        "işlevleri (BYS donanımsal AND, fren GPIO, watchdog) Teensy "
-        "4.1 üzerinde C++ ile bağımsız çalışır. İki sistem farklı "
-        "işlemcide olduğu için bir tarafın çökmesi diğerini "
-        "etkilemez — Jetson çökerse Teensy hala fren komutunu "
-        "uygulayabilir, Teensy çökerse BYS RF heartbeat kesilir ve "
-        "donanımsal kontaktör güç keser."},
-    {"type": "para", "text":
-        "Not: Donanımsal güvenlik bileşenleri (BMS, sigorta, mantar "
-        "buton kablajlama, EMC önlemleri) elektronik ekibin "
-        "sorumluluğundadır ve bu KTR'nin §3.2 bölümünde elektronik "
-        "ekip tarafından detaylandırılacaktır."},
+        "Donanım-Yazılım Ayrımı (Şartname §7.8): Yarış kontrol mantığı "
+        "(FSM/Nav2/YOLO) Jetson (Linux + ROS 2 Humble); emniyet "
+        "işlevleri (BYS AND, fren GPIO, watchdog) Teensy 4.1 (C++) "
+        "bağımsız. Jetson çökerse Teensy fren uygular; Teensy çökerse "
+        "BYS RF heartbeat kesilir, kontaktör güç keser. Not: Donanımsal "
+        "güvenlik (BMS, sigorta, mantar buton, EMC) §3.2'de elektronik "
+        "ekip tarafından detaylandırılır."},
 ]
 
 DERSLER_BLOCKS = [
