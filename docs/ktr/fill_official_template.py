@@ -38,7 +38,9 @@ TEMPLATE = next((p for p in _template_candidates if os.path.exists(p)), _templat
 OUTPUT = os.path.join(REPO, "docs/ktr/output/KTR_2026_TEKNOFEST_yazilim_dolu.docx")
 FIGURES = os.path.join(REPO, "docs/ktr/figures")
 DIAGRAMS = os.path.join(REPO, "docs/diagrams")
-CAD = os.path.join(REPO, "dökümanlar/İKA-2/Mekanik ve Tasarım")
+# CAD görsel klasörü — mekanik ekip sorumluluğu; KTR teslim öncesi
+# Şekil 2 image bloğu olarak SISTEM_BLOCKS'a mekanik ekip ekleyecek.
+CAD = os.path.join(REPO, "dökümanlar/İKA-2/Mekanik ve Tasarım")  # noqa: F841
 
 
 def find_heading(doc, text_starts_with):
@@ -535,11 +537,10 @@ SISTEM_BLOCKS = [
         "modellenmiştir. Çift A-kol süspansiyon, dört çekişli tahrik, "
         "atış tareti ve sızdırmaz elektronik kompartımanı Şekil 2'deki "
         "bütünleşik 3-boyutlu CAD görselinde işaretlenmiştir."},
-    {"type": "image", "path": os.path.join(CAD, "Tasarım-1.png"),
-     "width": 4.5,
-     "caption": "Şekil 2 — İKA 2026 bütünleşik 3-boyutlu CAD modeli (izometrik görünüm): "
-                "iki katmanlı şasi, çift A-kol süspansiyon, dört çekişli tahrik düzeni, "
-                "sızdırmaz elektronik kompartmanı ve atış tareti yerleşim referansı."},
+    {"type": "para", "text":
+        "[Şekil 2 — Aracın bütünleşik 3-boyutlu CAD modeli: mekanik "
+        "ekip tarafından KTR teslim öncesi son render bu konuma "
+        "eklenecektir.]", "italic": True},
     {"type": "para", "text":
         "Mekanik tasarımın detayları §3.1, elektronik tasarımın detayları "
         "§3.2 ve yazılım/algoritma/haberleşme mimarisinin detayları §3.3 "
