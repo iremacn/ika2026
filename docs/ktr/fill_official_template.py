@@ -197,67 +197,107 @@ def remove_paragraphs_until_next_heading(doc, after_idx):
 
 
 def _cleanup_mekanik_elektronik_placeholders(doc):
-    """§3.1 Mekanik ve §3.2 Elektronik alt-başlıklarının altındaki şablon
-    placeholder metnini sil, yerine kompakt yer tutucu paragraf koy.
-
-    §3.1 başlığını bul, §3.3 başlığına kadar tüm paragrafları sil; ardından
-    §3.1 başlığının ARDINA tek kompakt not paragrafı insert et. §3.1 altı
-    alt başlıklar (3.1.1, 3.1.2 vb.) sablonda 10 paragraf + boş Caption
-    yığını oluşturur — temizlenince ~3-4 sayfa kazanılır.
+    """§3.1 Mekanik ve §3.2 Elektronik başlıklarını KORUR, sadece şablon
+    placeholder metnini (3.1.1, 3.1.2 vb. alt başlıklar + bos teknik
+    özellik tablosu) siler. §3.1 ve §3.2 başlıklarının altına ayrı ayrı
+    kompakt yer-tutucu paragraf insert eder ki mekanik/elektronik ekip
+    bunu kendi içeriğiyle değiştirebilsin.
     """
     paragraphs = doc.paragraphs
     mech_idx = None
+    elek_idx = None
     yaz_idx = None
     for i, p in enumerate(paragraphs):
         t = p.text.strip()
         if t.startswith("3.1.") and "Mekanik" in t and mech_idx is None:
             mech_idx = i
+        if t.startswith("3.2.") and "Elektronik" in t and elek_idx is None:
+            elek_idx = i
         if t.startswith("3.3.") and "Yazılım" in t:
             yaz_idx = i
             break
     if mech_idx is None or yaz_idx is None:
         return
-    # Sil: §3.1 sonrası, §3.3 öncesi tüm paragraflar + tablolar
-    to_remove = []
-    for i in range(mech_idx + 1, yaz_idx):
-        to_remove.append(paragraphs[i])
-    for p in to_remove:
-        try:
-            p._element.getparent().remove(p._element)
-        except (ValueError, AttributeError):
-            pass
 
-    # Aradaki tabloları da sil (mekanik araç teknik özellik tablosu - boş)
-    # Tablo elementlerini §3.1 ile §3.3 başlığı arası bulup kaldır
-    body = doc.element.body
-    mech_p = doc.paragraphs[mech_idx]._element
-    # §3.3 yeniden bulundu (paragraphs listesi değişmiş olabilir)
-    for p in doc.paragraphs:
-        if p.text.strip().startswith("3.3.") and "Yazılım" in p.text:
-            yaz_p_element = p._element
-            break
-    else:
-        yaz_p_element = None
-    if yaz_p_element is not None:
-        # Mech ile Yazılım arasındaki tüm <w:tbl> elemanlarını sil
-        sib = mech_p.getnext()
-        while sib is not None and sib is not yaz_p_element:
+    # Aralıkları bul: §3.1 sonrası → §3.2 öncesi (mekanik placeholder),
+    #                 §3.2 sonrası → §3.3 öncesi (elektronik placeholder)
+    mech_end = elek_idx if elek_idx is not None else yaz_idx
+    elek_end = yaz_idx
+
+    # Mekanik bölümü temizle (§3.1 ile §3.2 arası): paragraflar + tablolar
+    def _clear_range(start_idx, stop_idx):
+        # Stop'tan önce kalan paragraflari sil; başlıkları (§3.x) atla
+        for p in list(doc.paragraphs[start_idx + 1: stop_idx]):
+            try:
+                p._element.getparent().remove(p._element)
+            except (ValueError, AttributeError):
+                pass
+
+    def _clear_tables_between(start_para, stop_para):
+        sib = start_para._element.getnext()
+        while sib is not None and sib is not stop_para._element:
             nxt = sib.getnext()
             if sib.tag.endswith("}tbl"):
                 sib.getparent().remove(sib)
             sib = nxt
 
-    # §3.1 başlığının ardına kompakt not insert et
-    note = insert_paragraph_after(
-        doc.paragraphs[mech_idx],
-        "Bu bölümün §3.1 (Mekanik Tasarım) ve §3.2 (Elektronik Tasarım) "
-        "alt başlıkları, sırasıyla mekanik ekip ve elektronik ekip "
-        "tarafından KTR teslimine kadar son haliyle tamamlanmaktadır. "
-        "Yazılım ekibinin sorumluluğu olan algoritma, mimari, haberleşme, "
-        "test ve emniyet katmanı §3.3'ten itibaren detaylandırılmıştır.",
+    # Sirayla temizle. Her temizleme sonrasi paragraf indexleri kayar.
+    # Önce mekanik bloğunu sil → indexleri yeniden bul → elektronik bloğunu sil.
+    # En güvenli yöntem: paragraf objelerine referans tutup _element üzerinden sil.
+
+    paragraphs = doc.paragraphs
+    mech_p = paragraphs[mech_idx]
+    elek_p = paragraphs[elek_idx] if elek_idx is not None else None
+    yaz_p = paragraphs[yaz_idx]
+
+    # 1) Mekanik bölümünü temizle: §3.1 başlığından sonra, §3.2 (varsa) /
+    #    §3.3 başlığına kadar olan paragraflar ve tablolar
+    if elek_p is not None:
+        # Mekanik aralığı: mech_p.next ... elek_p (haric)
+        sib = mech_p._element.getnext()
+        while sib is not None and sib is not elek_p._element:
+            nxt = sib.getnext()
+            sib.getparent().remove(sib)
+            sib = nxt
+        # Elektronik aralığı: elek_p.next ... yaz_p (haric)
+        sib = elek_p._element.getnext()
+        while sib is not None and sib is not yaz_p._element:
+            nxt = sib.getnext()
+            sib.getparent().remove(sib)
+            sib = nxt
+    else:
+        # §3.2 yoksa §3.1 ile §3.3 arasını temizle
+        sib = mech_p._element.getnext()
+        while sib is not None and sib is not yaz_p._element:
+            nxt = sib.getnext()
+            sib.getparent().remove(sib)
+            sib = nxt
+
+    # Yer tutucu notları insert et: §3.1 sonrasına mekanik notu, §3.2 sonrasına
+    # elektronik notu. Heading'ler korunduğu için jüri başlık hiyerarşisini
+    # görür; ekipler kendi içeriklerini bu yer tutucuların yerine ekler.
+    mech_note = insert_paragraph_after(
+        mech_p,
+        "[Mekanik ekip tarafından KTR teslimine kadar tamamlanacaktır: "
+        "3.1.1 Komponent mühendislik hesaplamaları (5 puan), 3.1.2 "
+        "Malzemeler (2 puan), 3.1.3 Üretim yöntemleri (4 puan), 3.1.4 "
+        "Fiziksel özellikler (2 puan), 3.1.5 Platform mühendislik "
+        "hesaplamaları (5 puan).]",
     )
-    for run in note.runs:
+    for run in mech_note.runs:
         run.italic = True
+
+    if elek_p is not None:
+        # elek_p hala geçerli — onun ardına insert et
+        elek_note = insert_paragraph_after(
+            elek_p,
+            "[Elektronik ekip tarafından KTR teslimine kadar "
+            "tamamlanacaktır: güç ağacı (14.8V LiPo + 25.6V LiFePO4 + BMS), "
+            "Cytron SmartDriveDuo motor sürücü konfigürasyonu, BYS "
+            "donanımsal AND devre şematiği, sigorta/koruma katmanı, EMC.]",
+        )
+        for run in elek_note.runs:
+            run.italic = True
 
 
 def _remove_template_expectations_table(doc):
@@ -957,7 +997,7 @@ DERSLER_BLOCKS = [
         ["Git disiplini ve sürüm kontrolü",
          "Paralel branch'ler, PR + kod inceleme + smoke test ile main'e merge. Atomik commit modeli + sürekli tümleştirme paralel iş akışında en güçlü hata engelleme mekanizması."],
      ],
-     "caption": "Tablo — Yazılım ekibi öne çıkan dersler özet matrisi."},
+     "caption": "Tablo 8 — Yazılım ekibi öne çıkan dersler özet matrisi."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Değerlendirilen Alternatifler ve Karar Gerekçeleri:", "bold": True},
@@ -965,7 +1005,7 @@ DERSLER_BLOCKS = [
         "Yazılım yığınının her ana bileşeni için alternatif çözümler "
         "değerlendirilmiş; seçim, hem yarışma kısıtları (zaman, donanım "
         "kaynağı, ekip uzmanlığı) hem de bakım maliyeti gözetilerek "
-        "yapılmıştır. Tablo 8 bu kararları özetlemektedir."},
+        "yapılmıştır. Tablo 9 bu kararları özetlemektedir."},
     {"type": "table",
      "headers": ["Bileşen", "Seçilen", "Değerlendirilen Alternatif(ler)", "Seçim Gerekçesi"],
      "rows": [
@@ -1002,7 +1042,7 @@ DERSLER_BLOCKS = [
          "FreeRTOS, Zephyr",
          "100 Hz PID + ISR encoder için RTOS overhead'i gereksiz; micro-ROS Teensyduino üzerinde olgun."],
      ],
-     "caption": "Tablo 8 — Yazılım yığınının ana bileşenleri için değerlendirilen alternatifler ve seçim gerekçeleri."},
+     "caption": "Tablo 9 — Yazılım yığınının ana bileşenleri için değerlendirilen alternatifler ve seçim gerekçeleri."},
 ]
 
 ZAMAN_BLOCKS = [
@@ -1024,7 +1064,7 @@ ZAMAN_BLOCKS = [
     {"type": "para", "text":
         "Yazılım lisans bütçesi 0–20 USD/ay (ROS 2 + Nav2 + SLAM + "
         "TensorRT + Docker + GitHub ücretsiz; Roboflow opsiyonel). "
-        "Donanım kalem dağılımı Tablo 9'da; yazılım/algı/haberleşme "
+        "Donanım kalem dağılımı Tablo 10'da; yazılım/algı/haberleşme "
         "yaklaşık 106.600 TL, mekanik+elektronik §3.1/§3.2'de "
         "(~22 K TL). Toplam araç bütçesi ~128.662 TL."},
     {"type": "table",
@@ -1042,12 +1082,12 @@ ZAMAN_BLOCKS = [
         ["Haberleşme", "RadioMaster TX16S + ELRS alıcı", "~10.250"],
         ["TOPLAM (yazılım/algı/haberleşme)", "—", "~106.600"],
      ],
-     "caption": "Tablo 9 — Yazılım ekibi sorumluluğundaki donanım BOM kalem dağılımı (KDV dahil tahminler). Mekanik + elektronik kalemleri (~22 K TL) §3.1/§3.2'de."},
+     "caption": "Tablo 10 — Yazılım ekibi sorumluluğundaki donanım BOM kalem dağılımı (KDV dahil tahminler). Mekanik + elektronik kalemleri (~22 K TL) §3.1/§3.2'de."},
     {"type": "para", "text":
         "Risk Planlaması (Yazılım):", "bold": True},
     {"type": "para", "text":
         "Yazılım katmanı risk envanteri olasılık × etki matrisi ile "
-        "değerlendirilmiş ve önlem tedbirleri Tablo 10'da "
+        "değerlendirilmiş ve önlem tedbirleri Tablo 11'de "
         "özetlenmiştir; Şanlıurfa sahasına özgü iklim ve telemetri "
         "riskleri de aynı tablonun alt bölümünde ele alınmıştır."},
     {"type": "table",
@@ -1082,7 +1122,7 @@ ZAMAN_BLOCKS = [
          "araç §11 fail-safe zincirine düşer (cmd_vel timeout → fren). "
          "Operatör ELRS RF ile doğrudan acil müdahale yapabilir."],
      ],
-     "caption": "Tablo 10 — Yazılım katmanı risk planlaması (saha senaryoları dahil)."},
+     "caption": "Tablo 11 — Yazılım katmanı risk planlaması (saha senaryoları dahil)."},
 ]
 
 KAYNAKCA_BLOCKS = [
@@ -1170,11 +1210,12 @@ def fill_template():
         except KeyError:
             pass
     # Body paragraph spacing sıkılaştırma (Normal stili) — line spacing 1.15
-    # (şartname uyumlu) korunur, ancak space_after 0 ve space_before 0.
+    # şartname zorunluluğu; space_after 2 pt, space_before 0.
     try:
         normal = doc.styles["Normal"]
         normal.paragraph_format.space_before = Pt(0)
         normal.paragraph_format.space_after = Pt(2)
+        normal.paragraph_format.line_spacing = 1.15
     except KeyError:
         pass
 
