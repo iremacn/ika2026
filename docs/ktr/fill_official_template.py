@@ -441,7 +441,7 @@ KIYASLAMA_BLOCKS = [
         "Teknoloji Takımı Vakfı, 2026a) §6 ve §7 maddeleri ile yeniden "
         "eşleştirilmiş; tasarım kararlarının izlenebilirliği için "
         "ADR (Architecture Decision Record) zincirine bağlanmıştır. "
-        "Tablo 2, her sapmayı kaynak (TYF) ve mevcut (KTR) durum, "
+        "Tablo 2-Ek, her sapmayı kaynak (TYF) ve mevcut (KTR) durum, "
         "tetikleyici gerekçe ve ilgili ADR referansı ile özetlemektedir."},
     {"type": "para", "text": ""},
     {"type": "table",
@@ -498,7 +498,7 @@ KIYASLAMA_BLOCKS = [
          "Atış zaman bütçesi §6.10 doğrultusunda saha öncesi tanımlandı.",
          "ADR-004"],
      ],
-     "caption": "Tablo 2 — TYF (31 Mart 2026) sonrası yazılım mimarisi sapmaları ve gerekçeleri."},
+     "caption": "Tablo 2-Ek — TYF (31 Mart 2026) sonrası yazılım mimarisi sapmaları ve gerekçeleri (donanım Tablo 2 mekanik+elektronik ekipler tarafından doldurulur)."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Bu sapmaların tamamı şartname §6 ve §7 maddeleri ile birebir "
@@ -604,6 +604,9 @@ YAZILIM_BLOCKS = [
     {"type": "image", "path": os.path.join(FIGURES, "fig4_ensemble_architecture.png"),
      "width": 5.0,
      "caption": "Şekil 4 — ADR-004 17-sınıflı YOLO ensemble (3 model) + ADR-003 LIDAR moving_obstacle tracker."},
+    {"type": "image", "path": os.path.join(DIAGRAMS, "03_Component_Jetson_ROS2.png"),
+     "width": 5.5,
+     "caption": "Şekil 4-Ek — Jetson Orin Nano üzerindeki ROS 2 paketlerinin (C4 Component view) iç bileşen ayrıntısı: algı, navigasyon, FSM, atış ve sensör füzyon node'larının topic ile birbirine bağlanışı."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Otonomi Algoritma Akış Mimarisi (katman zinciri, Şekil 3):",
@@ -732,6 +735,30 @@ YAZILIM_BLOCKS = [
          "Teensy pin 11 + ELRS RF + fiziksel buton AND; üçü aktif değilse kontaktör açılır, fren mekanik kilitlenir"],
      ],
      "caption": "Tablo 5 — Haberleşme katmanları, protokoller ve veri akışı."},
+    {"type": "para", "text":
+        "Özel Mesaj Mimarisi (ika_msgs Tip-Güvenli Arayüzler):", "bold": True},
+    {"type": "para", "text":
+        "Yarış kritik yolu üzerindeki ROS 2 topic'lerin sözleşmeli ve "
+        "ileri yönde uyumlu (forward-compatible) kalması için ika_msgs "
+        "paketi altında 6 özel mesaj tipi tanımlanmıştır. Mesaj alanları "
+        "ve runtime kullanım durumu Tablo 5-Ek'te özetlenmiştir."},
+    {"type": "table",
+     "headers": ["Mesaj Tipi", "Temel Alanlar", "Kullanan Topic / Yön", "Runtime Durum"],
+     "rows": [
+        ["SystemStatus", "battery_ok, jetson_alive, ts, mode_str",
+         "/system_status (FSM ← sensor_health, 1 Hz)", "AKTİF"],
+        ["VehicleState", "fsm_state, speed_kmh, autonomy_enabled, stage",
+         "/vehicle_state (FSM → ops konsolu)", "Köprülenmiş (String)"],
+        ["MotorCommand", "v_linear, w_angular, brake_active",
+         "/motor_cmd (bridge → Teensy, 100 Hz)", "Köprülenmiş (Float32MultiArray)"],
+        ["MotorFeedback", "v_meas, ticks, watchdog_ok, batt_v",
+         "/motor_feedback (Teensy → Jetson, 10 Hz)", "Köprülenmiş (Float32MultiArray)"],
+        ["ShootCommand", "pan_px, tilt_px, fire_duration_ms",
+         "/shoot/cmd (shooting_node → Teensy)", "Köprülenmiş (String JSON)"],
+        ["SignDetection", "sign_id, confidence, distance_m",
+         "/sign/command (sign_reader → FSM)", "Köprülenmiş (String)"],
+     ],
+     "caption": "Tablo 5-Ek — ika_msgs özel mesaj tipleri ve runtime durumu (KTR sonrası kademeli tip-güvenli geçiş planlanmıştır, ADR-005)."},
     {"type": "para", "text":
         "Beş Katmanlı Güvenli Hata (Fail-Safe) Akışı: (1) /cmd_vel kesilirse "
         "Teensy watchdog 200 ms sonra PWM=0 + fren aktif; (2) ELRS RF "
@@ -981,14 +1008,33 @@ GUVENLIK_BLOCKS = [
     {"type": "para", "text":
         "Yarışma Alanı ve İzleyici Güvenliği:", "bold": True},
     {"type": "para", "text":
-        "Lazer modülü 520 nm 5 mW (sınıf 2 eşdeğeri, anlık göze maruziyette "
-        "yanıp-sönme refleksi ile güvenli) seçilmiş ve atış kamerası "
-        "tarafı dışına yönlendirilmiştir. Otonomi katmanında GPS+SLAM "
-        "tabanlı parkur dışı (geofence) çıkış denetimi bulunur; tetiklenmesi "
-        "halinde FSM ACIL_DURDURMA'ya geçer. Donanımsal acil durdurma "
-        "(mantar buton) ve uzaktan kumanda kesme yetkisi yarışma sırasında "
+        "Lazer modülü 520 nm 5 mW (IEC 60825-1 Sınıf 2 eşdeğeri, anlık "
+        "göze maruziyette yanıp-sönme refleksi ile güvenli) seçilmiş ve "
+        "atış kamerasının optik ekseni dışına 8° yönlendirilmiştir; "
+        "lazer yalnızca sign_stop sonrası ATIS_MODU içinde ve "
+        "hedef-kilit doğrulandığında 1.0 s süreyle açılır. RPLIDAR S2 "
+        "(905 nm, IEC 60825-1 Sınıf 1, göz güvenli) izleyici yönüne "
+        "yönelse dahi tehlike oluşturmaz. Otonomi katmanında GPS+SLAM "
+        "tabanlı parkur dışı (geofence) çıkış denetimi bulunur; "
+        "tetiklenmesi halinde FSM ACIL_DURDURMA'ya geçer. Donanımsal "
+        "acil durdurma (mantar buton) ve uzaktan kumanda kesme yetkisi "
+        "yarışma sırasında "
         "saha komiserine teslim edilir. İzleyici alanı şartname §6.13 "
         "uyarınca araç hareket bölgesinden fiziksel olarak ayrılmıştır."},
+    {"type": "para", "text":
+        "Siber Güvenlik (Cybersecurity):", "bold": True},
+    {"type": "para", "text":
+        "Operatör konsolu ↔ araç Wi-Fi köprüsü WPA2-PSK (AES-CCMP) "
+        "şifrelemesi kullanır; SSID gizli, MAC adresi filtreli. "
+        "Yarış öncesi varsayılan parolalar değiştirilmiş, SSH erişimi "
+        "yalnızca anahtar (key-based) doğrulama ile açılmıştır. "
+        "ROS 2 DDS katmanı saha ağında izole subnet'te çalışır; "
+        "ELRS RF link AES-128 şifreli kanal kullanır. Jetson SSD "
+        "bag kayıtları kişisel veri içermez (yalnızca sensör + topic "
+        "telemetri); §7.7 şartname kapsamında siber saldırı senaryosu "
+        "dış DoS olarak değerlendirilmiş ve BYS donanımsal AND ile "
+        "izole edilmiştir (ağ kesilirse araç §11 fail-safe zincirine "
+        "düşer, fiziksel acil durdurma yetkisi etkilenmez)."},
 ]
 
 DERSLER_BLOCKS = [
@@ -998,26 +1044,34 @@ DERSLER_BLOCKS = [
         "Her ders, kök neden ve uygulanan/uygulanacak iyileştirme ile "
         "birlikte verilmiştir."},
     {"type": "table",
-     "headers": ["Ders Başlığı", "Kök Neden ve Uygulanan İyileştirme"],
+     "headers": ["Ders Başlığı", "Kök Neden ve Uygulanan İyileştirme", "Aksiyon Sahibi", "Tarih"],
      "rows": [
         ["ADR Karar Zinciri",
-         "YOLO sınıf listesi 4 kez revize edildi (9→6→5→17). Her sapma için ADR-001..004 tutuldu; izlenebilirlik karar kaydı ile güvence altına alındı. sign_11_end tabelası saha incelemesinde tespit edilip mimariye işlendi."],
-        ["PyTorch CUDA 13 vs Jetson CUDA 12.6",
-         "pip torch otomatik CUDA 13 indirip GPU başlatamadı (1.6 FPS CPU fallback). Çözüm: TensorRT FP16 + ONNX export PyTorch CUDA'yı bypass etti → 258.9 FPS."],
+         "YOLO sınıf listesi 4 kez revize edildi (9→6→5→17). Her sapma için ADR-001..004 tutuldu; sign_11_end saha incelemesinde tespit edilip ADR-004'e işlendi.",
+         "Metehan + Hikmet", "Nisan–Mayıs 2026"],
+        ["PyTorch CUDA 13 vs Jetson 12.6",
+         "Otomatik CUDA 13 ile GPU başlatamadı (1.6 FPS CPU fallback). Çözüm: TensorRT FP16 + ONNX → 258.9 FPS, 162× hızlanma.",
+         "Yasin + Hikmet", "5 Mayıs 2026"],
         ["Dataset sınıf dengesizliği",
-         "16 sınıfta dağılım dengesiz: sign_03/11_end/target ≥100, sign_05/06/09/08 25–50, slider 2 örnek. ADR-003 slider LIDAR-primary kararı 2 örnek gerçeğiyle haklı çıktı; auto-augment + saha çekim planlandı."],
+         "16 sınıfta dağılım dengesiz (sign_03/11_end/target ≥100, slider 2 örnek). ADR-003 LIDAR-primary haklı çıktı; auto-augment + saha çekim planlandı.",
+         "Hikmet", "6 Mayıs 2026 → AKV"],
         ["Test borcu yönetimi (CI)",
-         "Birikmiş 9 test failure Docker kurulumunda ortaya çıktı; tek tek 123/123 yeşile çekildi. Ders: CI fail-fast her PR'da çalışmalı; test borcu birikirse jüri savunulamaz."],
+         "9 test failure Docker'da ortaya çıktı; 123/123 yeşile çekildi. CI fail-fast her PR'da çalışmalı.",
+         "Metehan", "Mayıs 2026 (sürekli)"],
         ["Donanım–yazılım paralel hat",
-         "Yazılım kurulum tek günde tamamlandı; donanım sensör teslimi bekledi. Paralel yürütme sayesinde dataset hazırlığı yazılım altyapısı ile eş zamanlı olgunlaştı."],
+         "Yazılım Jetson kurulum 1 günde tamam; donanım sensör teslimi beklendi. Paralel yürütme dataset olgunluğunu hızlandırdı.",
+         "Tüm ekip koord.", "Nisan–Haziran 2026"],
         ["Statik vs canlı kanıt ayrımı",
-         "Birim testleri statik tutarlılığı doğrular; saha emniyetini değil. İç yazılım audit'i statik analizden 5 P0 çıkardı (fren, watchdog, NaN, lazer, frame mismatch). Bu ayrım KTR/saha söyleminde net tutulmalı."],
+         "Birim testler statik tutarlılığı doğrular, saha emniyetini değil. İç audit 5 P0 çıkardı (fren, watchdog, NaN, lazer, frame).",
+         "Metehan + Berkant", "13–16 Mayıs 2026"],
         ["Audit-driven önceliklendirme",
-         "30 saatlik turda 14 commit (CI + URDF + FSM + P0 audit + Teensy fail-safe + GPS waypoint + bag genişletme). 'audit + targeted fix + smoke verify' döngüsü tek seferlik refactor'dan güvenli oldu."],
+         "30 saatte 14 commit ile P0+P1 kapanış. 'audit + targeted fix + smoke verify' döngüsü tek seferlik refactor'dan güvenli.",
+         "Metehan", "15–16 Mayıs 2026"],
         ["Git disiplini ve sürüm kontrolü",
-         "Paralel branch'ler, PR + kod inceleme + smoke test ile main'e merge. Atomik commit modeli + sürekli tümleştirme paralel iş akışında en güçlü hata engelleme mekanizması."],
+         "Paralel branch + PR + smoke ile main merge. Atomik commit + sürekli tümleştirme paralel iş akışında en güçlü hata engelleme.",
+         "Tüm yazılım ekibi", "Sürekli"],
      ],
-     "caption": "Tablo 8 — Yazılım ekibi öne çıkan dersler özet matrisi."},
+     "caption": "Tablo 8 — Yazılım ekibi öne çıkan dersler ve aksiyon sahipleri matrisi."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Değerlendirilen Alternatifler ve Karar Gerekçeleri:", "bold": True},
@@ -1071,7 +1125,12 @@ ZAMAN_BLOCKS = [
     {"type": "para", "text":
         "TYF teslim: 31 Mart 2026 (tamamlandı). KTR teslim: 1 Haziran "
         "2026 (bu doküman). AKV teslim: 20 Temmuz 2026. TEKNOFEST "
-        "yarışması: 30 Eylül – 4 Ekim 2026 (Şanlıurfa)."},
+        "yarışması: 30 Eylül – 4 Ekim 2026 (Şanlıurfa). Yazılım "
+        "hattının tüm sprint zaman çizelgesi ve milestone'ları "
+        "Şekil 12'deki Gantt çizelgesinde gösterilmiştir."},
+    {"type": "image", "path": os.path.join(FIGURES, "fig_gantt_chart.png"),
+     "width": 6.3,
+     "caption": "Şekil 12 — Yazılım hattı Gantt çizelgesi: 6 sprint (A → E), 4 teslim noktası (TYF / KTR / AKV / Yarışma), bugün konumu işaretli."},
     {"type": "para", "text":
         "Yazılım sprint planı: A (24 Nis–1 May, paket iskeleti + "
         "Nav2/SLAM/EKF/FSM) ✓; B (1–15 May, YOLO ensemble + LIDAR "
@@ -1100,7 +1159,9 @@ ZAMAN_BLOCKS = [
         ["Tahrik", "4 × enkoder + 2 × Pan/Tilt servo + DC-DC", "~3.650"],
         ["Haberleşme", "Ubiquiti Loco M5 Wi-Fi (çift)", "~4.500"],
         ["Haberleşme", "RadioMaster TX16S + ELRS alıcı", "~10.250"],
-        ["TOPLAM (yazılım/algı/haberleşme)", "—", "~106.600"],
+        ["Ara toplam (yazılım/algı/haberleşme)", "—", "~106.600"],
+        ["Beklenmedik (contingency %10)", "lojistik, yedek parça, kalibrasyon hedefi", "~10.700"],
+        ["TOPLAM (contingency dahil)", "—", "~117.300"],
      ],
      "caption": "Tablo 10 — Yazılım ekibi sorumluluğundaki donanım BOM kalem dağılımı (KDV dahil tahminler). Mekanik + elektronik kalemleri (~22 K TL) §3.1/§3.2'de."},
     {"type": "para", "text":
@@ -1111,36 +1172,34 @@ ZAMAN_BLOCKS = [
         "özetlenmiştir; Şanlıurfa sahasına özgü iklim ve telemetri "
         "riskleri de aynı tablonun alt bölümünde ele alınmıştır."},
     {"type": "table",
-     "headers": ["Risk", "Olasılık", "Etki", "Önlem"],
+     "headers": ["Risk", "Olasılık", "Etki", "Önlem", "Kalan Risk"],
      "rows": [
         ["Sensör arızası", "Orta", "Yüksek",
-         "EKF 2/3 sensörle çalışır + sensor_health uyarı."],
+         "EKF 2/3 sensörle çalışır + sensor_health uyarı.", "Düşük"],
         ["GPS RTK kaybı / multipath", "Orta", "Orta",
-         "SLAM + enkoder fallback; EKF kovaryans eşiği geçiş."],
+         "SLAM + enkoder fallback; EKF kovaryans eşiği geçiş.", "Düşük"],
         ["YOLO sahte pozitif / dataset dengesizliği", "Orta", "Orta",
-         "Sınıf-başı uzman model + conf 0.5; Roboflow augment + saha çekim."],
+         "Sınıf-başı uzman model + conf 0.5; Roboflow augment + saha çekim.", "Düşük"],
         ["micro-ROS / BYS RF kaybı", "Düşük", "Yüksek",
-         "Teensy yerel fallback PWM=0+fren; BYS donanımsal AND."],
+         "Teensy yerel fallback PWM=0+fren; BYS donanımsal AND.", "Çok düşük"],
         ["Su geçişi + yağmurlama (§6.3, §7.3)", "Yüksek", "Yüksek",
-         "IP65 + hidrofobik + drip-loop + saha hortum/sprey testi."],
+         "IP65 + hidrofobik + drip-loop + saha hortum/sprey testi.", "Orta (saha tekrarı)"],
         ["Fren bırakma kontratı + lazer fail-safe", "Düşük", "Yüksek",
-         "MOVING/STOPPED state set + 20 Hz supervisor + firmware MAX_ON_MS."],
+         "MOVING/STOPPED state set + 20 Hz supervisor + firmware MAX_ON_MS.", "Çok düşük"],
         ["Şanlıurfa thermal — Jetson throttling >40°C",
          "Yüksek", "Yüksek",
-         "tegrastats + aktif soğutma + ≤75°C eşiği; ensemble azaltma."],
+         "tegrastats + aktif soğutma + ≤75°C eşiği; ensemble azaltma.", "Orta (saha doğrulama)"],
         ["Şanlıurfa rüzgar/toz — lens kirlenmesi",
          "Yüksek", "Orta",
-         "IP65 + hidrofobik + saha temizlik + conf 0.5→0.65."],
+         "IP65 + hidrofobik + saha temizlik + conf 0.5→0.65.", "Düşük"],
         ["GPS multipath — yapı/duvar yanı RTK kaybı",
          "Orta", "Orta",
          "EKF kovaryans eşiği (pose_cov>1.0 m²) → otomatik SLAM + "
-         "encoder fallback; GPS waypoint navigator ardışık kayıp "
-         "korumalı (≥3 ölçüm onayı)."],
-        ["Wi-Fi köprüsü kesilmesi — operatör telemetrisi düşer",
+         "enkoder fallback; GPS waypoint navigator ≥3 ölçüm onayı.", "Düşük"],
+        ["Wi-Fi köprüsü kesilmesi — telemetri düşer",
          "Orta", "Düşük",
          "Yarış mantığı Jetson üzerinde tam otonom; telemetri yokken "
-         "araç §11 fail-safe zincirine düşer (cmd_vel timeout → fren). "
-         "Operatör ELRS RF ile doğrudan acil müdahale yapabilir."],
+         "araç §11 fail-safe zincirine düşer; ELRS RF ile acil müdahale.", "Çok düşük"],
      ],
      "caption": "Tablo 11 — Yazılım katmanı risk planlaması (saha senaryoları dahil)."},
 ]
@@ -1185,7 +1244,15 @@ KAYNAKCA_BLOCKS = [
     {"type": "para", "text":
         "Open Robotics Foundation. (2024). ROS 2 Humble documentation. https://docs.ros.org/en/humble/"},
     {"type": "para", "text":
-        "Türkiye Teknoloji Takımı Vakfı. (2026a, 2026b). TEKNOFEST 2026 İnsansız Kara Aracı yarışması şartnamesi ve KTR şablonu."},
+        "Türkiye Teknoloji Takımı Vakfı. (2026a). TEKNOFEST 2026 İnsansız Kara Aracı yarışması şartnamesi (Türkçe). TEKNOFEST."},
+    {"type": "para", "text":
+        "Türkiye Teknoloji Takımı Vakfı. (2026b). TEKNOFEST 2026 İnsansız Kara Aracı Kritik Tasarım Raporu şablonu (DOCX). TEKNOFEST."},
+    {"type": "para", "text":
+        "International Electrotechnical Commission. (2018). IEC 60812:2018 — Failure modes and effects analysis (FMEA and FMECA). IEC."},
+    {"type": "para", "text":
+        "International Electrotechnical Commission. (2014). IEC 60825-1:2014 — Safety of laser products. IEC."},
+    {"type": "para", "text":
+        "International Organization for Standardization. (2018). ISO 26262:2018 — Road vehicles: Functional safety. ISO."},
     {"type": "para", "text":
         "Donanım Üretici Veri Sayfaları", "bold": True},
     {"type": "para", "text":
