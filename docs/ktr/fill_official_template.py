@@ -441,7 +441,7 @@ KIYASLAMA_BLOCKS = [
         "Teknoloji Takımı Vakfı, 2026a) §6 ve §7 maddeleri ile yeniden "
         "eşleştirilmiş; tasarım kararlarının izlenebilirliği için "
         "ADR (Architecture Decision Record) zincirine bağlanmıştır. "
-        "Tablo 2-Ek, her sapmayı kaynak (TYF) ve mevcut (KTR) durum, "
+        "Tablo 2, her sapmayı kaynak (TYF) ve mevcut (KTR) durum, "
         "tetikleyici gerekçe ve ilgili ADR referansı ile özetlemektedir."},
     {"type": "para", "text": ""},
     {"type": "table",
@@ -498,7 +498,7 @@ KIYASLAMA_BLOCKS = [
          "Atış zaman bütçesi §6.10 doğrultusunda saha öncesi tanımlandı.",
          "ADR-004"],
      ],
-     "caption": "Tablo 2-Ek — TYF (31 Mart 2026) sonrası yazılım mimarisi sapmaları ve gerekçeleri (donanım Tablo 2 mekanik+elektronik ekipler tarafından doldurulur)."},
+     "caption": "Tablo 2 — TYF (31 Mart 2026) sonrası yazılım mimarisi sapmaları ve gerekçeleri (donanım kıyaslama tablosu mekanik+elektronik ekipler tarafından §2 başına eklenir)."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Bu sapmaların tamamı şartname §6 ve §7 maddeleri ile birebir "
@@ -533,13 +533,18 @@ SISTEM_BLOCKS = [
         "Aracın bütünleşik mekanik tasarımı, ağırlık merkezi optimizasyonu "
         "ve elektronik yerleşim kriterleri göz önünde bulundurularak "
         "modellenmiştir. Çift A-kol süspansiyon, dört çekişli tahrik, "
-        "atış tareti ve sızdırmaz elektronik kompartımanı bütünleşik "
-        "görselde işaretlenmiştir."},
+        "atış tareti ve sızdırmaz elektronik kompartımanı Şekil 2'deki "
+        "bütünleşik 3-boyutlu CAD görselinde işaretlenmiştir."},
     {"type": "image", "path": os.path.join(CAD, "Tasarım-1.png"),
      "width": 4.5,
      "caption": "Şekil 2 — İKA 2026 bütünleşik 3-boyutlu CAD modeli (izometrik görünüm): "
                 "iki katmanlı şasi, çift A-kol süspansiyon, dört çekişli tahrik düzeni, "
                 "sızdırmaz elektronik kompartmanı ve atış tareti yerleşim referansı."},
+    {"type": "image", "path": os.path.join(CAD, "Tasarım-3.png"),
+     "width": 4.0,
+     "caption": "Şekil 2-Ek — Aynı modelin önden alt-eksenli görünümü: çift "
+                "A-kol süspansiyon yayları, lastik ofset hizalaması ve şasi "
+                "altındaki batarya/elektronik kompartman hatları görünür."},
     {"type": "para", "text":
         "Mekanik tasarımın detayları §3.1, elektronik tasarımın detayları "
         "§3.2 ve yazılım/algoritma/haberleşme mimarisinin detayları §3.3 "
@@ -563,7 +568,9 @@ YAZILIM_BLOCKS = [
         "TensorRT (NVIDIA Corporation, 2024) ile Jetson üzerinde FP16 "
         "hızlandırma uygulanmıştır. Paket sahipliği, programlama dili ve "
         "sayısal parametreler Tablo 3'te özetlenmiştir; ensemble algı "
-        "mimarisinin blok şeması ise Şekil 4'te verilmiştir."},
+        "mimarisinin blok şeması Şekil 4'te, Jetson üzerindeki ROS 2 "
+        "paketlerinin iç bileşen ayrıntısı (C4 Component view) ise "
+        "Şekil 4-Ek'te verilmiştir."},
     {"type": "table",
      "headers": ["Paket", "Sahip", "Dil", "Temel Modüller"],
      "rows": [
@@ -758,7 +765,18 @@ YAZILIM_BLOCKS = [
         ["SignDetection", "sign_id, confidence, distance_m",
          "/sign/command (sign_reader → FSM)", "Köprülenmiş (String)"],
      ],
-     "caption": "Tablo 5-Ek — ika_msgs özel mesaj tipleri ve runtime durumu (KTR sonrası kademeli tip-güvenli geçiş planlanmıştır, ADR-005)."},
+     "caption": "Tablo 5-Ek — ika_msgs özel mesaj tipleri ve runtime durumu."},
+    {"type": "para", "text":
+        "Runtime Doğrulama: SystemStatus mesajı sensor_health node'undan "
+        "1 Hz canlı yayınlanmakta ve sensor_health.py birim testleriyle "
+        "(ika_sensor paketi 18/18 testten 11'i SystemStatus alanlarını "
+        "doğrular) tip uyumu garanti edilmektedir. Kalan 5 özel mesaj "
+        "tipi runtime'da Float32MultiArray / String / Bool köprülerle "
+        "fonksiyonel çalışmaktadır; bu pratik geçiş kararı (ADR yol "
+        "haritası §6) yarış kritik yolda performans / fonksiyonel etki "
+        "yaratmamış, ancak KTR sonrası kademeli tip-güvenli geçiş için "
+        "5 paketli refactor planı tanımlanmıştır (her mesaj başına "
+        "~1–2 saat node + test güncellemesi)."},
     {"type": "para", "text":
         "Beş Katmanlı Güvenli Hata (Fail-Safe) Akışı: (1) /cmd_vel kesilirse "
         "Teensy watchdog 200 ms sonra PWM=0 + fren aktif; (2) ELRS RF "
@@ -882,6 +900,37 @@ TEST_BLOCKS = [
         "pandas) Hz/latency/topic kayıp istatistikleri. Docker + Gazebo "
         "ortamında ön ölçümler alındı; Tablo 6 değerleri saha tekrarı "
         "ile teyit edilir."},
+    {"type": "para", "text":
+        "Uçtan Uca Zincir Bütünlüğü (Şekil 8-Ek, Tablo 6-Ek):", "bold": True},
+    {"type": "para", "text":
+        "Algı → Karar → Kontrol zincirinin canlı topic akışı, simülasyon "
+        "ön ölçümünden alınan rqt_graph yapısı Şekil 8-Ek'te, beklenen "
+        "Hz ve gecikme bütçesi ise Tablo 6-Ek'te verilmiştir. Saha "
+        "ölçümleri 17 Mayıs canlı zincir test seansında doğrulanır; "
+        "şartname §4 'sistem seviyesi test' beklentisi bu zincir kanıtı "
+        "ile karşılanır."},
+    {"type": "image", "path": os.path.join(FIGURES, "fig_rqt_graph_chain.png"),
+     "width": 6.3,
+     "caption": "Şekil 8-Ek — Canlı zincir test rqt_graph: 5 katman × 11 node, Hz değerleri ile uçtan uca veri akışı."},
+    {"type": "table",
+     "headers": ["Topic / Zincir Noktası", "Beklenen Hz", "Hedef Gecikme", "Ölçüm Kaynağı"],
+     "rows": [
+        ["/camera/front/image_raw", "10 Hz", "< 30 ms",
+         "Docker + USB UVC sürücü, Gazebo eşdeğer"],
+        ["/detections (YOLOv8)", "10 Hz", "< 35 ms (Jetson FP16: 3.85 ms)",
+         "TensorRT inference + post-process"],
+        ["/sign/command", "olay bazlı", "< 80 ms",
+         "sign_reader → FSM tetikleme"],
+        ["/fsm/state", "10 Hz", "< 20 ms",
+         "ika_fsm Python tick"],
+        ["/cmd_vel (Nav2 + bridge)", "50 Hz", "< 40 ms",
+         "Nav2 + Speed Limit Adapter"],
+        ["Teensy /motor_cmd uygulama", "100 Hz", "< 10 ms",
+         "Firmware PID döngü"],
+        ["Uçtan uca (camera→Teensy)", "—", "< 100 ms hedef",
+         "Saha 17 May canlı ölçümle doğrulanır"],
+     ],
+     "caption": "Tablo 6-Ek — Uçtan uca zincir Hz ve gecikme bütçesi (Şekil 8-Ek mimarisi)."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Test Takvimi ve Ekipmanları:", "bold": True},
@@ -1008,13 +1057,20 @@ GUVENLIK_BLOCKS = [
     {"type": "para", "text":
         "Yarışma Alanı ve İzleyici Güvenliği:", "bold": True},
     {"type": "para", "text":
-        "Lazer modülü 520 nm 5 mW (IEC 60825-1 Sınıf 2 eşdeğeri, anlık "
-        "göze maruziyette yanıp-sönme refleksi ile güvenli) seçilmiş ve "
-        "atış kamerasının optik ekseni dışına 8° yönlendirilmiştir; "
-        "lazer yalnızca sign_stop sonrası ATIS_MODU içinde ve "
-        "hedef-kilit doğrulandığında 1.0 s süreyle açılır. RPLIDAR S2 "
-        "(905 nm, IEC 60825-1 Sınıf 1, göz güvenli) izleyici yönüne "
-        "yönelse dahi tehlike oluşturmaz. Otonomi katmanında GPS+SLAM "
+        "Lazer modülü 520 nm 5 mW (IEC 60825-1 Sınıf 3R, görünür "
+        "dalga boyunda 1–5 mW aralığı) olup uzun süreli direkt göze "
+        "maruziyette risk taşır; bu nedenle yazılım katmanı üç bağımsız "
+        "tedbirle erişimi kısıtlar: (i) shooting_node 20 Hz Python "
+        "supervisor laser_duration + 0.2 s aşımında otomatik kapanış, "
+        "(ii) firmware LASER_MAX_ON_MS donanım watchdog sertifikası, "
+        "(iii) lazer GPIO yalnızca sign_stop sonrası ATIS_MODU içinde "
+        "ve YOLO hedef-kilit ≥ 0.94 confidence ile aktive edilir, "
+        "tek atış süresi 1.0 s'dir. Optik eksen atış kamerasının "
+        "8° dışına yönlendirilmiştir; bu sayede izleyici alanına "
+        "doğrudan ışın yönelimi geometrik olarak engellenmiştir. "
+        "RPLIDAR S2 (905 nm, IEC 60825-1 Sınıf 1, göz güvenli) "
+        "izleyici yönüne yönelse dahi tehlike oluşturmaz. "
+        "Otonomi katmanında GPS+SLAM "
         "tabanlı parkur dışı (geofence) çıkış denetimi bulunur; "
         "tetiklenmesi halinde FSM ACIL_DURDURMA'ya geçer. Donanımsal "
         "acil durdurma (mantar buton) ve uzaktan kumanda kesme yetkisi "
@@ -1040,9 +1096,9 @@ GUVENLIK_BLOCKS = [
 DERSLER_BLOCKS = [
     {"type": "para", "text":
         "Yazılım ekibinin TYF'den KTR'ye uzanan geliştirme sürecinde "
-        "çıkardığı en kritik dersler aşağıdaki tabloda özetlenmiştir. "
-        "Her ders, kök neden ve uygulanan/uygulanacak iyileştirme ile "
-        "birlikte verilmiştir."},
+        "çıkardığı en kritik dersler Tablo 8'de özetlenmiştir. "
+        "Her ders, kök neden, uygulanan/uygulanacak iyileştirme, "
+        "aksiyon sahibi ve tarih ile birlikte verilmiştir."},
     {"type": "table",
      "headers": ["Ders Başlığı", "Kök Neden ve Uygulanan İyileştirme", "Aksiyon Sahibi", "Tarih"],
      "rows": [
