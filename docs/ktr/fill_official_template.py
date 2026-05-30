@@ -38,6 +38,7 @@ TEMPLATE = next((p for p in _template_candidates if os.path.exists(p)), _templat
 OUTPUT = os.path.join(REPO, "docs/ktr/output/KTR_2026_TEKNOFEST_yazilim_dolu.docx")
 FIGURES = os.path.join(REPO, "docs/ktr/figures")
 DIAGRAMS = os.path.join(REPO, "docs/diagrams")
+CAD = os.path.join(REPO, "dökümanlar/İKA-2/Mekanik ve Tasarım")
 
 
 def find_heading(doc, text_starts_with):
@@ -534,10 +535,11 @@ SISTEM_BLOCKS = [
         "modellenmiştir. Çift A-kol süspansiyon, dört çekişli tahrik, "
         "atış tareti ve sızdırmaz elektronik kompartımanı bütünleşik "
         "görselde işaretlenmiştir."},
-    {"type": "para", "text":
-        "[Şekil 2 — Aracın bütünleşik 3-boyutlu CAD modeli (mekanik "
-        "ekip tarafından KTR teslim öncesi son CAD render eklenecektir).]",
-        "bold": True},
+    {"type": "image", "path": os.path.join(CAD, "Tasarım-1.png"),
+     "width": 4.5,
+     "caption": "Şekil 2 — İKA 2026 bütünleşik 3-boyutlu CAD modeli (izometrik görünüm): "
+                "iki katmanlı şasi, çift A-kol süspansiyon, dört çekişli tahrik düzeni, "
+                "sızdırmaz elektronik kompartmanı ve atış tareti yerleşim referansı."},
     {"type": "para", "text":
         "Mekanik tasarımın detayları §3.1, elektronik tasarımın detayları "
         "§3.2 ve yazılım/algoritma/haberleşme mimarisinin detayları §3.3 "
@@ -672,9 +674,11 @@ YAZILIM_BLOCKS = [
         "speed_limit_kmh düşürülür (5 km/s) → tepe noktasında "
         "(pitch zirvesi sonrası ↓ değişim) 2 s zorunlu fren → "
         "kalk-devam (RAMPA_INIS state, kontrollü hız 3 km/s) → "
-        "pitch < 5° kararlı 1 s → normal sürüş. Tam akış şeması "
-        "depoda docs/diagrams/07_Algo_Ramp_StopGo.png olarak "
-        "muhafaza edilir."},
+        "pitch < 5° kararlı 1 s → normal sürüş. Akış şeması "
+        "Şekil 6'da verilmiştir."},
+    {"type": "image", "path": os.path.join(DIAGRAMS, "07_Algo_Ramp_StopGo.png"),
+     "width": 2.8,
+     "caption": "Şekil 6 — Rampa DUR-KALK algoritması akış şeması (§6.10)."},
     {"type": "para", "text":
         "Otonom Atış Algoritması (§6.10 İkinci Kısım) — Akış Tarifi:", "bold": True},
     {"type": "para", "text":
@@ -684,9 +688,10 @@ YAZILIM_BLOCKS = [
         "yakınsayana kadar → lazer GPIO HIGH (1.0 s) → vuruş "
         "doğrulama (görsel feedback) → başarısızsa 3 denemeye kadar "
         "yeniden hedefleme (her biri 8 s timeout) → COMPLETED_K/3 "
-        "veya FAILED_ALL terminal sinyali. Tam akış şeması depoda "
-        "docs/diagrams/06_Algo_Autonomous_Shooting.png olarak "
-        "muhafaza edilir."},
+        "veya FAILED_ALL terminal sinyali. Akış şeması Şekil 7'de verilmiştir."},
+    {"type": "image", "path": os.path.join(DIAGRAMS, "06_Algo_Autonomous_Shooting.png"),
+     "width": 2.8,
+     "caption": "Şekil 7 — Otonom atış algoritması akış şeması: hedefleme + PID + retry + terminal."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Atış Kontrol Yazılımı:", "bold": True},
@@ -765,10 +770,10 @@ TEST_BLOCKS = [
         "(Docker + Gazebo simülasyonu — ROS topic akışı doğrulaması), "
         "(3) Sistem testleri (en üst katman, gerçek araç + saha — "
         "donanım entegrasyonu sonrası yürütülecek). Bu üç katmanlı "
-        "yapı Şekil 6'da görsel olarak özetlenmiştir."},
+        "yapı Şekil 8'de görsel olarak özetlenmiştir."},
     {"type": "image", "path": os.path.join(FIGURES, "fig2_test_pyramid.png"),
      "width": 4.0,
-     "caption": "Şekil 6 — Test Piramidi: birim → entegrasyon → sistem."},
+     "caption": "Şekil 8 — Test Piramidi: birim → entegrasyon → sistem."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Test Sonuçları (2026-05-16 itibariyle):", "bold": True},
@@ -784,20 +789,20 @@ TEST_BLOCKS = [
         "Inference performansı (Jetson TensorRT FP16): cone_best "
         "3.75 ms, barrier_best 3.0 ms, best-3 (15 kritik sınıf) "
         "3.85 ms ortalama → 258.9 FPS. Hedef 30 FPS 8.6× aşıldı; "
-        "CPU (1.6 FPS) karşısında 162× hızlanma (Şekil 7)."},
+        "CPU (1.6 FPS) karşısında 162× hızlanma (Şekil 9)."},
     {"type": "image", "path": os.path.join(FIGURES, "fig1_fps_comparison.png"),
      "width": 4.5,
-     "caption": "Şekil 7 — Inference Hızı: CPU vs TensorRT FP16 Jetson, 8.6× hedef üstü."},
+     "caption": "Şekil 9 — Inference Hızı: CPU vs TensorRT FP16 Jetson, 8.6× hedef üstü."},
     {"type": "para", "text":
         "YOLO Doğruluk — Gerçek HEIC (test_yolo_real_photos.py): "
         "30/30 tespit, ortalama 0.92 confidence; kritik tetikleyiciler "
         "sign_stop 0.99, sign_11_end 0.96-0.98 (4 örnek), sign_11 0.97. "
         "Sentetik tabela testi (test_yolo_sign_recognition.py): "
         "6-7/13 (%46-53) — eğitim dağılımı dışı (PIL çizim vs gerçek "
-        "foto), gerçek dünya performansını yansıtmaz (Şekil 8)."},
+        "foto), gerçek dünya performansını yansıtmaz (Şekil 10)."},
     {"type": "image", "path": os.path.join(FIGURES, "fig3_dataset_balance.png"),
      "width": 4.5,
-     "caption": "Şekil 8 — Roboflow Dataset Dağılımı (751 görüntü, 16 sınıf)."},
+     "caption": "Şekil 10 — Roboflow Dataset Dağılımı (751 görüntü, 16 sınıf)."},
     {"type": "para", "text":
         "Saha Test Kabul Kriterleri (Şartname §6 Etapları):", "bold": True},
     {"type": "para", "text":
@@ -913,7 +918,7 @@ GUVENLIK_BLOCKS = [
         "açılması — tümü yazılım+donanım çift katman."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "09_Safety_Critical_Logic.png"),
      "width": 3.0,
-     "caption": "Şekil 9 — Güvenlik Mantığı: BYS AND (RF + Jetson sağlık + buton) + yazılımsal failsafe."},
+     "caption": "Şekil 11 — Güvenlik Mantığı: BYS AND (RF + Jetson sağlık + buton) + yazılımsal failsafe."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Donanım-Yazılım Ayrımı (Şartname §7.8): Yarış kontrol mantığı "
@@ -928,36 +933,51 @@ GUVENLIK_BLOCKS = [
         "bold": True},
     {"type": "para", "text":
         "Yazılım katmanındaki kritik bileşenlerin olası hata modları, "
-        "S (Severity) × O (Occurrence) × D (Detection) = RPN (Risk "
-        "Priority Number) yöntemi ile Tablo 7'de değerlendirilmiştir. "
-        "Sistemin uçtan uca güvenlik mantığı (BYS donanımsal AND + "
-        "yazılımsal failsafe katmanları) ise Şekil 9'da blok şema "
-        "olarak sunulmuştur."},
+        "endüstri standardı FMEA yöntemi (IEC 60812 ve fonksiyonel "
+        "güvenlik standartları ISO 26262 / IEC 61508 ile uyumlu) ile "
+        "değerlendirilmiştir. RPN (Risk Priority Number) = "
+        "S (Severity, 1–5) × O (Occurrence, 1–5) × D (Detection, 1–5) "
+        "formülüne göre hesaplanır; önlem uygulandıktan sonra kalan "
+        "RPN değeri Tablo 7'de raporlanmıştır. Sistemin uçtan uca "
+        "güvenlik mantığı (BYS donanımsal AND + yazılımsal failsafe "
+        "katmanları) Şekil 11'de blok şema olarak sunulmuştur."},
     {"type": "table",
-     "headers": ["Bileşen", "Hata Modu", "RPN", "Önlem", "Kalan"],
+     "headers": ["Bileşen", "Hata Modu", "S", "O", "D", "RPN", "Önlem", "Kalan"],
      "rows": [
-        ["Teensy /cmd_vel", "200 ms timeout", "24",
+        ["Teensy /cmd_vel", "200 ms timeout", "4", "3", "2", "24",
          "Watchdog → set_brake(true), PWM=0", "6"],
-        ["YOLO inference", "Engel kaçırma (FN)", "45",
+        ["YOLO inference", "Engel kaçırma (FN)", "5", "3", "3", "45",
          "Çoklu-model topluluk + LIDAR çift kayıt", "12"],
-        ["EKF füzyon", "Kovaryans ıraksaması", "16",
+        ["EKF füzyon", "Kovaryans ıraksaması", "4", "2", "2", "16",
          "pose_cov>1.0 m² → /autonomy_enable=false", "4"],
-        ["BYS RF link", "ELRS heartbeat kaybı", "10",
+        ["BYS RF link", "ELRS heartbeat kaybı", "5", "2", "1", "10",
          "Donanımsal AND → kontaktör güç kesme", "2"],
-        ["Atış lazeri", "Kamera kesik HIGH kalma", "16",
+        ["Atış lazeri", "Kamera kesik HIGH kalma", "4", "2", "2", "16",
          "20 Hz supervisor + firmware MAX_ON_MS", "3"],
-        ["Su geçişi (§6.3)", "Lens damlası / yansıma", "36",
+        ["Su geçişi (§6.3)", "Lens damlası / yansıma", "3", "4", "3", "36",
          "IP65 + hidrofobik + conf 0.65", "9"],
-        ["micro-ROS UART", "Bağlantı kopması", "12",
+        ["micro-ROS UART", "Bağlantı kopması", "3", "2", "2", "12",
          "Teensy yerel fallback: PWM=0 + brake", "3"],
-        ["GPS RTK", "Multipath sinyal kaybı", "27",
+        ["GPS RTK", "Multipath sinyal kaybı", "3", "3", "3", "27",
          "SLAM + enkoder fallback; EKF geçişi", "6"],
-        ["Jetson GPU", "Thermal throttling >80°C", "12",
+        ["Jetson GPU", "Thermal throttling >80°C", "3", "2", "2", "12",
          "tegrastats + ≤75°C eşiği uyarı", "4"],
-        ["Operatör Wi-Fi", "Bağlantı kesilmesi", "6",
-         "5 s timeout → FSM bekleme idle", "2"],
+        ["İnsan çarpışma", "Geofence dışı manevra", "5", "1", "2", "10",
+         "GPS+SLAM geofence + acil durdurma + izleyici alan ayrımı", "2"],
      ],
-     "caption": "Tablo 7 — FMEA (Yazılım katmanı): RPN = Severity × Occurrence × Detection (1–5 ölçek). §7.8 ayrıklığına göre kritik bileşenler donanım + yazılım çift katmanda korunur."},
+     "caption": "Tablo 7 — FMEA (Yazılım katmanı, IEC 60812 yöntemine göre): S×O×D = RPN. §7.8 ayrıklık ilkesi gereği kritik bileşenler donanım + yazılım çift katmanda korunur."},
+    {"type": "para", "text":
+        "Yazılım Katmanı Tepki Süreleri (Saha Hedef Değerleri):", "bold": True},
+    {"type": "table",
+     "headers": ["Olay", "Algılama → Karar (ms)", "Karar → Aktüatör (ms)", "Toplam (ms)"],
+     "rows": [
+        ["Acil durdurma butonu", "donanım (~5)", "BYS AND → kontaktör (~50)", "≤ 60"],
+        ["ELRS RF heartbeat kaybı", "100 ms heartbeat", "BYS AND (~50)", "≤ 150"],
+        ["cmd_vel timeout → fren", "Teensy watchdog 200", "set_brake(true) (~10)", "≤ 210"],
+        ["EKF ıraksama → otonom kapat", "1 Hz health (~1000)", "/autonomy_enable=false (~50)", "≤ 1050"],
+        ["YOLO engel → Nav2 replan", "TensorRT ~4 + Nav2 ~200", "/cmd_vel ~50", "≤ 260"],
+     ],
+     "caption": "Tablo 7-Ek — Yazılım katmanı uçtan uca tepki süresi bütçesi (saha doğrulanacaktır)."},
     {"type": "para", "text":
         "Yarışma Alanı ve İzleyici Güvenliği:", "bold": True},
     {"type": "para", "text":
