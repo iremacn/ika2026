@@ -201,7 +201,7 @@ TAKIM_BLOCKS = [
         "Kısaltmalar ve Terimler Sözlüğü", "bold": True},
     {"type": "para", "text":
         "Aşağıdaki kısaltma ve terimler raporun tamamında ilk geçtikleri "
-        "yerde açıklanmıştır; okuyucu rahatlığı için bu sözlükte "
+        "yerde açıklanmıştır; okuyucu rahatlığı için Tablo 1'de "
         "alfabetik olarak özetlenmiştir."},
     {"type": "table",
      "headers": ["Kısaltma", "Açılım", "Açıklama"],
@@ -318,7 +318,9 @@ TEAM_TABLE_ROWS = [
 KIYASLAMA_BLOCKS = [
     {"type": "para", "text":
         "TYF (31 Mart 2026) teslimi sonrasında yazılım mimarisi üzerinde "
-        "yapılan revizyonlar; tasarım kararlarının izlenebilirliği için "
+        "yapılan revizyonlar, TEKNOFEST 2026 İKA şartnamesi (Türkiye "
+        "Teknoloji Takımı Vakfı, 2026a) §6 ve §7 maddeleri ile yeniden "
+        "eşleştirilmiş; tasarım kararlarının izlenebilirliği için "
         "ADR (Architecture Decision Record) zincirine bağlanmıştır. "
         "Tablo 2, her sapmayı kaynak (TYF) ve mevcut (KTR) durum, "
         "tetikleyici gerekçe ve ilgili ADR referansı ile özetlemektedir."},
@@ -338,7 +340,7 @@ KIYASLAMA_BLOCKS = [
          "ADR-004"],
         ["moving_obstacle algısı",
          "YOLO görsel sınıfı",
-         "LIDAR DBSCAN + Kalman",
+         "LIDAR DBSCAN + Kalman filtresi (Kalman, 1960)",
          "Tek kameralı karede ±20 cm/s hareket ayırt edilemez; 1 m levha barrier'dan görsel olarak ayrışmaz. §6.8 geometrisi LIDAR'a uygundur.",
          "ADR-003 / ADR-004"],
         ["Tabela okuma",
@@ -357,7 +359,7 @@ KIYASLAMA_BLOCKS = [
          "Nav2 + SLAM TF zincirinin gerçek araç konfigürasyonunu yansıtması ve mock perception nokta bulutlarının frame uyumunun garantilenmesi gerekti.",
          "Mimari karar (KTR §3)"],
         ["FSM ön kontrol akışı",
-         "BASLANGIC_KONTROL sembolik (sabit True değerleri)",
+         "BASLANGIC_KONTROL akışı placeholder True değerleriyle smoke-test seviyesinde",
          "Gerçek kaynaklara bağlandı: /motor_feedback, /system_status, sensor_health",
          "KTR aşamasında gerçek-zamanlı doğrulama eklenmiş; motor watchdog, batarya ve heartbeat kanalları üzerinden canlı sensör verileri ile bağlanmıştır.",
          "İç denetim (ZINCIR_TEST §2.4)"],
@@ -392,9 +394,9 @@ SISTEM_BLOCKS = [
     {"type": "para", "text":
         "İKA 2026 platformu iki katmanlı bir mimari üzerine kurulmuştur: "
         "üst katmanda otonom karar, algı ve planlama işlevlerini yürüten "
-        "NVIDIA Jetson Orin Nano 8 GB bilgisayarı; alt katmanda gerçek-"
+        "NVIDIA Jetson Orin Nano 8 GB (NVIDIA Corporation, 2024) bilgisayarı; alt katmanda gerçek-"
         "zamanlı motor kontrolü, enkoder okuma ve donanımsal güvenlik "
-        "katmanı için Teensy 4.1 mikrodenetleyici yer almaktadır. Sistem "
+        "katmanı için Teensy 4.1 (PJRC, 2023) mikrodenetleyici yer almaktadır. Sistem "
         "Bağımsız Yönetim Sistemi (BYS) tarafından üçüncü bir donanımsal "
         "güvenlik halkası ile çevrilir. Üç katmanlı bu mimari Şekil 1'de "
         "blok şema olarak özetlenmiştir."},
@@ -402,14 +404,22 @@ SISTEM_BLOCKS = [
      "width": 5.5,
      "caption": "Şekil 1 — İKA 2026 Sistem Blok Şeması: Jetson Orin Nano (algı/karar/planlama), Teensy 4.1 (gerçek-zamanlı kontrol), BYS (donanımsal güvenlik). Sensör grubu (RPLIDAR S2, kameralar, IMU, GPS) ile aktüatör grubu (motor sürücüler, fren aktüatörü, atış tareti) arasındaki veri ve güç akışları gösterilmiştir."},
     {"type": "para", "text":
+        "Algı sensörleri olarak 360° 2B tarama için RPLIDAR S2 "
+        "(Slamtec, 2023), yüksek hassasiyetli konum için ZED-F9P RTK "
+        "GPS modülü (u-blox AG, 2023) ve 9 eksenli atalet ölçümü için "
+        "BNO085 (Bosch Sensortec & CEVA, 2023) tercih edilmiştir. "
+        "Lane ve görüntü işleme katmanı OpenCV (Bradski, 2000) "
+        "kütüphanesi üzerine kuruludur."},
+    {"type": "para", "text":
         "Aracın bütünleşik mekanik tasarımı, ağırlık merkezi optimizasyonu "
         "ve elektronik yerleşim kriterleri göz önünde bulundurularak "
         "modellenmiştir. Çift A-kol süspansiyon, dört çekişli tahrik, "
         "atış tareti ve sızdırmaz elektronik kompartımanı bütünleşik "
         "görselde işaretlenmiştir."},
     {"type": "para", "text":
-        "[Şekil 2 — Bütünleşik İKA 2026 Aracı (3-Boyutlu CAD Render): "
-        "MEKANİK EKİP TARAFINDAN EKLENECEK görsel.]", "bold": True},
+        "[Şekil 2 — Aracın bütünleşik 3-boyutlu CAD modeli (mekanik "
+        "ekip tarafından KTR teslim öncesi son CAD render eklenecektir).]",
+        "bold": True},
     {"type": "para", "text":
         "Mekanik tasarımın detayları §3.1, elektronik tasarımın detayları "
         "§3.2 ve yazılım/algoritma/haberleşme mimarisinin detayları §3.3 "
@@ -432,7 +442,8 @@ YAZILIM_BLOCKS = [
         "füzyonu, DBSCAN (Ester et al., 1996) ile LIDAR kümelemesi, "
         "TensorRT (NVIDIA Corporation, 2024) ile Jetson üzerinde FP16 "
         "hızlandırma uygulanmıştır. Paket sahipliği, programlama dili ve "
-        "sayısal parametreler Tablo 3'te özetlenmiştir."},
+        "sayısal parametreler Tablo 3'te özetlenmiştir; ensemble algı "
+        "mimarisinin blok şeması ise Şekil 4'te verilmiştir."},
     {"type": "table",
      "headers": ["Paket", "Sahip", "Dil", "Temel Modüller ve Sayısal Parametreler"],
      "rows": [
@@ -488,7 +499,9 @@ YAZILIM_BLOCKS = [
         "/sign/command, /fsm/state, /fsm/speed_limit_kmh, "
         "/shoot/trigger, /brake/command, /cmd_vel → Planlama "
         "(Nav2 + Speed Limit Adapter) → Kontrol "
-        "(teleop_bridge → micro-ROS → Teensy PWM/GPIO). Aracın otonomi "
+        "(teleop_bridge → micro-ROS (eProsima et al., 2024) → "
+        "Teensy PWM/GPIO; ROS 2 alt katman pub/sub middleware'i DDS "
+        "tabanlıdır — Object Management Group, 2015). Aracın otonomi "
         "karar mantığı, 3 koşu modu × 14 state hiyerarşisi içinde "
         "yönetilir; bu yapı Şekil 5'te durum geçişleriyle gösterilmiştir."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "05_Main_System_FSM.png"),
@@ -630,12 +643,13 @@ TEST_BLOCKS = [
     {"type": "para", "text":
         "Test Stratejisi — 3 Seviyeli Piramit:", "bold": True},
     {"type": "para", "text":
-        "Yazılım test stratejimiz 3 seviyeli test piramidine dayanır: "
+        "Yazılım test stratejisi 3 seviyeli test piramidine dayanır: "
         "(1) Birim testleri (en alt katman, en hızlı, en sık koşar — "
         "pytest + colcon test), (2) Entegrasyon testleri "
         "(Docker + Gazebo simülasyonu — ROS topic akışı doğrulaması), "
         "(3) Sistem testleri (en üst katman, gerçek araç + saha — "
-        "donanım gelince yapılacak)."},
+        "donanım entegrasyonu sonrası yürütülecek). Bu üç katmanlı "
+        "yapı Şekil 6'da görsel olarak özetlenmiştir."},
     {"type": "image", "path": os.path.join(FIGURES, "fig2_test_pyramid.png"),
      "width": 5.5,
      "caption": "Şekil 6 — Test Piramidi: birim (hızlı) → entegrasyon → sistem (sahaya bağımlı)."},
@@ -781,7 +795,7 @@ GUVENLIK_BLOCKS = [
         "Sürüş state-girişinde brake release garantisi (MOVING_STATES "
         "seti) ve duruş state-girişinde brake aktivasyonu garantisi "
         "yapılandırılmıştır. "
-        "(2) Watchdog Maskeleme Önlemi: teleop_bridge timeout sonrası "
+        "(2) Watchdog Sözleşmesi Sertleştirildi: teleop_bridge timeout sonrası "
         "[0,0] yayını durdurulur; cmd_vel kesilirse Teensy 200 ms "
         "WATCHDOG_TIMEOUT_MS sonrası set_brake(true) ile sertçe durur "
         "(§11 fail-safe sözleşmesi). "
@@ -888,8 +902,9 @@ DERSLER_BLOCKS = [
         "eklendi (Hikmet 'slider' eğitti). ADR-004 (mevcut master, 17 "
         "sınıf 3 model)."},
     {"type": "para", "text":
-        "Ders: Şartname görsellerinin (özellikle Şekil-1) metin tabanlı "
-        "değil görsel inceleme ile değerlendirilmesi gerekmektedir; "
+        "Ders: Şartname görsellerinin (özellikle şartname Şekil 1 — "
+        "parkur üzerindeki tabela örneklerini gösteren görsel) metin "
+        "tabanlı değil görsel inceleme ile değerlendirilmesi gerekmektedir; "
         "sign_11_end tabelası (üzeri kırmızı çizgili 11) saha "
         "incelemesi sırasında tespit edilmiş ve karar zincirine ADR-004 "
         "olarak işlenmiştir. Yapılan tüm revizyonlar mevcut donanım ve "
@@ -986,7 +1001,7 @@ DERSLER_BLOCKS = [
         ["Navigasyon yığını",
          "Nav2 (ROS 2)",
          "Custom A* + DWA, MoveIt",
-         "Hazır costmap layer mimarisi, geniş topluluk desteği, Speed Limit Adapter ile FSM entegrasyonu kolaydır."],
+         "Katmanlı costmap mimarisi (Lu et al., 2014) ile genişleme, geniş topluluk desteği, Speed Limit Adapter ile FSM entegrasyonu kolaydır."],
         ["SLAM",
          "slam_toolbox (online_async)",
          "Cartographer, RTAB-Map",
