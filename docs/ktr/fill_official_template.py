@@ -504,7 +504,7 @@ KIYASLAMA_BLOCKS = [
         "Bu sapmaların tamamı şartname §6 ve §7 maddeleri ile birebir "
         "izlenebilir; her satır karar kaydı (ADR) veya iç denetim notu "
         "ile desteklenmektedir. Saha test sonuçları sonrası ortaya çıkan "
-        "ek revizyonlar §6 'Çıkarılan Dersler' bölümünde toplanacaktır."},
+        "ek revizyonlar §6 'Öğrenilmiş Dersler' bölümünde toplanacaktır."},
 ]
 
 # §3 Sistem Tasarımı (6 puan: blok şema 3 + bütünleşik fotoğraf 3)
@@ -521,7 +521,7 @@ SISTEM_BLOCKS = [
         "blok şema olarak özetlenmiştir."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "02_Container_Architecture.png"),
      "width": 4.5,
-     "caption": "Şekil 1 — Üç katmanlı sistem blok şeması (C4 Container view): üst katmanda Jetson Orin Nano 8 GB (algı, karar, planlama — 7 ROS 2 paketi); orta katmanda Teensy 4.1 (100 Hz PID + watchdog + GPIO); bağımsız üçüncü katmanda BYS (donanımsal AND: RF + Jetson sağlık + buton). Oklar sensör okuma akışı, aktüatör kontrol komutu ve heartbeat sinyallerini gösterir."},
+     "caption": "Şekil 1 — Üç katmanlı sistem blok şeması (C4 Container view): üst katmanda Jetson Orin Nano 8 GB (algı, karar, planlama — 9 ROS 2 paketi); orta katmanda Teensy 4.1 (100 Hz PID + watchdog + GPIO); bağımsız üçüncü katmanda BYS (donanımsal AND: RF + Jetson sağlık + buton). Oklar sensör okuma akışı, aktüatör kontrol komutu ve heartbeat sinyallerini gösterir."},
     {"type": "para", "text":
         "Algı sensörleri olarak 360° 2B tarama için RPLIDAR S2 "
         "(Slamtec, 2023), yüksek hassasiyetli konum için ZED-F9P RTK "
@@ -691,9 +691,9 @@ YAZILIM_BLOCKS = [
         "Rampa Algoritması (§6.10) — Akış Tarifi:", "bold": True},
     {"type": "para", "text":
         "IMU pitch > 15° tetikleyici → FSM RAMPA_TIRMANIS state → "
-        "speed_limit_kmh düşürülür (5 km/s) → tepe noktasında "
+        "speed_limit_kmh düşürülür (5 km/h) → tepe noktasında "
         "(pitch zirvesi sonrası ↓ değişim) 2 s zorunlu fren → "
-        "kalk-devam (RAMPA_INIS state, kontrollü hız 3 km/s) → "
+        "kalk-devam (RAMPA_INIS state, kontrollü hız 3 km/h) → "
         "pitch < 5° kararlı 1 s → normal sürüş. Akış şeması "
         "Şekil 6'da verilmiştir."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "07_Algo_Ramp_StopGo.png"),
@@ -838,7 +838,7 @@ TEST_BLOCKS = [
      "caption": "Şekil 8 — Test Piramidi: birim → entegrasyon → sistem."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
-        "Test Sonuçları (2026-05-16 itibariyle):", "bold": True},
+        "Test Sonuçları (2026-05-30 itibariyle):", "bold": True},
     {"type": "para", "text":
         "Birim testleri: 123/123 geçti (Docker ROS 2 Humble ARM64); "
         "paket dağılımı ika_fsm 46, ika_perception 19, ika_control 17, "
@@ -877,7 +877,7 @@ TEST_BLOCKS = [
         "foto), gerçek dünya performansını yansıtmaz (Şekil 10)."},
     {"type": "image", "path": os.path.join(FIGURES, "fig3_dataset_balance.png"),
      "width": 4.5,
-     "caption": "Şekil 10 — Roboflow Dataset Dağılımı (751 görüntü, 16 sınıf)."},
+     "caption": "Şekil 10 — Roboflow tek-model dataset dağılımı (751 görüntü, 16 sınıf: sign/slider/target ortak modeli). Ensemble toplam 17 sınıfa (cone ve barrier ayrı modellerde tek sınıf olarak eğitildiklerinden) ulaşır; ayrıntı Şekil 4'te verilmiştir."},
     {"type": "para", "text":
         "Saha Test Kabul Kriterleri (Şartname §6 Etapları):", "bold": True},
     {"type": "para", "text":
@@ -1149,7 +1149,7 @@ DERSLER_BLOCKS = [
          "Otomatik CUDA 13 ile GPU başlatamadı (1.6 FPS CPU fallback). Çözüm: TensorRT FP16 + ONNX → 258.9 FPS, 162× hızlanma.",
          "Yasin + Hikmet", "5 Mayıs 2026"],
         ["Dataset sınıf dengesizliği",
-         "16 sınıfta dağılım dengesiz (sign_03/11_end/target ≥100, slider 2 örnek). ADR-003 LIDAR-primary haklı çıktı; auto-augment + saha çekim planlandı.",
+         "Roboflow tek-model dataset 16 sınıfta dağılım dengesiz (sign_03/11_end/target ≥100, slider 2 örnek). Ensemble toplam 17 sınıf; cone ve barrier ayrı modellerde olduğundan bu dengesizliği etkilemez. ADR-003 LIDAR-primary haklı çıktı; auto-augment + saha çekim planlandı.",
          "Hikmet", "6 Mayıs 2026 → AKV"],
         ["Test borcu yönetimi (CI)",
          "9 test failure Docker'da ortaya çıktı; 123/123 yeşile çekildi. CI fail-fast her PR'da çalışmalı.",
@@ -1226,7 +1226,7 @@ ZAMAN_BLOCKS = [
         "Şekil 12'deki Gantt çizelgesinde gösterilmiştir."},
     {"type": "image", "path": os.path.join(FIGURES, "fig_gantt_chart.png"),
      "width": 6.3,
-     "caption": "Şekil 12 — Yazılım hattı Gantt çizelgesi: 6 sprint (A → E), 4 teslim noktası (TYF / KTR / AKV / Yarışma). 'Bugün' konumu 30 Mayıs 2026 (KTR teslimine 2 gün, AKV teslimine 51 gün, yarışmaya 123 gün); kırmızı dikey çizgiler teslim deadline'larını gösterir."},
+     "caption": "Şekil 12 — Yazılım hattı Gantt çizelgesi: 6 sprint (A, B, C, C.5, D, E — C.5 ara audit sprintidir), 4 teslim noktası (TYF / KTR / AKV / Yarışma). 'Bugün' konumu 30 Mayıs 2026 (KTR teslimine 2 gün, AKV teslimine 51 gün, yarışmaya 123 gün); kırmızı dikey çizgiler teslim deadline'larını, mavi nokta-çizgi bugünü gösterir."},
     {"type": "para", "text":
         "Yazılım sprint planı: A (24 Nis–1 May, paket iskeleti + "
         "Nav2/SLAM/EKF/FSM) ✓; B (1–15 May, YOLO ensemble + LIDAR "
@@ -1284,9 +1284,9 @@ ZAMAN_BLOCKS = [
          "IP65 + hidrofobik + drip-loop + saha hortum/sprey testi.", "Orta (saha tekrarı)"],
         ["Fren bırakma kontratı + lazer fail-safe", "Düşük", "Yüksek",
          "MOVING/STOPPED state set + 20 Hz supervisor + firmware MAX_ON_MS.", "Çok düşük"],
-        ["Şanlıurfa thermal — Jetson throttling >40°C",
+        ["Şanlıurfa thermal — ortam >40°C, Jetson çekirdek >80°C throttling riski",
          "Yüksek", "Yüksek",
-         "tegrastats + aktif soğutma + ≤75°C eşiği; ensemble azaltma.", "Orta (saha doğrulama)"],
+         "tegrastats + aktif soğutma + ≤75°C çekirdek eşiği uyarı; ensemble 3→2 model azaltma fallback.", "Orta (saha doğrulama)"],
         ["Şanlıurfa rüzgar/toz — lens kirlenmesi",
          "Yüksek", "Orta",
          "IP65 + hidrofobik + saha temizlik + conf 0.5→0.65.", "Düşük"],
@@ -1349,6 +1349,8 @@ KAYNAKCA_BLOCKS = [
         "International Electrotechnical Commission. (2018). IEC 60812:2018 — Failure modes and effects analysis (FMEA and FMECA). IEC."},
     {"type": "para", "text":
         "International Electrotechnical Commission. (2014). IEC 60825-1:2014 — Safety of laser products. IEC."},
+    {"type": "para", "text":
+        "International Electrotechnical Commission. (2010). IEC 61508:2010 — Functional safety of electrical/electronic/programmable electronic safety-related systems. IEC."},
     {"type": "para", "text":
         "International Organization for Standardization. (2018). ISO 26262:2018 — Road vehicles: Functional safety. ISO."},
     {"type": "para", "text":
