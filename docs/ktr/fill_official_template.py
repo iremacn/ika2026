@@ -845,8 +845,38 @@ ZAMAN_BLOCKS = [
         "0 USD free tier 10K görüntü, veya 20 USD/ay yarışma süresi. "
         "TensorRT 10.3 + CUDA 12.6: 0 USD (Jetson JetPack içinde). "
         "Docker Desktop: 0 USD (kişisel kullanım). GitHub: 0 USD "
-        "(private repo, takım hesabı). Detaylı donanım bütçesi (BOM) "
-        "elektronik ekip §3.2 bölümünde sunacaktır."},
+        "(private repo, takım hesabı)."},
+    {"type": "para", "text":
+        "Donanım Bütçesi (Yazılım Ekibinin Sorumlu Olduğu Kalemler):",
+        "bold": True},
+    {"type": "para", "text":
+        "Algı/Karar platformu: NVIDIA Jetson Orin Nano 8GB Dev Kit "
+        "(~24.000 TL), Teensy 4.1 micro-ROS köprüsü (~1.500 TL), "
+        "Samsung 970 EVO Plus 500GB NVMe SSD (~2.500 TL)."},
+    {"type": "para", "text":
+        "Algı sensörleri: RPLIDAR S2 18m (~18.500 TL), Arducam IMX335 "
+        "5MP USB ön kamera + 6mm lens (~5.500 TL), Raspberry Pi Global "
+        "Shutter Camera IMX296 + 16mm telephoto CS atış kamerası "
+        "(atölyede mevcut), Arducam IMX477 HQ + 6mm CS arka kamera "
+        "(~6.000 TL), BNO085 IMU (~1.200 TL), u-blox ZED-F9P RTK GPS "
+        "modülü + helical anten (~22.000 TL)."},
+    {"type": "para", "text":
+        "Tahrik ve eyleyici: Cytron SmartDriveDuo-60 × 2 (~6.000 TL), "
+        "Cytron MD30C fren sürücü (~1.500 TL), 4 × A/B fazlı 1440 CPR "
+        "kuadratür enkoder (~2.800 TL), MG996R metal dişli servo × 2 "
+        "(Pan/Tilt, ~600 TL), XL4016 izole DC-DC servo besleme "
+        "(~250 TL)."},
+    {"type": "para", "text":
+        "Haberleşme: Ubiquiti Loco M5 Wi-Fi köprüsü çifti (~4.500 TL), "
+        "RadioMaster TX16S MK II ELRS verici (~9.500 TL), ELRS 2.4GHz "
+        "alıcı (~750 TL)."},
+    {"type": "para", "text":
+        "Toplam yazılım/algı/haberleşme donanım kalemleri: "
+        "~106.600 TL. Mekanik (şasi, süspansiyon, fren mekanik aksamı, "
+        "atış tareti) ve elektronik (batarya, BMS, güç dağıtım, kablaj, "
+        "koruma muhafazası) kalemleri ilgili ekiplerin §3.1 ve §3.2 "
+        "bölümlerinde detaylandırılmıştır. Toplam araç bütçesi yaklaşık "
+        "128.662 TL olarak planlanmıştır."},
     {"type": "para", "text":
         "Risk Planlaması (Yazılım):", "bold": True},
     {"type": "para", "text":
@@ -911,7 +941,7 @@ KAYNAKCA_BLOCKS = [
         "Kullanılan Yazılım Çerçeveleri:", "bold": True},
     {"type": "para", "text":
         "1. ROS 2 Humble — Open Robotics Foundation. "
-        "https://docs.ros.org/en/humble/ (erişim 2026-05-06)"},
+        "https://docs.ros.org/en/humble/ (erişim 2026-05-18)"},
     {"type": "para", "text":
         "2. Nav2 — Macenski, S., Martín, F., White, R., & Clavero, J. G. "
         "(2020). 'The Marathon 2: A Navigation System'. IROS 2020. "
