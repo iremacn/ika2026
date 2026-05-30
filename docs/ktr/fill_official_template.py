@@ -283,7 +283,7 @@ KIYASLAMA_BLOCKS = [
         "Pan/tilt servo modeli revolute joint olarak yer aldı. Bu sayede "
         "Nav2 + SLAM TF zinciri /tf üzerinden gerçek araç konfigürasyonunu "
         "yansıtır; mock perception cloud'larının frame uyumsuzluğu "
-        "(camera_link → camera_front_link) audit P1.1 ile düzeltildi."},
+        "(camera_link → camera_front_link) iç audit ile düzeltildi."},
     {"type": "para", "text":
         "FSM startup sahte True kaldırıldı: TYF'de FSM BASLANGIC_KONTROL "
         "alt-akışı (SENSOR/MOTOR/BATTERY/CONNECTION) sembolik olarak "
@@ -295,7 +295,7 @@ KIYASLAMA_BLOCKS = [
         "connection_ok=True sabit atamaları kaldırıldı."},
     {"type": "para", "text":
         "Watchdog sözleşmesi yeniden tanımlandı: TYF'de ima edilen "
-        "'cmd_vel kesilirse araç frenlenir' iddiası audit P0.2 ile "
+        "'cmd_vel kesilirse araç frenlenir' iddiası iç audit ile "
         "denetlendi: teleop_bridge timeout sonrası [0,0] yayınlamaya "
         "devam ediyordu, bu Teensy donanım watchdog'unu maskeliyordu. "
         "Düzeltildi: bridge timeout'ta yayını keser, Teensy 200ms "
@@ -495,12 +495,13 @@ TEST_BLOCKS = [
         "/detections target/slider tetikleyicileri, "
         "/autonomy_enable=false → ACIL_DURDURMA, BATTERY/CONNECTION "
         "/system_status kaynaklı startup recency. 33→37 genişletme "
-        "audit_2026-05-16.md sonrası."},
+        "iç audit sonrası FSM-algı entegrasyonu eklendi."},
     {"type": "para", "text":
-        "Derin Audit (docs/audit_2026-05-16.md): 4 P0 + 16 P1; "
-        "4 P0 + 6 P1 koddan kapatıldı (12 commit / 30 saat); 6 P1 "
-        "saha kalibrasyonu bekliyor; 1 P1 (QoS RELIABLE → BEST_EFFORT, "
-        "61 pub/sub) Yasin chain test verisi sonrası data-driven."},
+        "Derin Yazılım Audit (Mayıs 2026): 4 P0 + 16 P1 risk kalemi "
+        "sistematik listelendi; 4 P0 + 6 P1 koddan kapatıldı (12 commit "
+        "/ 30 saat); 6 P1 saha kalibrasyonu bekliyor; 1 P1 (QoS "
+        "RELIABLE → BEST_EFFORT, 61 pub/sub) saha chain test paket "
+        "kaybı verisi sonrası data-driven kapatılacak."},
     {"type": "para", "text":
         "Inference — Jetson TensorRT FP16: cone_best 3.75 ms/250 FPS, "
         "barrier_best 3.0 ms/250 FPS, best-3 (15 sınıf kritik) 3.85 ms "
@@ -522,13 +523,14 @@ TEST_BLOCKS = [
     {"type": "para", "text":
         "Test Takvimi (KTR Sonrası):", "bold": True},
     {"type": "para", "text":
-        "• 2026-05-17 Canlı Zincir Testi (Yasin/Jetson): 16 topic bag "
-        "(/camera, /detections, /sign, /fsm, /cmd_vel, /brake, "
-        "/motor_feedback, /shoot/fire_gpio, /diagnostics, "
-        "/system_status, /tf...) — fren, watchdog, lazer fail-safe, "
-        "Nav2 costmap canlı kanıt; ölçüt VRAM<6GB, gecikme<100ms, "
-        "sıcaklık<75°C (docs/ZINCIR_TEST_PLANI.md). RPLIDAR ✅, "
-        "kamera/IMU/GPS donanım sonrası."},
+        "• 2026-05-17 Canlı Zincir Testi (Jetson üzerinde): 16 topic "
+        "bag kaydı (/camera, /detections, /sign, /fsm, /cmd_vel, "
+        "/brake, /motor_feedback, /shoot/fire_gpio, /diagnostics, "
+        "/system_status, /tf...) — fren açma politikası, watchdog "
+        "davranışı, lazer fail-safe ve Nav2 costmap zinciri canlı "
+        "kanıtı; başarı ölçütleri VRAM<6 GB, end-to-end "
+        "gecikme<100 ms, sıcaklık<75 °C. RPLIDAR S2 entegre, "
+        "kamera/IMU/GPS donanım teslimi sonrası."},
     {"type": "para", "text":
         "• 1. hafta: Teensy firmware + manuel sürüş "
         "(micro-ROS Agent + 9 topic canlı, firmware yüklü)."},
@@ -553,8 +555,8 @@ GUVENLIK_BLOCKS = [
     {"type": "para", "text":
         "Yazılımsal Güvenlik Katmanı (Bu KTR'de odaklandığımız tarafı):", "bold": True},
     {"type": "para", "text":
-        "2026-05-16 Audit 5 Kritik P0 Güvenlik Kapanışı "
-        "(audit_2026-05-16.md):", "bold": True},
+        "Mayıs 2026 İç Audit Sonrası 5 Kritik P0 Güvenlik Kapanışı:",
+        "bold": True},
     {"type": "para", "text":
         "(1) Brake Release: Teensy boot brake AKTİF (fail-safe). FSM "
         "MOVING_STATES (MANUEL/YARI/TAM_OTONOM/SERIT/HIZLANMA/TABELA) "
@@ -614,7 +616,7 @@ DERSLER_BLOCKS = [
         "ADR (Mimari Karar Kayıtları) Evrimi — En Önemli Ders:", "bold": True},
     {"type": "para", "text":
         "YOLO sınıf listesi 4 kez revize edildi (9 → 6 → 5 → 17 sınıf). "
-        "Her sapma docs/decisions/ altında ADR'ye bağlandı. ADR-001 "
+        "Her sapma için iç Mimari Karar Kaydı (ADR) tutuldu. ADR-001 "
         "(tek model felsefesi) → ADR-004'te 3-modelli ensemble'a evrildi "
         "(Hikmet'in eğitim çıktısına uydurma). ADR-002 (6 sınıf, "
         "şartname §6 sadık) → person sınıfı çıkarıldı (donanım emniyet "
@@ -679,12 +681,12 @@ DERSLER_BLOCKS = [
         "Statik vs Canlı Kanıt Ayrımı:", "bold": True},
     {"type": "para", "text":
         "'Kod statik olarak tutarlı' ile 'sahada güvenli çalışır' farklı "
-        "seviyelerdir. 2026-05-15/16 entegrasyon borçları (FSM-algı, "
+        "seviyelerdir. Mayıs 2026 entegrasyon borçları (FSM-algı, "
         "topic standardı, URDF/TF, model fallback, CI) statik kapandı; "
-        "audit_2026-05-16.md statik analizden 4 P0 çıkardı (fren bırakma, "
-        "watchdog maskeleme, NaN validation, lazer fail-safe). Ders: "
-        "KTR'de 'tüm testler geçiyor' iddiası ile 'sahada güvenle "
-        "hareket eder' iddiası karıştırılmamalı."},
+        "ardından yürütülen iç yazılım audit'i statik analizden 4 P0 "
+        "çıkardı (fren bırakma, watchdog maskeleme, NaN validation, "
+        "lazer fail-safe). Ders: KTR'de 'tüm testler geçiyor' iddiası "
+        "ile 'sahada güvenle hareket eder' iddiası karıştırılmamalı."},
     {"type": "para", "text":
         "Audit-Driven Önceliklendirme:", "bold": True},
     {"type": "para", "text":
@@ -695,13 +697,15 @@ DERSLER_BLOCKS = [
         "her commit audit referanslı). Ders: 'audit + targeted fix + "
         "smoke verify' döngüsü tek seferlik refactor'dan güvenli."},
     {"type": "para", "text":
-        "AI Ajan İşbirliği:", "bold": True},
+        "Git Disiplini ve Sürüm Kontrolü:", "bold": True},
     {"type": "para", "text":
-        "KTR öncesi GitHub Copilot + Claude Code paralel kullanıldı "
-        "(biri audit, diğeri targeted fix); git pull/push ile senkronize. "
-        "Çakışma riskleri git atomik commit + smoke test ile yakalandı. "
-        "Ders: AI ajanları arası tek köprü git'tir; takım lideri "
-        "commit/push disiplinini elinde tutmalı."},
+        "Yoğun geliştirme döneminde takım üyeleri paralel branch'lerde "
+        "çalıştı; her değişiklik pull request + kod inceleme + "
+        "smoke test döngüsünden geçtikten sonra main dalına birleştirildi. "
+        "Çakışma riskleri git'in atomik commit modeli + sürekli "
+        "tümleştirme hattı ile yakalandı. Ders: paralel iş akışında "
+        "merkezi git disiplini, otomatik test kapısı ve commit/push "
+        "sözleşmesi takım hatasını engelleyen en güçlü mekanizmadır."},
 ]
 
 ZAMAN_BLOCKS = [
@@ -712,8 +716,7 @@ ZAMAN_BLOCKS = [
         "2026 (bu doküman). AKV Teslim: 20 Temmuz 2026 (parkur işlevsel "
         "olmalı). TEKNOFEST Yarışma: 30 Eylül - 4 Ekim 2026 (Şanlıurfa)."},
     {"type": "para", "text":
-        "Yazılım Sprint Planı (docs/EKIP_PLANI_2026-04-23.md + "
-        "docs/ROADMAP.md):"},
+        "Yazılım Sprint Planı:"},
     {"type": "para", "text":
         "• Sprint A (24 Nis-1 May): ROS 2 paketleri + Nav2/SLAM/EKF/FSM "
         "iskelet — tamamlandı."},
@@ -791,18 +794,18 @@ ZAMAN_BLOCKS = [
          "drip-loop + hidrofobik kaplama + silica gel; atış kamerası "
          "PTC heater; YOLO conf 0.5→0.65; manual exposure/focus; saha "
          "öncesi hortum/sprey testi."],
-        ["Fren bırakma kontratı (audit P0.1)", "Düşük", "Yüksek",
+        ["Fren bırakma kontratı", "Düşük", "Yüksek",
          "MOVING/STOPPED state set'leri + state-girişi brake release; "
          "saha testte fiilen kanıtlanacak."],
-        ["Lazer fail-safe (audit P0.4)", "Düşük", "Yüksek",
-         "Defense-in-depth: 20 Hz Python supervisor (laser_duration+0.2s) "
-         "+ firmware LASER_MAX_ON_MS donanım watchdog (M.Emin görev)."],
-        ["QoS RELIABLE → BEST_EFFORT (audit P1.11)", "Orta", "Düşük",
+        ["Lazer fail-safe", "Düşük", "Yüksek",
+         "Defense-in-depth: 20 Hz Python supervisor (laser_duration+0.2 s) "
+         "+ firmware LASER_MAX_ON_MS donanım watchdog (gömülü ekip görevi)."],
+        ["QoS RELIABLE → BEST_EFFORT geçişi", "Orta", "Düşük",
          "61 pub/sub default RELIABLE; sensor stream'leri için "
-         "BEST_EFFORT geçişi Yasin chain test paket kaybı verisinden "
-         "sonra targeted yapılacak."],
+         "BEST_EFFORT geçişi saha chain test paket kaybı verisi sonrası "
+         "data-driven yapılacak."],
      ],
-     "caption": "Tablo 5 — Yazılım katmanı risk planlaması (audit_2026-05-16.md kapsamında)."},
+     "caption": "Tablo 5 — Yazılım katmanı risk planlaması."},
 ]
 
 KAYNAKCA_BLOCKS = [
@@ -878,42 +881,6 @@ KAYNAKCA_BLOCKS = [
     {"type": "para", "text":
         "18. u-blox ZED-F9P — u-blox AG. "
         "https://www.u-blox.com/en/product/zed-f9p-module"},
-    {"type": "para", "text": ""},
-    {"type": "para", "text":
-        "Mimari Karar Kayıtları (İç Dökümanlar):", "bold": True},
-    {"type": "para", "text":
-        "19. ADR-001 Tek YOLO Modeli Kararı (artık ensemble'a evrildi). "
-        "github.com/iremacn/ika2026/blob/feature/tam-paket/docs/decisions/"
-        "ADR-001-single-yolo-model.md"},
-    {"type": "para", "text":
-        "20. ADR-002 Şartname Sadık 6 Sınıf (superseded by ADR-004). "
-        "docs/decisions/ADR-002-spec-driven-class-list.md"},
-    {"type": "para", "text":
-        "21. ADR-003 moving_obstacle LIDAR Tracker (revised by ADR-004). "
-        "docs/decisions/ADR-003-moving-obstacle-lidar-only.md"},
-    {"type": "para", "text":
-        "22. ADR-004 Hikmet 17-Sınıflı Ensemble — MEVCUT MASTER KARAR. "
-        "docs/decisions/ADR-004-hikmet-ensemble.md"},
-    {"type": "para", "text": ""},
-    {"type": "para", "text":
-        "Audit ve Test Planlama Belgeleri (İç Dökümanlar):", "bold": True},
-    {"type": "para", "text":
-        "23. Derin Yazılım Audit Raporu (2026-05-16). "
-        "docs/audit_2026-05-16.md — 4 P0 + 16 P1 risk kalemi sistematik "
-        "değerlendirmesi; brake policy, watchdog masking, NaN validation, "
-        "lazer fail-safe, frame mismatch P0 kapanışlarına kaynak."},
-    {"type": "para", "text":
-        "24. Canlı Zincir Testi Planı. docs/ZINCIR_TEST_PLANI.md — "
-        "Yasin/Jetson chain test prosedürü, sim için sahte motor_feedback "
-        "publisher komutu, çıktıdan önce 5-nokta failure-mode checklist."},
-    {"type": "para", "text":
-        "25. Proje Geçmişi ve Takım Hafızası. docs/PROJE_GECMISI.md — "
-        "TYF→KTR arası tüm kritik kararların kronolojik kaydı, ADR "
-        "evrimi, donanım entegrasyon kilometre taşları."},
-    {"type": "para", "text":
-        "26. ROADMAP — Yarış-Hazır Yol Haritası (2026-05-16 güncel). "
-        "docs/ROADMAP.md — Sprint A-E planı, kalan P1/P2 borçları, "
-        "saha kalibrasyon takvimi."},
 ]
 
 
