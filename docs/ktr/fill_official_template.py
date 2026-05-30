@@ -685,8 +685,15 @@ YAZILIM_BLOCKS = [
         ["6.11", "Hızlanma 30 m", "FSM hızlanma",
          "vmax=3 m/s, 10 s timeout, enkoder",
          "Enkoder"],
+        ["6.12", "Süre Kısıtı (≤15 dk)", "Koşu saat sayacı",
+         "FSM toplam koşu sayacı → 15 dk eşiğinde YARIS_TAMAMLA",
+         "Sistem saati"],
+        ["6.13", "Güvenlik + §11 Fail-Safe",
+         "ELRS kaybı / mantar buton / Jetson alive kaybı",
+         "BYS donanımsal AND (RF + Jetson 10 Hz + buton) → kontaktör + fren NC",
+         "BYS + Teensy"],
      ],
-     "caption": "Tablo 4 — Parkur etap algoritma çözümleri (Şartname §6 ile birebir eşleme)."},
+     "caption": "Tablo 4 — Parkur etap algoritma çözümleri (Şartname §6 ile birebir eşleme; Tablo 6 saha test kabul tablosu ile satır bazında simetriktir)."},
     {"type": "para", "text":
         "Rampa Algoritması (§6.10) — Akış Tarifi:", "bold": True},
     {"type": "para", "text":
