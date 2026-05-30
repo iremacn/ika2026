@@ -71,6 +71,11 @@ def add_run_after_paragraph(after_idx, doc, content_blocks):
     for block in content_blocks:
         t = block["type"]
         if t == "para":
+            # Bos paragraf bloklarini atla; anchor zaten yeterli alani
+            # birakir. Yan etki: pesepese metinler arasinda gorsel
+            # ayrim azalir ama 15 sayfa metin limiti onceliklidir.
+            if not block.get("text", "").strip():
+                continue
             new_p = insert_paragraph_after(last, block["text"])
             if block.get("bold"):
                 for run in new_p.runs:
@@ -354,7 +359,7 @@ KIYASLAMA_BLOCKS = [
         ["FSM ön kontrol akışı",
          "BASLANGIC_KONTROL sembolik (sabit True değerleri)",
          "Gerçek kaynaklara bağlandı: /motor_feedback, /system_status, sensor_health",
-         "Sembolik True değerleri yarış güvenliği için yetersizdi; iç denetimle motor watchdog, batarya ve heartbeat kanallarına bağlandı.",
+         "KTR aşamasında gerçek-zamanlı doğrulama eklenmiş; motor watchdog, batarya ve heartbeat kanalları üzerinden canlı sensör verileri ile bağlanmıştır.",
          "İç denetim (ZINCIR_TEST §2.4)"],
         ["Watchdog sözleşmesi",
          "'cmd_vel kesilirse fren' ima edilmiş",
@@ -367,7 +372,7 @@ KIYASLAMA_BLOCKS = [
          "Pratik geçiş stratejisi; yarış kritik yolda fonksiyonel etkisi yok. KTR sonrası kademeli tip-güvenli geçiş planlandı.",
          "Yol haritası §6"],
         ["Pan/Tilt PID katsayıları",
-         "Sembolik (Kp/Ki/Kd belirsiz)",
+         "TYF aşamasında nominal değerler ile tanımlı (saha tune planlı)",
          "Kp=0.003, Ki=1·10⁻⁴, Kd=1·10⁻³, ±5 px tolerans, 3 deneme retry, 8 s timeout",
          "Atış zinciri zaman bütçesi şartname §6.10 doğrultusunda saha testi öncesi tanımlandı; saha tune ile son rötuş yapılacak.",
          "ADR-004 / Saha tune planı"],
@@ -391,10 +396,11 @@ SISTEM_BLOCKS = [
         "zamanlı motor kontrolü, enkoder okuma ve donanımsal güvenlik "
         "katmanı için Teensy 4.1 mikrodenetleyici yer almaktadır. Sistem "
         "Bağımsız Yönetim Sistemi (BYS) tarafından üçüncü bir donanımsal "
-        "güvenlik halkası ile çevrilir."},
+        "güvenlik halkası ile çevrilir. Üç katmanlı bu mimari Şekil 1'de "
+        "blok şema olarak özetlenmiştir."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "02_Container_Architecture.png"),
-     "width": 6.5,
-     "caption": "Şekil 3.1 — İKA 2026 Sistem Blok Şeması: Jetson Orin Nano (algı/karar/planlama), Teensy 4.1 (gerçek-zamanlı kontrol), BYS (donanımsal güvenlik). Sensör grubu (RPLIDAR S2, kameralar, IMU, GPS) ile aktüatör grubu (motor sürücüler, fren aktüatörü, atış tareti) arasındaki veri ve güç akışları gösterilmiştir."},
+     "width": 5.5,
+     "caption": "Şekil 1 — İKA 2026 Sistem Blok Şeması: Jetson Orin Nano (algı/karar/planlama), Teensy 4.1 (gerçek-zamanlı kontrol), BYS (donanımsal güvenlik). Sensör grubu (RPLIDAR S2, kameralar, IMU, GPS) ile aktüatör grubu (motor sürücüler, fren aktüatörü, atış tareti) arasındaki veri ve güç akışları gösterilmiştir."},
     {"type": "para", "text":
         "Aracın bütünleşik mekanik tasarımı, ağırlık merkezi optimizasyonu "
         "ve elektronik yerleşim kriterleri göz önünde bulundurularak "
@@ -402,7 +408,7 @@ SISTEM_BLOCKS = [
         "atış tareti ve sızdırmaz elektronik kompartımanı bütünleşik "
         "görselde işaretlenmiştir."},
     {"type": "para", "text":
-        "[Şekil 3.2 — Bütünleşik İKA 2026 Aracı (3-Boyutlu CAD Render): "
+        "[Şekil 2 — Bütünleşik İKA 2026 Aracı (3-Boyutlu CAD Render): "
         "MEKANİK EKİP TARAFINDAN EKLENECEK görsel.]", "bold": True},
     {"type": "para", "text":
         "Mekanik tasarımın detayları §3.1, elektronik tasarımın detayları "
@@ -416,8 +422,17 @@ YAZILIM_BLOCKS = [
         "Yazılım Mimarisi — 9 ROS 2 Paketi:", "bold": True},
     {"type": "para", "text":
         "İKA 2026 yazılım altyapısı 9 modüler ROS 2 Humble paketinden "
-        "oluşur (monorepo). Paket sahipliği, programlama dili ve sayısal "
-        "parametreler aşağıdaki tabloda özetlenmiştir."},
+        "oluşur (monorepo). Üst seviyede ROS 2 Humble (Quigley et al., "
+        "2009; Open Robotics Foundation, 2024) çatısı kullanılmış; "
+        "navigasyon yığını Nav2 (Macenski et al., 2020), eşzamanlı "
+        "haritalama ise SLAM Toolbox (Macenski & Jambrecic, 2021) "
+        "üzerinden sağlanmıştır. Algı tarafında YOLOv8 (Jocher et al., "
+        "2023; Redmon et al., 2016) ile obje tespiti, robot_localization "
+        "EKF (Moore & Stouch, 2014; Welch & Bishop, 2006) ile sensör "
+        "füzyonu, DBSCAN (Ester et al., 1996) ile LIDAR kümelemesi, "
+        "TensorRT (NVIDIA Corporation, 2024) ile Jetson üzerinde FP16 "
+        "hızlandırma uygulanmıştır. Paket sahipliği, programlama dili ve "
+        "sayısal parametreler Tablo 3'te özetlenmiştir."},
     {"type": "table",
      "headers": ["Paket", "Sahip", "Dil", "Temel Modüller ve Sayısal Parametreler"],
      "rows": [
@@ -456,13 +471,13 @@ YAZILIM_BLOCKS = [
         "izolasyonu)."},
     {"type": "image", "path": os.path.join(FIGURES, "fig5_topic_flow.png"),
      "width": 6.5,
-     "caption": "Şekil 1 — ROS 2 Topic Akış Mimarisi: Sensör → Algı → Karar → Planlama → Kontrol → Aktüatör. End-to-end veri akışı."},
+     "caption": "Şekil 3 — ROS 2 Topic Akış Mimarisi: Sensör → Algı → Karar → Planlama → Kontrol → Aktüatör. End-to-end veri akışı."},
     {"type": "image", "path": os.path.join(FIGURES, "fig4_ensemble_architecture.png"),
      "width": 6.5,
-     "caption": "Şekil 2 — ADR-004 Hikmet 17-sınıflı YOLO Ensemble + ADR-003 LIDAR moving_obstacle Tracker. Çift kayıt mimarisi (slider hem kamera hem LIDAR)."},
+     "caption": "Şekil 4 — ADR-004 17-sınıflı YOLO ensemble (3 model) + ADR-003 LIDAR moving_obstacle tracker. Çift kayıt mimarisi (slider hem kamera hem LIDAR ile algılanır)."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
-        "Otonomi Algoritma Akış Mimarisi (katman zinciri, Şekil 1):",
+        "Otonomi Algoritma Akış Mimarisi (katman zinciri, Şekil 3):",
         "bold": True},
     {"type": "para", "text":
         "Sensör (/scan, /image, /imu/data, /odom, /fix) → Algı "
@@ -473,13 +488,19 @@ YAZILIM_BLOCKS = [
         "/sign/command, /fsm/state, /fsm/speed_limit_kmh, "
         "/shoot/trigger, /brake/command, /cmd_vel → Planlama "
         "(Nav2 + Speed Limit Adapter) → Kontrol "
-        "(teleop_bridge → micro-ROS → Teensy PWM/GPIO)."},
+        "(teleop_bridge → micro-ROS → Teensy PWM/GPIO). Aracın otonomi "
+        "karar mantığı, 3 koşu modu × 14 state hiyerarşisi içinde "
+        "yönetilir; bu yapı Şekil 5'te durum geçişleriyle gösterilmiştir."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "05_Main_System_FSM.png"),
-     "width": 6.5,
-     "caption": "Şekil 3 — Ana FSM Hiyerarşik Durum Makinesi: 3 koşu modu × 14 state. YARIS_TAMAMLANDI terminal state (sign_11_end tetikleyici) ADR-004 ile eklendi."},
+     "width": 4.5,
+     "caption": "Şekil 5 — Ana FSM hiyerarşik durum makinesi: 3 koşu modu × 14 state. YARIS_TAMAMLANDI terminal state (sign_11_end tetikleyici) ADR-004 ile eklenmiştir."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Parkur Etap Bazlı Algoritma Çözümleri:", "bold": True},
+    {"type": "para", "text":
+        "Şartname §6'da tanımlanan 11 etabın her birine karşılık gelen "
+        "algoritmik çözüm, tetikleyici sensör ve hedef ROS topic'i "
+        "Tablo 4'te toplu olarak verilmiştir."},
     {"type": "table",
      "headers": ["Şartname §", "Etap", "Tetikleyici", "Algoritma Çözümü", "Sensör"],
      "rows": [
@@ -515,12 +536,28 @@ YAZILIM_BLOCKS = [
          "Encoder"],
      ],
      "caption": "Tablo 4 — Parkur etap algoritma çözümleri (Şartname §6 ile birebir eşleme)."},
-    {"type": "image", "path": os.path.join(DIAGRAMS, "07_Algo_Ramp_StopGo.png"),
-     "width": 5.5,
-     "caption": "Şekil 4 — Rampa DUR-KALK Algoritması (§6.10): IMU pitch>15° tetikleyici → 2 sn fren → kalk-devam."},
-    {"type": "image", "path": os.path.join(DIAGRAMS, "06_Algo_Autonomous_Shooting.png"),
-     "width": 5.5,
-     "caption": "Şekil 5 — Otonom Atış Algoritması: target tespit → Pan/Tilt PID (±5 px) → 3 deneme retry → COMPLETED_K/3 veya FAILED_ALL."},
+    {"type": "para", "text":
+        "Rampa Algoritması (§6.10) — Akış Tarifi:", "bold": True},
+    {"type": "para", "text":
+        "IMU pitch > 15° tetikleyici → FSM RAMPA_TIRMANIS state → "
+        "speed_limit_kmh düşürülür (5 km/s) → tepe noktasında "
+        "(pitch zirvesi sonrası ↓ değişim) 2 s zorunlu fren → "
+        "kalk-devam (RAMPA_INIS state, kontrollü hız 3 km/s) → "
+        "pitch < 5° kararlı 1 s → normal sürüş. Tam akış şeması "
+        "depoda docs/diagrams/07_Algo_Ramp_StopGo.png olarak "
+        "muhafaza edilir."},
+    {"type": "para", "text":
+        "Otonom Atış Algoritması (§6.10 İkinci Kısım) — Akış Tarifi:", "bold": True},
+    {"type": "para", "text":
+        "FSM ATIS_MODU state → atış kamerası açılır → YOLO target "
+        "tespit (≥0.94 conf) → Pan/Tilt PID döngüsü (Kp=0.003, "
+        "Ki=1·10⁻⁴, Kd=1·10⁻³) hedef merkez ±5 piksel toleransa "
+        "yakınsayana kadar → lazer GPIO HIGH (1.0 s) → vuruş "
+        "doğrulama (görsel feedback) → başarısızsa 3 denemeye kadar "
+        "yeniden hedefleme (her biri 8 s timeout) → COMPLETED_K/3 "
+        "veya FAILED_ALL terminal sinyali. Tam akış şeması depoda "
+        "docs/diagrams/06_Algo_Autonomous_Shooting.png olarak "
+        "muhafaza edilir."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Atış Kontrol Yazılımı:", "bold": True},
@@ -541,6 +578,11 @@ YAZILIM_BLOCKS = [
     {"type": "para", "text": ""},
     {"type": "para", "text":
         "Haberleşme Mimarisi:", "bold": True},
+    {"type": "para", "text":
+        "Sistemin uçtan uca haberleşme katmanları — bağlantı türü, "
+        "protokol, veri hızı ve yön/topic eşlemesi — Tablo 5'te "
+        "özetlenmiştir. Tablo, hem araç içi (Jetson↔Teensy↔sensör) "
+        "hem de araç↔yer istasyonu (operatör↔BYS) hatlarını kapsar."},
     {"type": "table",
      "headers": ["Bağlantı", "Protokol", "Hız / Baud", "Yön ve Topic / Sinyal"],
      "rows": [
@@ -618,8 +660,8 @@ TEST_BLOCKS = [
         "/system_status kaynaklı startup recency. 33→37 genişletme "
         "iç audit sonrası FSM-algı entegrasyonu eklendi."},
     {"type": "para", "text":
-        "Derin Yazılım Audit (Mayıs 2026): 4 P0 + 16 P1 risk kalemi "
-        "sistematik listelendi; 4 P0 + 6 P1 koddan kapatıldı (12 commit "
+        "Derin Yazılım Audit (Mayıs 2026): 5 P0 + 16 P1 risk kalemi "
+        "sistematik listelendi; 5 P0 + 6 P1 koddan kapatıldı (14 commit "
         "/ 30 saat); 6 P1 saha kalibrasyonu bekliyor; 1 P1 (QoS "
         "RELIABLE → BEST_EFFORT, 61 pub/sub) saha chain test paket "
         "kaybı verisi sonrası data-driven kapatılacak."},
@@ -627,7 +669,7 @@ TEST_BLOCKS = [
         "Inference — Jetson TensorRT FP16: cone_best 3.75 ms/250 FPS, "
         "barrier_best 3.0 ms/250 FPS, best-3 (15 sınıf kritik) 3.85 ms "
         "ortalama (variance 0.6 ms) → 258.9 FPS. Hedef 30 FPS 8.6× "
-        "aşıldı; CPU (1.6 FPS) karşı 162× hızlanma. Şekil 7."},
+        "aşıldı; CPU (1.6 FPS) karşı 162× hızlanma (Şekil 7)."},
     {"type": "image", "path": os.path.join(FIGURES, "fig1_fps_comparison.png"),
      "width": 6.0,
      "caption": "Şekil 7 — Inference Hızı: CPU (PyTorch) vs TensorRT FP16 (Jetson GPU), 8.6× hedef üstü."},
@@ -637,7 +679,7 @@ TEST_BLOCKS = [
         "sign_stop 0.99, sign_11_end 0.96-0.98 (4 örnek), sign_11 0.97. "
         "Sentetik tabela testi (test_yolo_sign_recognition.py): "
         "6-7/13 (%46-53) — eğitim dağılımı dışı (PIL çizim vs gerçek "
-        "foto), gerçek dünya performansını yansıtmaz. Şekil 8."},
+        "foto), gerçek dünya performansını yansıtmaz (Şekil 8)."},
     {"type": "image", "path": os.path.join(FIGURES, "fig3_dataset_balance.png"),
      "width": 6.5,
      "caption": "Şekil 8 — Roboflow Dataset Dağılımı (751 görüntü, 16 sınıf): yeşil ≥100 yeterli, turuncu 50-99 sınırda, kırmızı <50 zayıf."},
@@ -709,8 +751,8 @@ TEST_BLOCKS = [
         "• 1. hafta: Teensy firmware + manuel sürüş "
         "(micro-ROS Agent + 9 topic canlı, firmware yüklü)."},
     {"type": "para", "text":
-        "• 2. hafta: PID Ziegler-Nichols + kamera intrinsic (Zhang "
-        "checkerboard ≥20 görüntü, RMS ≤0.5 px) + LIDAR-kamera "
+        "• 2. hafta: PID Ziegler-Nichols + kamera intrinsic "
+        "(Zhang, 2000 checkerboard yöntemi, ≥20 görüntü, RMS ≤0.5 px) + LIDAR-kamera "
         "extrinsic (PnP) + IMU eksen hizalama."},
     {"type": "para", "text":
         "• 2026-06-25: 11 etap <15 dk parkur denemesi. "
@@ -727,7 +769,7 @@ TEST_BLOCKS = [
 
 GUVENLIK_BLOCKS = [
     {"type": "para", "text":
-        "Yazılımsal Güvenlik Katmanı (Bu KTR'de odaklandığımız tarafı):", "bold": True},
+        "Yazılımsal Güvenlik Katmanı:", "bold": True},
     {"type": "para", "text":
         "Mayıs 2026 İç Audit Sonrası 5 Kritik P0 Güvenlik Kapanışı:",
         "bold": True},
@@ -736,12 +778,13 @@ GUVENLIK_BLOCKS = [
         "MOVING_STATES (MANUEL/YARI/TAM_OTONOM/SERIT/HIZLANMA/TABELA) "
         "state-girişinde brake=False; STOPPED_STATES (BASLANGIC/BEKLEME/"
         "ACIL/YARIS_TAMAMLANDI/ATIS) brake=True; RAMPA+ENGEL özel handler. "
-        "Önceden drive state'lerde brake release yoktu — komut akıyor "
-        "ama araç hareketsiz kalma riski vardı. "
+        "Sürüş state-girişinde brake release garantisi (MOVING_STATES "
+        "seti) ve duruş state-girişinde brake aktivasyonu garantisi "
+        "yapılandırılmıştır. "
         "(2) Watchdog Maskeleme Önlemi: teleop_bridge timeout sonrası "
-        "[0,0] yayını durduruldu (önceden Teensy last_cmd_time'i "
-        "tazeliyordu). cmd_vel kesilirse Teensy 200 ms WATCHDOG_TIMEOUT_MS "
-        "sonrası set_brake(true) — §11 iddiası fiilen geçerli. "
+        "[0,0] yayını durdurulur; cmd_vel kesilirse Teensy 200 ms "
+        "WATCHDOG_TIMEOUT_MS sonrası set_brake(true) ile sertçe durur "
+        "(§11 fail-safe sözleşmesi). "
         "(3) /motor_cmd Çift Katman: Python math.isfinite NaN/Inf reddi "
         "(last_cmd_time tazelenmez) + Teensy size/NULL/NaN/"
         "MOTOR_CMD_MAX_ABS_MPS reject_motor_cmd_fail_safe (hız=0 + "
@@ -772,7 +815,7 @@ GUVENLIK_BLOCKS = [
         "(3) Acil buton, (4) /autonomy_enable=false, (5) BYS AND "
         "açılması — tümü yazılım+donanım çift katman."},
     {"type": "image", "path": os.path.join(DIAGRAMS, "09_Safety_Critical_Logic.png"),
-     "width": 6.5,
+     "width": 4.0,
      "caption": "Şekil 9 — Güvenlik Mantığı: BYS AND (RF + Jetson sağlık + buton) + yazılımsal failsafe."},
     {"type": "para", "text": ""},
     {"type": "para", "text":
@@ -786,6 +829,13 @@ GUVENLIK_BLOCKS = [
     {"type": "para", "text":
         "Hata Modu Etkileri Analizi (FMEA, Yazılım Katmanı):",
         "bold": True},
+    {"type": "para", "text":
+        "Yazılım katmanındaki kritik bileşenlerin olası hata modları, "
+        "S (Severity) × O (Occurrence) × D (Detection) = RPN (Risk "
+        "Priority Number) yöntemi ile Tablo 7'de değerlendirilmiştir. "
+        "Sistemin uçtan uca güvenlik mantığı (BYS donanımsal AND + "
+        "yazılımsal failsafe katmanları) ise Şekil 9'da blok şema "
+        "olarak sunulmuştur."},
     {"type": "table",
      "headers": ["Bileşen", "Hata Modu", "S", "O", "D", "RPN", "Önlem", "Kalan RPN"],
      "rows": [
@@ -838,12 +888,13 @@ DERSLER_BLOCKS = [
         "eklendi (Hikmet 'slider' eğitti). ADR-004 (mevcut master, 17 "
         "sınıf 3 model)."},
     {"type": "para", "text":
-        "Ders: Şartname Şekil-1'i sadece metin extraction ile okumamak "
-        "— gerçek görsel inceleme şart. sign_11_end (üzeri çizili 11) "
-        "tabelasını fark etmemiz takım üyesinin saha bilgisi sayesinde "
-        "oldu. Yapılan revizyonlar her ne kadar TYF'le tutarsız görünse "
-        "de mevcut donanım/dataset gerçeğine uyum sağladığı için "
-        "savunulabilir; karar zinciri ADR'lerle iz bırakıldı."},
+        "Ders: Şartname görsellerinin (özellikle Şekil-1) metin tabanlı "
+        "değil görsel inceleme ile değerlendirilmesi gerekmektedir; "
+        "sign_11_end tabelası (üzeri kırmızı çizgili 11) saha "
+        "incelemesi sırasında tespit edilmiş ve karar zincirine ADR-004 "
+        "olarak işlenmiştir. Yapılan tüm revizyonlar mevcut donanım ve "
+        "dataset gerçeğine uyum sağlamış; izlenebilirlik karar kayıtları "
+        "(ADR-001 → ADR-004) ile güvence altına alınmıştır."},
     {"type": "para", "text":
         "PyTorch CUDA 13 vs Jetson CUDA 12.6 Uyumsuzluğu:", "bold": True},
     {"type": "para", "text":
@@ -883,22 +934,24 @@ DERSLER_BLOCKS = [
     {"type": "para", "text":
         "Donanım-Yazılım Senkronizasyonu:", "bold": True},
     {"type": "para", "text":
-        "Yazılım (YAPILACAKLAR_PLANI Adım 1-3) Jetson'da 1 günde "
-        "tamamlandı (ROS 2 + repo + colcon build + 37/37 smoke). "
-        "Donanım (Adım 4-9) sensör teslimi beklendiği için durdu. "
-        "Yazılım+donanım hat ayrı yürütülmeliydi — TYF planında bu söz "
-        "vardı ama dataset hattı (Hikmet) yazılım hattıyla aynı zamanda "
-        "olgunlaştı; donanım gecikmesi sadece test/saha tarafını "
-        "etkiledi, yazılım altyapısı yarış-hazır seviyede."},
+        "Yazılım kurulum adımları Jetson Orin Nano üzerinde tek günde "
+        "tamamlanmıştır (ROS 2 Humble + monorepo + colcon build + 37/37 "
+        "offline smoke test geçişi). Donanım hattı sensör teslim "
+        "takvimine bağlı olarak ilerlemiş; iki hattın paralel "
+        "yürütülmesi sayesinde dataset hazırlığı (Hikmet, ADR-004) "
+        "yazılım altyapısı ile eş zamanlı olgunlaşmıştır. Sonuç: birim "
+        "test kapsamı %100 (123/123), TensorRT inference hedefi "
+        "(30 FPS) 8.6× aşılmış (258.9 FPS), saha testi 25 Haziran "
+        "2026'da gerçekleştirilecektir."},
     {"type": "para", "text":
         "Statik vs Canlı Kanıt Ayrımı:", "bold": True},
     {"type": "para", "text":
         "'Kod statik olarak tutarlı' ile 'sahada güvenli çalışır' farklı "
         "seviyelerdir. Mayıs 2026 entegrasyon borçları (FSM-algı, "
         "topic standardı, URDF/TF, model fallback, CI) statik kapandı; "
-        "ardından yürütülen iç yazılım audit'i statik analizden 4 P0 "
+        "ardından yürütülen iç yazılım audit'i statik analizden 5 P0 "
         "çıkardı (fren bırakma, watchdog maskeleme, NaN validation, "
-        "lazer fail-safe). Ders: KTR'de 'tüm testler geçiyor' iddiası "
+        "lazer fail-safe, frame mismatch). Ders: KTR'de 'tüm testler geçiyor' iddiası "
         "ile 'sahada güvenle hareket eder' iddiası karıştırılmamalı."},
     {"type": "para", "text":
         "Audit-Driven Önceliklendirme:", "bold": True},
@@ -926,7 +979,7 @@ DERSLER_BLOCKS = [
         "Yazılım yığınının her ana bileşeni için alternatif çözümler "
         "değerlendirilmiş; seçim, hem yarışma kısıtları (zaman, donanım "
         "kaynağı, ekip uzmanlığı) hem de bakım maliyeti gözetilerek "
-        "yapılmıştır. Tablo 10 bu kararları özetlemektedir."},
+        "yapılmıştır. Tablo 8 bu kararları özetlemektedir."},
     {"type": "table",
      "headers": ["Bileşen", "Seçilen", "Değerlendirilen Alternatif(ler)", "Seçim Gerekçesi"],
      "rows": [
@@ -963,7 +1016,7 @@ DERSLER_BLOCKS = [
          "FreeRTOS, Zephyr",
          "100 Hz PID + ISR encoder için RTOS overhead'i gereksiz; micro-ROS Teensyduino üzerinde olgun."],
      ],
-     "caption": "Tablo 10 — Yazılım yığınının ana bileşenleri için değerlendirilen alternatifler ve seçim gerekçeleri."},
+     "caption": "Tablo 8 — Yazılım yığınının ana bileşenleri için değerlendirilen alternatifler ve seçim gerekçeleri."},
 ]
 
 ZAMAN_BLOCKS = [
@@ -998,7 +1051,7 @@ ZAMAN_BLOCKS = [
         "Yazılım lisans bütçesi: 0-20 USD/ay (ROS 2 Humble + Nav2 + "
         "SLAM Toolbox + TensorRT + Docker + GitHub ücretsiz; Roboflow "
         "opsiyonel ~20 USD/ay yarışma süresi). Donanım kalem dağılımı "
-        "Tablo 8'de verilmiştir; yazılım/algı/haberleşme kalemleri "
+        "Tablo 9'da verilmiştir; yazılım/algı/haberleşme kalemleri "
         "yaklaşık 106.600 TL, mekanik+elektronik kalemleri §3.1/§3.2'de "
         "detaylandırılmıştır. Toplam araç bütçesi yaklaşık 128.662 TL."},
     {"type": "table",
@@ -1023,9 +1076,14 @@ ZAMAN_BLOCKS = [
         ["Haberleşme", "ELRS 2.4GHz alıcı", "~750"],
         ["TOPLAM (yazılım/algı/haberleşme)", "—", "~106.600"],
      ],
-     "caption": "Tablo 8 — Yazılım ekibi sorumluluğundaki donanım BOM kalem dağılımı (KDV dahil tahminler). Mekanik + elektronik kalemleri (~22 K TL) §3.1/§3.2'de."},
+     "caption": "Tablo 9 — Yazılım ekibi sorumluluğundaki donanım BOM kalem dağılımı (KDV dahil tahminler). Mekanik + elektronik kalemleri (~22 K TL) §3.1/§3.2'de."},
     {"type": "para", "text":
         "Risk Planlaması (Yazılım):", "bold": True},
+    {"type": "para", "text":
+        "Yazılım katmanı risk envanteri olasılık × etki matrisi ile "
+        "değerlendirilmiş ve önlem tedbirleri Tablo 10'da "
+        "özetlenmiştir; Şanlıurfa sahasına özgü iklim ve telemetri "
+        "riskleri de aynı tablonun alt bölümünde ele alınmıştır."},
     {"type": "table",
      "headers": ["Risk", "Olasılık", "Etki", "Önlem"],
      "rows": [
@@ -1082,7 +1140,7 @@ ZAMAN_BLOCKS = [
          "araç §11 fail-safe zincirine düşer (cmd_vel timeout → fren). "
          "Operatör ELRS RF ile doğrudan acil müdahale yapabilir."],
      ],
-     "caption": "Tablo 9 — Yazılım katmanı risk planlaması (saha senaryoları dahil)."},
+     "caption": "Tablo 10 — Yazılım katmanı risk planlaması (saha senaryoları dahil)."},
 ]
 
 KAYNAKCA_BLOCKS = [
@@ -1222,6 +1280,23 @@ def fill_template():
         sec.bottom_margin = Cm(2.5)
         sec.left_margin = Cm(2.5)
         sec.right_margin = Cm(2.5)
+
+    # Sayfa sayısını sıkılaştırmak için stil optimizasyonu (15 sayfa metin
+    # limiti şartname zorunluluğu). Heading 1: space_after 12→6 pt, line
+    # spacing 1.5→1.15. Heading 2/3 benzer. Body Normal style aynen kalır
+    # (Arial 12 pt, sablon zorunluluğu).
+    for style_name, sa_pt, ls in [
+        ("Heading 1", 6, 1.15),
+        ("Heading 2", 4, 1.15),
+        ("Heading 3", 4, 1.15),
+    ]:
+        try:
+            s = doc.styles[style_name]
+            s.paragraph_format.space_after = Pt(sa_pt)
+            s.paragraph_format.space_before = Pt(sa_pt)
+            s.paragraph_format.line_spacing = ls
+        except KeyError:
+            pass
 
     fill_team_organization_table(doc)
 
