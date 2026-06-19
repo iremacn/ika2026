@@ -24,11 +24,10 @@ class TestStateEnum:
     """State enum has all required states."""
 
     EXPECTED_STATES = [
-        # Top-level
+        # Top-level (sartname 2026: yalniz manuel + tam-otonom; yari-otonom YOK)
         "BASLANGIC_KONTROL",
         "BEKLEME_IDLE",
         "MANUEL_MOD",
-        "YARI_OTONOM",
         "TAM_OTONOM",
         "ACIL_DURDURMA",
         "YARIS_TAMAMLANDI",  # ADR-004: sign_11_end terminal
@@ -39,8 +38,6 @@ class TestStateEnum:
         "RAMPA_MODU",
         "ATIS_MODU",
         "HIZLANMA",
-        # YARI_OTONOM substate
-        "HANDOVER_OPERATOR",
     ]
 
     def test_all_states_present(self):
@@ -49,8 +46,8 @@ class TestStateEnum:
             assert expected in names, f"Missing state: {expected}"
 
     def test_state_count(self):
-        # 7 top-level + 6 TAM_OTONOM substate + 1 YARI_OTONOM substate = 14
-        assert len(State) == 14
+        # 6 top-level + 6 TAM_OTONOM substate = 12 (yari-otonom/handover ayiklandi)
+        assert len(State) == 12
 
     def test_states_are_unique(self):
         values = [s.value for s in State]

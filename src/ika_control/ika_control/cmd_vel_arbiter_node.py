@@ -17,7 +17,6 @@ from std_msgs.msg import Bool, String
 STOPPED_STATES = {
     "BASLANGIC_KONTROL",
     "BEKLEME_IDLE",
-    "HANDOVER_OPERATOR",
     "ATIS_MODU",
     "ACIL_DURDURMA",
     "YARIS_TAMAMLANDI",

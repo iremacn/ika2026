@@ -1,15 +1,16 @@
 """
 IKA 2026 - Ana Durum Makinesi (FSM) Node'u
 
-Resmi iki final kosusu (manuel + tam otonom), ek yari-otonom gelistirme modu
-ve ana parkurdan ayri 30 m hizlanma gorevi.
+Sartname 2026 §1.1: yalnizca iki final kosusu vardir -> (1) Manuel (uzaktan-
+kontrollu) ve (2) Tam-Otonom (otonom surus + OTONOM ATIS). Yari-otonom mod /
+atisi operatore devir YOKTUR; otonom kosu atisi da otonom yapar. Ayrica ana
+parkurdan ayri 30 m hizlanma gorevi (§6.11).
 
 Top-level state'ler:
   BASLANGIC_KONTROL → Sensor/Motor/Batarya/Baglanti check
   BEKLEME_IDLE      → Mod secimi bekleme
   MANUEL_MOD        → 1. Kosu - tam operator kontrolu (ELRS)
-  YARI_OTONOM       → Ek gelistirme modu - atisi operatore devret
-  TAM_OTONOM        → Resmi otonom kosu (alt state machine)
+  TAM_OTONOM        → 2. Kosu - resmi otonom kosu (alt state machine, otonom atis)
   ACIL_DURDURMA     → Emergency stop (her yerden)
 
 TAM_OTONOM alt durumlari:
@@ -21,7 +22,7 @@ Gecis tetikleyicileri:
   - YOLOv8/LIDAR engel (cone, barrier, slider) → ENGEL_ALGILAMA
   - /sign/command (parkur_sign, stop) → TABELA_OKUMA
   - Emergency button → ACIL_DURDURMA
-  - /run_mode (String) → "manuel"/"yari_otonom"/"tam_otonom"
+  - /run_mode (String) → "manuel"/"tam_otonom"
 """
 
 import rclpy
@@ -54,7 +55,6 @@ class State(Enum):
     BASLANGIC_KONTROL = auto()
     BEKLEME_IDLE = auto()
     MANUEL_MOD = auto()
-    YARI_OTONOM = auto()
     TAM_OTONOM = auto()
     ACIL_DURDURMA = auto()
     YARIS_TAMAMLANDI = auto()  # sign_11_end algilandi — fren kilitli, terminal
@@ -67,20 +67,14 @@ class State(Enum):
     ATIS_MODU = auto()
     HIZLANMA = auto()
 
-    # YARI_OTONOM alt-state: atista operatore devir
-    HANDOVER_OPERATOR = auto()
-
 
 # Hangi alt-state hangi top-level moda ait
 TAM_OTONOM_SUBSTATES = {
     State.SERIT_TAKIP, State.ENGEL_ALGILAMA, State.TABELA_OKUMA,
     State.RAMPA_MODU, State.ATIS_MODU, State.HIZLANMA,
 }
-YARI_OTONOM_SUBSTATES = {State.HANDOVER_OPERATOR}
 AUTONOMOUS_STATES = {
-    State.YARI_OTONOM,
     State.TAM_OTONOM,
-    *YARI_OTONOM_SUBSTATES,
     *TAM_OTONOM_SUBSTATES,
 }
 
@@ -91,13 +85,9 @@ AUTONOMOUS_STATES = {
 # MOVING: arac hareket halinde olmali -> brake(False)
 # STOPPED: arac duruyor olmali -> brake(True)
 # (RAMPA_MODU ve ENGEL_ALGILAMA'da brake handler'lar dinamik yonetiyor;
-#  ATIS_MODU sartname §6.4 sabit duruşta atis -> stopped sayilir.
-#  HANDOVER_OPERATOR: operator devralana dek arac frenli/guvenli durur ->
-#  stopped (cmd_vel arbiter ile tutarli; eski MOVING siniflamasi 1-tick
-#  fren-acma glitch'i yaratiyordu).)
+#  ATIS_MODU sartname §6.10 sabit duruşta otonom atis -> stopped sayilir.)
 MOVING_STATES = {
     State.MANUEL_MOD,
-    State.YARI_OTONOM,
     State.TAM_OTONOM,
     State.SERIT_TAKIP,
     State.HIZLANMA,
@@ -109,7 +99,6 @@ STOPPED_STATES = {
     State.ACIL_DURDURMA,
     State.YARIS_TAMAMLANDI,
     State.ATIS_MODU,
-    State.HANDOVER_OPERATOR,
 }
 
 
@@ -143,8 +132,6 @@ class FSMNode(Node):
         self.declare_parameter("sprint_acceleration_mps2", 1.5)
         self.declare_parameter("sprint_timeout_sec", 20.0)
         self.declare_parameter("sprint_stop_hold_sec", 2.0)
-        # P1-7: operator devralmazsa handover'da sonsuz kilitlenmeyi onler.
-        self.declare_parameter("handover_timeout_sec", 30.0)
         # P1-8: atis kamerasi olurse shooting node COMPLETED yayinlamaz;
         # FSM ATIS_MODU'da sonsuz kalmasin (3 deneme x 8s + marj).
         self.declare_parameter("atis_timeout_sec", 30.0)
@@ -166,8 +153,6 @@ class FSMNode(Node):
             self.get_parameter("sprint_acceleration_mps2").value)
         self.sprint_timeout_sec = float(
             self.get_parameter("sprint_timeout_sec").value)
-        self.handover_timeout_sec = float(
-            self.get_parameter("handover_timeout_sec").value)
         self.atis_timeout_sec = float(
             self.get_parameter("atis_timeout_sec").value)
         self.sprint_stop_hold_sec = float(
@@ -181,7 +166,7 @@ class FSMNode(Node):
             if self.startup_checks_enabled else State.BEKLEME_IDLE
         )
         self.prev_state = None
-        self.run_mode = None  # "manuel" / "yari_otonom" / "tam_otonom"
+        self.run_mode = None  # "manuel" / "tam_otonom"
         self.state_start_time = self.get_clock().now()
 
         # BASLANGIC_KONTROL alt-akis
@@ -262,9 +247,6 @@ class FSMNode(Node):
                 "vision_msgs yok - FSM /detections aboneligi devre disi. "
                 "Kurulum: sudo apt install ros-humble-vision-msgs"
             )
-        # Operator handover (yari otonom modunda atis tamamlama butonu)
-        self.create_subscription(Bool, "/operator/handover_done",
-                                 self._handover_cb, 10)
 
         # --- Publishers ---
         self.state_pub = self.create_publisher(String, "/fsm/state", 10)
@@ -388,7 +370,7 @@ class FSMNode(Node):
         )
 
     def _command_cb(self, msg: String):
-        """Dis komut: 'start_auto', 'start_manual', 'start_yari', 'stop'"""
+        """Dis komut: 'start_auto', 'start_manual', 'start_sprint', 'stop'"""
         cmd = msg.data.strip().lower()
         if cmd.startswith("start_") and self.state != State.BEKLEME_IDLE:
             self.get_logger().warn(
@@ -405,13 +387,6 @@ class FSMNode(Node):
         elif cmd == "start_manual":
             self.run_mode = "manuel"
             self._change_state(State.MANUEL_MOD)
-        elif cmd in ("start_yari", "start_yari_otonom"):
-            if not self.autonomy_enabled:
-                self.get_logger().warn(
-                    "Yari otonom baslatma reddedildi: autonomy_enable=false")
-                return
-            self.run_mode = "yari_otonom"
-            self._change_state(State.YARI_OTONOM)
         elif cmd == "start_sprint":
             if not self.autonomy_enabled:
                 self.get_logger().warn(
@@ -422,9 +397,9 @@ class FSMNode(Node):
             self._change_state(State.BEKLEME_IDLE)
 
     def _run_mode_cb(self, msg: String):
-        """Kumanda anahtari A/B/C -> kosu modu secimi."""
+        """Kumanda anahtari -> kosu modu secimi (sartname: manuel / tam_otonom)."""
         mode = msg.data.strip().lower()
-        if mode in ("manuel", "yari_otonom", "tam_otonom"):
+        if mode in ("manuel", "tam_otonom"):
             self.run_mode = mode
 
     def _shoot_status_cb(self, msg: String):
@@ -438,13 +413,6 @@ class FSMNode(Node):
         status = msg.data.strip().upper()
         if status.startswith("COMPLETED") or status == "FAILED_ALL":
             self.shoot_completed = True
-
-    def _handover_cb(self, msg: Bool):
-        """Yari-otonom modunda operator atis bitirdi sinyali."""
-        if msg.data and self.state == State.HANDOVER_OPERATOR:
-            self.target_sequence_completed = True
-            self.target_detected = False
-            self._change_state(State.YARI_OTONOM)
 
     def _startup_timeout(self):
         """Startup suresi dolduysa hata durumuna gec."""
@@ -564,9 +532,7 @@ class FSMNode(Node):
             State.BASLANGIC_KONTROL: self._handle_baslangic,
             State.BEKLEME_IDLE: self._handle_idle,
             State.MANUEL_MOD: self._handle_manuel,
-            State.YARI_OTONOM: self._handle_yari_otonom,
             State.TAM_OTONOM: self._handle_tam_otonom,
-            State.HANDOVER_OPERATOR: self._handle_handover,
             State.SERIT_TAKIP: self._handle_serit_takip,
             State.ENGEL_ALGILAMA: self._handle_engel,
             State.TABELA_OKUMA: self._handle_tabela,
@@ -594,9 +560,6 @@ class FSMNode(Node):
         if self.run_mode == "tam_otonom":
             if self.autonomy_enabled:
                 self._change_state(State.TAM_OTONOM)
-        elif self.run_mode == "yari_otonom":
-            if self.autonomy_enabled:
-                self._change_state(State.YARI_OTONOM)
         elif self.run_mode == "manuel":
             self._change_state(State.MANUEL_MOD)
 
@@ -604,41 +567,9 @@ class FSMNode(Node):
         """1. Kosu MANUEL: cmd_vel ELRS->teleop_bridge'den gelir, FSM karismaz."""
         pass
 
-    def _handle_yari_otonom(self):
-        """Ek mod: otonom seyir + atista operatore devir."""
-        # Rampa veya tabela dogal akis
-        if abs(self.current_pitch) > self.ramp_pitch_thresh:
-            self._change_state(State.RAMPA_MODU)
-            return
-        if self.sign_command:
-            self._change_state(State.TABELA_OKUMA)
-            return
-        if self.obstacle_detected:
-            self._change_state(State.ENGEL_ALGILAMA)
-            return
-        # Atis bolgesi tespit -> handover
-        if self.target_detected and not self.target_sequence_completed:
-            self.get_logger().info("YARI_OTONOM: Atis bolgesi - operatore devir")
-            self._change_state(State.HANDOVER_OPERATOR)
-            return
-        # Default: serit takip (cmd_vel Nav2'den)
-
     def _handle_tam_otonom(self):
         """Resmi TAM_OTONOM kosusu: ilk giriste SERIT_TAKIP'a dus."""
         self._change_state(State.SERIT_TAKIP)
-
-    def _handle_handover(self):
-        """Yari-otonom atis: arac durur, operator manuel atis yapar."""
-        self._stop_vehicle()
-        self._set_brake(True)
-        # /operator/handover_done True gelene kadar bekle
-        # callback otomatik geri YARI_OTONOM'a alir.
-        # P1-7: operator yanit vermezse sonsuz kilit yerine guvenli idle'a don.
-        if self._state_duration() > self.handover_timeout_sec:
-            self.get_logger().warn(
-                f"Handover timeout ({self.handover_timeout_sec:.0f}s) - operator "
-                "yanit vermedi, BEKLEME_IDLE'a guvenli donus")
-            self._change_state(State.BEKLEME_IDLE)
 
     def _handle_serit_takip(self):
         """Varsayilan otonom surusu. Nav2 calisir, FSM tetikleyicileri izler."""

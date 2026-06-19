@@ -38,6 +38,7 @@
 
 #include "config.h"
 #include "pid.h"
+#include "safety_logic.h"   // saf zamanlama predicate'leri (test edilebilir, DRY)
 
 // --- Bagimsiz guvenlik katmani (executor'dan BAGIMSIZ; bkz. config.h) ---
 // safety_timer: donanim kesmesiyle calisan IntervalTimer; loop()/executor
@@ -296,7 +297,7 @@ void control_timer_callback(rcl_timer_t *timer, int64_t last_call_time) {
     //   - PWM sifir
     //   - 24V NC fren AKTIF (mekanik durdurma)
     //   - BYS heartbeat zaten otomatik kesilir (bys_heartbeat_tick watchdog_ok kontrol)
-    if ((millis() - last_cmd_time) > WATCHDOG_TIMEOUT_MS) {
+    if (comms_watchdog_tripped(millis(), last_cmd_time, WATCHDOG_TIMEOUT_MS)) {
         if (watchdog_ok) {
             // Sadece ilk fail aninda fren kapat (idempotent, log spam yok)
             set_brake(true);
@@ -571,8 +572,8 @@ void bys_heartbeat_tick() {
 }
 
 void laser_safety_tick() {
-    if (!laser_active) return;
-    if ((millis() - laser_on_since_ms) >= LASER_MAX_ON_MS) {
+    if (laser_cutoff_due(laser_active, millis(), laser_on_since_ms,
+                         LASER_MAX_ON_MS)) {
         set_laser(false);
     }
 }
@@ -596,7 +597,7 @@ void safety_isr() {
     const unsigned long now = millis();
 
     // 1) Lazer maksimum-acik kesme (goz + sartname guvenligi).
-    if (laser_active && (now - laser_on_since_ms) >= LASER_MAX_ON_MS) {
+    if (laser_cutoff_due(laser_active, now, laser_on_since_ms, LASER_MAX_ON_MS)) {
         digitalWriteFast(LASER_PIN, LOW);
         laser_active = false;
         laser_on_since_ms = 0;
@@ -606,7 +607,7 @@ void safety_isr() {
     //    ile ayni esik; fark: bu ISR executor donsa bile calisir. Yalniz ilk
     //    fail aninda donanimi zorla (idempotent; brake "yapiskan", acik komut
     //    /brake/command(false) ile birakilir).
-    if ((now - last_cmd_time) > WATCHDOG_TIMEOUT_MS) {
+    if (comms_watchdog_tripped(now, last_cmd_time, WATCHDOG_TIMEOUT_MS)) {
         if (watchdog_ok) {
             analogWrite(MOTOR_LEFT_PWM_PIN, 0);
             analogWrite(MOTOR_RIGHT_PWM_PIN, 0);

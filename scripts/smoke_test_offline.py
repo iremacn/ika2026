@@ -219,8 +219,8 @@ def test_fsm():
     State = fsm.State
     check("State.YARIS_TAMAMLANDI var",
           hasattr(State, "YARIS_TAMAMLANDI"))
-    # 7 top-level + 6 TAM_OTONOM substate + 1 YARI_OTONOM substate = 14
-    check("State sayısı 14", len(State) == 14,
+    # 6 top-level + 6 TAM_OTONOM substate = 12 (yari-otonom/handover ayiklandi)
+    check("State sayısı 12", len(State) == 12,
           f"got {len(State)}")
 
     # FSMNode instance oluştur — ROS stub'lar sayesinde

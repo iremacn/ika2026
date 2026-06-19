@@ -122,7 +122,13 @@ local_costmap:
       width: 6
       height: 6
       resolution: 0.05
-      robot_radius: 0.55
+      # Gercek govde poligonu (URDF base 1.40x0.82 m -> kose ±0.70/±0.41).
+      # robot_radius=0.55 dairesi non-circular aracta yanilticiydi: ende fazla
+      # genis (sigabilecegi dar koni araliklarini reddediyordu), boyda fazla
+      # dar (koseyi tasiyordu). Polygon footprint koni slalom + dar gecislerde
+      # daha dogru. Global costmap dairesel yaklasimda kaldi (kabul edilebilir).
+      # NOT: sim/saha'da dogrulanmali (collision envelope davranisi degisti).
+      footprint: "[[0.70, 0.41], [0.70, -0.41], [-0.70, -0.41], [-0.70, 0.41]]"
       plugins: ["obstacle_layer", "yolo_obstacle_layer", "lane_layer", "inflation_layer"]
 
       obstacle_layer:
