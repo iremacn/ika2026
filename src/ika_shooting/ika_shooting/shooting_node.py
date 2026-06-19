@@ -18,12 +18,12 @@ Topic'ler:
 
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import Bool, Float32, String
 from sensor_msgs.msg import Image
 from cv_bridge import CvBridge
 
-import cv2
-import numpy as np
+from ika_shooting.target_detector import detect_red_target_center
 
 
 class ShootingNode(Node):
@@ -39,6 +39,7 @@ class ShootingNode(Node):
         self.declare_parameter("laser_duration_sec", 1.0)
         self.declare_parameter("max_attempts", 3)
         self.declare_parameter("attempt_timeout_sec", 8.0)
+        self.declare_parameter("minimum_target_area_px", 100.0)
 
         aim_topic = self.get_parameter("aim_camera_topic").value
         self.center_tol = self.get_parameter("target_center_tolerance_px").value
@@ -48,6 +49,8 @@ class ShootingNode(Node):
         self.laser_duration = self.get_parameter("laser_duration_sec").value
         self.max_attempts = self.get_parameter("max_attempts").value
         self.attempt_timeout = self.get_parameter("attempt_timeout_sec").value
+        self.minimum_target_area = float(
+            self.get_parameter("minimum_target_area_px").value)
 
         self.bridge = CvBridge()
 
@@ -70,7 +73,10 @@ class ShootingNode(Node):
 
         # Subscribers
         self.create_subscription(Bool, "/shoot/trigger", self._trigger_cb, 10)
-        self.create_subscription(Image, aim_topic, self._aim_cb, 5)
+        # P0-3: Atis kamerasi BEST_EFFORT yayinlanir; sensor_data profili zorunlu.
+        self.create_subscription(
+            Image, aim_topic, self._aim_cb, qos_profile_sensor_data
+        )
 
         # Publishers
         self.pan_pub = self.create_publisher(Float32, "/servo/pan_cmd", 10)
@@ -87,16 +93,32 @@ class ShootingNode(Node):
         self.get_logger().info("Shooting node ready.")
 
     def _fire_supervisor(self):
-        """Kamera frame'inden bagimsiz lazer guvenlik kapatici."""
-        if not self.firing or self.fire_start_time is None:
+        """Kamera frame'inden bagimsiz guvenlik + ilerleme denetcisi (20 Hz)."""
+        if not self.armed:
             return
-        elapsed = (self.get_clock().now() - self.fire_start_time).nanoseconds / 1e9
-        # Saglik marjı: laser_duration + 0.2s tolerans (cifte koruma)
-        if elapsed >= self.laser_duration + 0.2:
-            self.get_logger().warn(
-                f"Lazer supervisor zorla kapatti (elapsed={elapsed:.2f}s) - "
-                f"_aim_cb gelmiyor olabilir, kamera kontrol edilmeli")
-            self._end_fire(success=False)
+
+        # 1) Lazer zorla kapatma (firing sirasinda kamera kesilse bile).
+        if self.firing and self.fire_start_time is not None:
+            elapsed = (
+                self.get_clock().now() - self.fire_start_time
+            ).nanoseconds / 1e9
+            # Saglik marjı: laser_duration + 0.2s tolerans (cifte koruma)
+            if elapsed >= self.laser_duration + 0.2:
+                self.get_logger().warn(
+                    f"Lazer supervisor zorla kapatti (elapsed={elapsed:.2f}s) - "
+                    f"_aim_cb gelmiyor olabilir, kamera kontrol edilmeli")
+                self._end_fire(success=False)
+            return
+
+        # 2) P1-8: Deneme arama-fazi timeout'u kamera frame'ine bagli olmamali.
+        # _aim_cb gelmezse (kamera olu) deneme hic bitmez ve FSM ATIS_MODU'da
+        # sonsuz kilitlenir. Timeout'u kamera-bagimsiz burada da denetle.
+        if self.attempt_start_time is not None and not self.target_locked:
+            if self._attempt_elapsed() > self.attempt_timeout:
+                self.get_logger().warn(
+                    f"Deneme {self.attempt_count} timeout (supervisor) - "
+                    "kamera frame'i gelmiyor olabilir")
+                self._end_attempt(success=False)
 
     def _trigger_cb(self, msg: Bool):
         """FSM atis komutu - tum sekansi (3 deneme) baslatir."""
@@ -216,39 +238,8 @@ class ShootingNode(Node):
                 f"ATTEMPT_{self.attempt_count}_TRACKING_err=({error_x},{error_y})")
 
     def _detect_target(self, frame):
-        """Beyaz A3 kagit tespiti."""
-        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-
-        # Beyaz alan maske
-        lower = np.array([0, 0, 200])
-        upper = np.array([180, 30, 255])
-        mask = cv2.inRange(hsv, lower, upper)
-
-        # Morfoloji
-        kernel = np.ones((5, 5), np.uint8)
-        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
-        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
-
-        # En buyuk kontur
-        contours, _ = cv2.findContours(
-            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        if not contours:
-            return None
-
-        largest = max(contours, key=cv2.contourArea)
-        area = cv2.contourArea(largest)
-
-        # Minimum alan filtresi (A3 kagit yeterince buyuk olmali)
-        if area < 1000:
-            return None
-
-        M = cv2.moments(largest)
-        if M["m00"] == 0:
-            return None
-
-        cx = int(M["m10"] / M["m00"])
-        cy = int(M["m01"] / M["m00"])
-        return (cx, cy)
+        """Kirmizi/beyaz atis hedefinin kirmizi isaret merkezini bul."""
+        return detect_red_target_center(frame, self.minimum_target_area)
 
     def _fire(self):
         """Lazer GPIO HIGH - 1sn boyunca atis pozisyonunda kal."""

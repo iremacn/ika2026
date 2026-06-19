@@ -237,6 +237,30 @@ class TestDiagnosticFormat:
         for sensor_name in health_node.sensors:
             assert sensor_name in overall.message
 
+    def test_sensor_loss_disables_autonomy(self, health_node):
+        health_node.autonomy_pub.publish = MagicMock()
+        for cfg in health_node.sensors.values():
+            cfg["count"] = 0
+            cfg["last_time"] = None
+
+        health_node._check_health()
+
+        published = health_node.autonomy_pub.publish.call_args.args[0]
+        assert published.data is False
+
+    def test_full_health_enables_autonomy(self, health_node):
+        health_node.autonomy_pub.publish = MagicMock()
+        for cfg in health_node.sensors.values():
+            cfg["count"] = int(cfg["expected_hz"])
+        msg = Float32MultiArray()
+        msg.data = [0.0, 0.0, 0.0, 0.0, 1.0, 24.0]
+        health_node._motor_feedback_cb(msg)
+
+        health_node._check_health()
+
+        published = health_node.autonomy_pub.publish.call_args.args[0]
+        assert published.data is True
+
 
 # ------------------------------------------------------------------ #
 # Sensor callback

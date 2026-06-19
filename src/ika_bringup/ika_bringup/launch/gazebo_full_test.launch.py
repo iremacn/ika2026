@@ -38,6 +38,7 @@ from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
     pkg_bringup = get_package_share_directory("ika_bringup")
+    pkg_control = get_package_share_directory("ika_control")
     pkg_perception = get_package_share_directory("ika_perception")
     pkg_navigation = get_package_share_directory("ika_navigation")
     pkg_fsm = get_package_share_directory("ika_fsm")
@@ -75,6 +76,17 @@ def generate_launch_description():
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
             ),
+        ),
+
+        # 1b. Tek /cmd_vel sahibi: simde motor bridge kapali, arbiter acik.
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_control, "launch", "control.launch.py")
+            ),
+            launch_arguments={
+                "use_sim_time": use_sim_time,
+                "enable_motor_bridge": "false",
+            }.items(),
         ),
 
         # ========================================
@@ -140,7 +152,10 @@ def generate_launch_description():
                     PythonLaunchDescriptionSource(
                         os.path.join(pkg_fsm, "launch", "fsm.launch.py")
                     ),
-                    launch_arguments={"use_sim_time": use_sim_time}.items(),
+                    launch_arguments={
+                        "use_sim_time": use_sim_time,
+                        "startup_checks_enabled": "false",
+                    }.items(),
                 ),
             ],
         ),
@@ -179,9 +194,11 @@ def generate_launch_description():
                         "/camera/rear/image_raw",
                         "/imu/data", "/gps/fix",
                         "/odom", "/odometry/filtered",
+                        "/cmd_vel/navigation", "/cmd_vel/manual", "/cmd_vel/safety",
                         "/cmd_vel", "/motor_cmd", "/motor_feedback",
                         "/brake/command",
-                        "/fsm/state", "/fsm/speed_limit_kmh", "/run_mode",
+                        "/fsm/state", "/fsm/current_stage",
+                        "/fsm/speed_limit_kmh", "/run_mode",
                         "/detections",
                         "/perception/obstacle_cloud",
                         "/perception/obstacle_points",

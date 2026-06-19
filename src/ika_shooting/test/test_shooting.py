@@ -7,6 +7,8 @@ ROS spinning olmadan pure fonksiyon ve OpenCV davranisi test edilir.
 import numpy as np
 import cv2
 
+from ika_shooting.target_detector import detect_red_target_center
+
 
 # --------------------------------------------------------------- #
 # PID matematigi
@@ -43,46 +45,41 @@ class TestPID:
 
 
 # --------------------------------------------------------------- #
-# Beyaz hedef tespiti (A3 kagit)
+# Kirmizi/beyaz hedef tespiti (A3 kagit)
 # --------------------------------------------------------------- #
 class TestTargetDetection:
-    """HSV beyaz mask + en buyuk kontur."""
-
-    LOWER = np.array([0, 0, 200])
-    UPPER = np.array([180, 30, 255])
+    """Gercek hedef fonksiyonunun yanlis pozitif ve merkez testleri."""
 
     def _make_white_target(self, h=480, w=640):
         img = np.full((h, w, 3), 30, dtype=np.uint8)
         cv2.rectangle(img, (200, 150), (440, 330),
                       (255, 255, 255), -1)
+        cv2.circle(img, (320, 240), 55, (0, 0, 255), -1)
+        cv2.circle(img, (320, 240), 25, (255, 255, 255), -1)
         return img
 
-    def test_white_target_detected(self):
-        img = self._make_white_target()
-        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-        mask = cv2.inRange(hsv, self.LOWER, self.UPPER)
-        assert np.count_nonzero(mask) > 0
+    def test_red_target_detected(self):
+        assert detect_red_target_center(self._make_white_target()) is not None
 
     def test_target_centroid_centered(self):
-        img = self._make_white_target()
-        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-        mask = cv2.inRange(hsv, self.LOWER, self.UPPER)
-        contours, _ = cv2.findContours(
-            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        assert len(contours) >= 1
-        largest = max(contours, key=cv2.contourArea)
-        M = cv2.moments(largest)
-        cx = int(M["m10"] / M["m00"])
-        cy = int(M["m01"] / M["m00"])
-        # Hedef merkez ~ (320, 240)
-        assert 280 < cx < 360
-        assert 200 < cy < 280
+        center = detect_red_target_center(self._make_white_target())
+        assert center is not None
+        cx, cy = center
+        assert abs(cx - 320) <= 2
+        assert abs(cy - 240) <= 2
+
+    def test_plain_white_surface_is_not_a_target(self):
+        image = np.full((480, 640, 3), 255, dtype=np.uint8)
+        assert detect_red_target_center(image) is None
 
     def test_dark_image_no_target(self):
-        img = np.full((480, 640, 3), 10, dtype=np.uint8)
-        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-        mask = cv2.inRange(hsv, self.LOWER, self.UPPER)
-        assert np.count_nonzero(mask) == 0
+        image = np.full((480, 640, 3), 10, dtype=np.uint8)
+        assert detect_red_target_center(image) is None
+
+    def test_tiny_red_noise_is_rejected(self):
+        image = np.zeros((480, 640, 3), dtype=np.uint8)
+        cv2.circle(image, (320, 240), 2, (0, 0, 255), -1)
+        assert detect_red_target_center(image) is None
 
 
 # --------------------------------------------------------------- #

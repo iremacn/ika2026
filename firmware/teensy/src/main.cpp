@@ -8,6 +8,9 @@
  *   - Diferansiyel odometri yayını
  *   - 200ms watchdog (iletişim kesilirse motor dur)
  *   - Elektromanyetik fren kontrolü
+ *   - Bağımsız güvenlik katmanı (executor/loop donsa bile çalışır):
+ *       IntervalTimer ISR (lazer max-on + iletişim watchdog) + donanım
+ *       watchdog (WDT_T4) ile loop hang'inde MCU reset -> güvenli durum
  *
  * Topic'ler:
  *   Subscribe: /motor_cmd (Float32MultiArray) [left_mps, right_mps]
@@ -17,6 +20,7 @@
 
 #include <Arduino.h>
 #include <micro_ros_platformio.h>
+#include <rmw_microros/rmw_microros.h>
 
 #include <rcl/rcl.h>
 #include <rclc/rclc.h>
@@ -30,9 +34,18 @@
 
 #include <Servo.h>
 #include <math.h>
+#include <Watchdog_t4.h>   // Teensy 4.x donanim watchdog (RTWDOG / WDT1)
 
 #include "config.h"
 #include "pid.h"
+
+// --- Bagimsiz guvenlik katmani (executor'dan BAGIMSIZ; bkz. config.h) ---
+// safety_timer: donanim kesmesiyle calisan IntervalTimer; loop()/executor
+// donsa bile lazer-kesme ve iletisim watchdog'unu zorlar.
+// hw_watchdog: loop() HW_WATCHDOG_TIMEOUT_S'den uzun donarsa MCU'yu resetler.
+IntervalTimer safety_timer;
+WDT_T4<WDT1> hw_watchdog;
+void safety_isr();  // ileri bildirim: setup() icinde safety_timer.begin ile kullanilir
 
 // --- micro-ROS ---
 rcl_subscription_t motor_cmd_sub;
@@ -70,8 +83,10 @@ long prev_right_ticks = 0;
 PIDController pid_left(PID_KP, PID_KI, PID_KD, PID_MIN_OUTPUT, PID_MAX_OUTPUT);
 PIDController pid_right(PID_KP, PID_KI, PID_KD, PID_MIN_OUTPUT, PID_MAX_OUTPUT);
 
-float target_left_mps = 0.0f;
-float target_right_mps = 0.0f;
+// volatile: bagimsiz safety_isr() ile executor callback'leri/loop arasinda
+// paylasilan hedef hizlar (32-bit erisim ARM'de atomiktir).
+volatile float target_left_mps = 0.0f;
+volatile float target_right_mps = 0.0f;
 float actual_left_mps = 0.0f;
 float actual_right_mps = 0.0f;
 
@@ -80,12 +95,16 @@ float odom_x = 0.0f;
 float odom_y = 0.0f;
 float odom_yaw = 0.0f;
 
-// --- Watchdog ---
-unsigned long last_cmd_time = 0;
-bool watchdog_ok = true;
+// --- Watchdog --- (volatile: safety_isr() de okur/yazar)
+volatile unsigned long last_cmd_time = 0;
+volatile bool watchdog_ok = true;
 
-// --- Fren ---
-bool brake_engaged = false;
+// --- Fren --- (volatile: safety_isr() fren'i zorlayabilir)
+volatile bool brake_engaged = false;
+
+// --- Lazer emniyet kilidi --- (volatile: safety_isr() lazeri keser)
+volatile bool laser_active = false;
+volatile unsigned long laser_on_since_ms = 0;
 
 // ============================================================
 // Encoder ISR'ları
@@ -142,6 +161,24 @@ void reject_motor_cmd_fail_safe() {
     set_brake(true);
 }
 
+void set_laser(bool enable) {
+    if (enable) {
+        // Sartname: lazer aktifken arac ve yonlendirici hareket edemez.
+        target_left_mps = 0.0f;
+        target_right_mps = 0.0f;
+        stop_motors();
+        set_brake(true);
+        laser_active = true;
+        laser_on_since_ms = millis();
+        digitalWrite(LASER_PIN, HIGH);
+        return;
+    }
+
+    digitalWrite(LASER_PIN, LOW);
+    laser_active = false;
+    laser_on_since_ms = 0;
+}
+
 // ============================================================
 // micro-ROS callback: /motor_cmd
 // ============================================================
@@ -157,6 +194,13 @@ void motor_cmd_callback(const void *msgin) {
     const float left = msg->data.data[0];
     const float right = msg->data.data[1];
     if (!isfinite(left) || !isfinite(right)) {
+        reject_motor_cmd_fail_safe();
+        return;
+    }
+
+    // Sifir komut watchdog'u besleyebilir; lazer acikken hareket komutu ise
+    // donanim katmaninda reddedilir ve fren kilitli kalir.
+    if (laser_active && (fabsf(left) > 0.001f || fabsf(right) > 0.001f)) {
         reject_motor_cmd_fail_safe();
         return;
     }
@@ -186,7 +230,7 @@ void brake_cmd_callback(const void *msgin) {
 // ============================================================
 void laser_cmd_callback(const void *msgin) {
     const std_msgs__msg__Bool *msg = (const std_msgs__msg__Bool *)msgin;
-    digitalWrite(LASER_PIN, msg->data ? HIGH : LOW);
+    set_laser(msg->data);
 }
 
 // ============================================================
@@ -202,11 +246,13 @@ static inline float clamp_deg(float deg) {
 }
 
 void pan_cmd_callback(const void *msgin) {
+    if (laser_active) return;
     const std_msgs__msg__Float32 *msg = (const std_msgs__msg__Float32 *)msgin;
     pan_servo.write((int)clamp_deg(msg->data));
 }
 
 void tilt_cmd_callback(const void *msgin) {
+    if (laser_active) return;
     const std_msgs__msg__Float32 *msg = (const std_msgs__msg__Float32 *)msgin;
     tilt_servo.write((int)clamp_deg(msg->data));
 }
@@ -291,7 +337,7 @@ void control_timer_callback(rcl_timer_t *timer, int64_t last_call_time) {
     float dist_left = (float)dl / (float)ENCODER_CPR * WHEEL_CIRCUMFERENCE;
     float dist_right = (float)dr / (float)ENCODER_CPR * WHEEL_CIRCUMFERENCE;
     float dist_center = (dist_left + dist_right) / 2.0f;
-    float d_yaw = (dist_right - dist_left) / 0.993f;  // wheel_separation
+    float d_yaw = (dist_right - dist_left) / WHEEL_SEPARATION;
 
     odom_yaw += d_yaw;
     odom_x += dist_center * cos(odom_yaw);
@@ -304,15 +350,25 @@ void control_timer_callback(rcl_timer_t *timer, int64_t last_call_time) {
         odom_counter = 0;
 
         // Odom mesajı
-        odom_msg.header.stamp.sec = (int32_t)(millis() / 1000);
-        odom_msg.header.stamp.nanosec = (uint32_t)((millis() % 1000) * 1000000);
+        // ROS sensorlariyla ayni zaman tabani gerekir; boot'tan beri millis()
+        // EKF tarafinda eski mesaj olarak dusurulur. Agent senkronu yoksa
+        // kontrollu fallback olarak millis kullanilir.
+        uint64_t epoch_ns = rmw_uros_epoch_nanos();
+        if (epoch_ns > 0) {
+            odom_msg.header.stamp.sec = (int32_t)(epoch_ns / 1000000000ULL);
+            odom_msg.header.stamp.nanosec = (uint32_t)(epoch_ns % 1000000000ULL);
+        } else {
+            odom_msg.header.stamp.sec = (int32_t)(millis() / 1000);
+            odom_msg.header.stamp.nanosec =
+                (uint32_t)((millis() % 1000) * 1000000);
+        }
         odom_msg.pose.pose.position.x = odom_x;
         odom_msg.pose.pose.position.y = odom_y;
         odom_msg.pose.pose.position.z = 0.0;
         yaw_to_quaternion(odom_yaw, &odom_msg.pose.pose.orientation);
 
         float v_linear = (actual_left_mps + actual_right_mps) / 2.0f;
-        float v_angular = (actual_right_mps - actual_left_mps) / 0.993f;
+        float v_angular = (actual_right_mps - actual_left_mps) / WHEEL_SEPARATION;
         odom_msg.twist.twist.linear.x = v_linear;
         odom_msg.twist.twist.angular.z = v_angular;
 
@@ -380,6 +436,10 @@ void setup() {
 
     allocator = rcl_get_default_allocator();
     rclc_support_init(&support, 0, NULL, &allocator);
+
+    // Agent saati ile epoch senkronu: /odom, IMU ve GPS mesajlarinin EKF'de
+    // ayni zaman tabaninda birlesebilmesi icin.
+    rmw_uros_sync_session(1000);
 
     rclc_node_init_default(&node, "teensy_motor_node", "", &support);
 
@@ -470,6 +530,21 @@ void setup() {
 
     last_cmd_time = millis();
     digitalWrite(LED_PIN, HIGH);
+
+    // --- Bagimsiz guvenlik katmanlarini BASLAT (setup sonu) ---
+    // setup() icindeki uzun bloklar (delay(2000), rmw_uros_sync_session)
+    // BITTIKTEN sonra baslatilir; aksi halde donanim watchdog'u kurulum
+    // sirasinda spurious reset atardi.
+    //
+    // 1) IntervalTimer: executor/loop donsa bile lazer-kesme + iletisim
+    //    watchdog'unu zorlar (bkz. safety_isr).
+    safety_timer.begin(safety_isr, SAFETY_TIMER_US);
+
+    // 2) Donanim watchdog: loop() HW_WATCHDOG_TIMEOUT_S'den uzun donarsa
+    //    Teensy resetlenir -> setup() bastan calisip guvenli duruma doner.
+    WDT_timings_t wdt_config;
+    wdt_config.timeout = HW_WATCHDOG_TIMEOUT_S;
+    hw_watchdog.begin(wdt_config);
 }
 
 // ============================================================
@@ -495,10 +570,63 @@ void bys_heartbeat_tick() {
     }
 }
 
+void laser_safety_tick() {
+    if (!laser_active) return;
+    if ((millis() - laser_on_since_ms) >= LASER_MAX_ON_MS) {
+        set_laser(false);
+    }
+}
+
+// ============================================================
+// Bagimsiz guvenlik ISR'i (IntervalTimer, SAFETY_TIMER_HZ)
+// ------------------------------------------------------------
+// NEDEN: laser_safety_tick() ve control_timer watchdog'u micro-ROS
+// executor'i / loop() icinde calisir. Bunlar DONARSA (agent kopmasi,
+// transport bloklamasi, deadlock) hicbiri tetiklenmez -> lazer surekli
+// acik veya kacak arac. Bu ISR donanim kesmesiyle calisir; loop()/executor
+// dursa bile calismaya devam eder.
+//
+// KURAL (ISR guvenligi): kisa tut, blocking yok, Serial/micro-ROS cagrisi
+// yok. Yalnizca GUVENLI-TARAF aksiyonlari zorlar (lazer kapat, motor sifir,
+// fren AKTIF) -> ana yol ile yarisi zararsizdir (her zaman guvenli tarafa).
+// digitalWriteFast sabit pin gerektirir; LASER_PIN/BRAKE_PIN derleme-zamani
+// sabitidir.
+// ============================================================
+void safety_isr() {
+    const unsigned long now = millis();
+
+    // 1) Lazer maksimum-acik kesme (goz + sartname guvenligi).
+    if (laser_active && (now - laser_on_since_ms) >= LASER_MAX_ON_MS) {
+        digitalWriteFast(LASER_PIN, LOW);
+        laser_active = false;
+        laser_on_since_ms = 0;
+    }
+
+    // 2) Iletisim watchdog'u (kacak arac korumasi). control_timer_callback
+    //    ile ayni esik; fark: bu ISR executor donsa bile calisir. Yalniz ilk
+    //    fail aninda donanimi zorla (idempotent; brake "yapiskan", acik komut
+    //    /brake/command(false) ile birakilir).
+    if ((now - last_cmd_time) > WATCHDOG_TIMEOUT_MS) {
+        if (watchdog_ok) {
+            analogWrite(MOTOR_LEFT_PWM_PIN, 0);
+            analogWrite(MOTOR_RIGHT_PWM_PIN, 0);
+            digitalWriteFast(BRAKE_PIN, LOW);   // 24V NC fren AKTIF (fail-safe)
+            brake_engaged = true;
+        }
+        watchdog_ok = false;
+        target_left_mps = 0.0f;
+        target_right_mps = 0.0f;
+    }
+}
+
 // ============================================================
 // Loop
 // ============================================================
 void loop() {
     rclc_executor_spin_some(&executor, RCL_MS_TO_NS(1));
     bys_heartbeat_tick();
+    laser_safety_tick();
+    // Donanim watchdog'unu besle: loop saglikliysa reset yok; loop DONARSA
+    // beslenmez -> Teensy resetlenir -> setup() guvenli duruma doner.
+    hw_watchdog.feed();
 }

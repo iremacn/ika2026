@@ -1,14 +1,15 @@
 """
 IKA 2026 - Ana Durum Makinesi (FSM) Node'u
 
-3 kosu modu (kumanda anahtariyla A/B/C secimi) + 11 etap parkur.
+Resmi iki final kosusu (manuel + tam otonom), ek yari-otonom gelistirme modu
+ve ana parkurdan ayri 30 m hizlanma gorevi.
 
 Top-level state'ler:
   BASLANGIC_KONTROL → Sensor/Motor/Batarya/Baglanti check
   BEKLEME_IDLE      → Mod secimi bekleme
   MANUEL_MOD        → 1. Kosu - tam operator kontrolu (ELRS)
-  YARI_OTONOM       → 2. Kosu - otonom seyir + atisı operatore devret
-  TAM_OTONOM        → 3. Kosu - tam otonom (alt state machine)
+  YARI_OTONOM       → Ek gelistirme modu - atisi operatore devret
+  TAM_OTONOM        → Resmi otonom kosu (alt state machine)
   ACIL_DURDURMA     → Emergency stop (her yerden)
 
 TAM_OTONOM alt durumlari:
@@ -25,9 +26,10 @@ Gecis tetikleyicileri:
 
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import String, Bool, Float32, Float32MultiArray
+from std_msgs.msg import String, Bool, Float32, Float32MultiArray, Int32
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import Imu
+from nav_msgs.msg import Odometry
 
 import math
 from enum import Enum, auto
@@ -89,14 +91,16 @@ AUTONOMOUS_STATES = {
 # MOVING: arac hareket halinde olmali -> brake(False)
 # STOPPED: arac duruyor olmali -> brake(True)
 # (RAMPA_MODU ve ENGEL_ALGILAMA'da brake handler'lar dinamik yonetiyor;
-#  ATIS_MODU sartname §6.4 sabit duruşta atis -> stopped sayilir.)
+#  ATIS_MODU sartname §6.4 sabit duruşta atis -> stopped sayilir.
+#  HANDOVER_OPERATOR: operator devralana dek arac frenli/guvenli durur ->
+#  stopped (cmd_vel arbiter ile tutarli; eski MOVING siniflamasi 1-tick
+#  fren-acma glitch'i yaratiyordu).)
 MOVING_STATES = {
     State.MANUEL_MOD,
     State.YARI_OTONOM,
     State.TAM_OTONOM,
     State.SERIT_TAKIP,
     State.HIZLANMA,
-    State.HANDOVER_OPERATOR,
     State.TABELA_OKUMA,
 }
 STOPPED_STATES = {
@@ -105,6 +109,7 @@ STOPPED_STATES = {
     State.ACIL_DURDURMA,
     State.YARIS_TAMAMLANDI,
     State.ATIS_MODU,
+    State.HANDOVER_OPERATOR,
 }
 
 
@@ -132,6 +137,17 @@ class FSMNode(Node):
         self.declare_parameter("detection_confidence_threshold", 0.5)
         self.declare_parameter("target_class", "target")
         self.declare_parameter("obstacle_classes", ["cone", "barrier", "slider"])
+        self.declare_parameter("startup_checks_enabled", True)
+        self.declare_parameter("sprint_distance_m", 30.0)
+        self.declare_parameter("sprint_max_speed_mps", 3.0)
+        self.declare_parameter("sprint_acceleration_mps2", 1.5)
+        self.declare_parameter("sprint_timeout_sec", 20.0)
+        self.declare_parameter("sprint_stop_hold_sec", 2.0)
+        # P1-7: operator devralmazsa handover'da sonsuz kilitlenmeyi onler.
+        self.declare_parameter("handover_timeout_sec", 30.0)
+        # P1-8: atis kamerasi olurse shooting node COMPLETED yayinlamaz;
+        # FSM ATIS_MODU'da sonsuz kalmasin (3 deneme x 8s + marj).
+        self.declare_parameter("atis_timeout_sec", 30.0)
 
         self.ramp_pitch_thresh = math.radians(
             self.get_parameter("ramp_pitch_threshold_deg").value
@@ -142,9 +158,28 @@ class FSMNode(Node):
             "detection_confidence_threshold").value
         self.target_class = self.get_parameter("target_class").value
         self.obstacle_classes = set(self.get_parameter("obstacle_classes").value)
+        self.sprint_distance_m = float(
+            self.get_parameter("sprint_distance_m").value)
+        self.sprint_max_speed_mps = float(
+            self.get_parameter("sprint_max_speed_mps").value)
+        self.sprint_acceleration_mps2 = float(
+            self.get_parameter("sprint_acceleration_mps2").value)
+        self.sprint_timeout_sec = float(
+            self.get_parameter("sprint_timeout_sec").value)
+        self.handover_timeout_sec = float(
+            self.get_parameter("handover_timeout_sec").value)
+        self.atis_timeout_sec = float(
+            self.get_parameter("atis_timeout_sec").value)
+        self.sprint_stop_hold_sec = float(
+            self.get_parameter("sprint_stop_hold_sec").value)
 
         # Durum
-        self.state = State.BASLANGIC_KONTROL
+        self.startup_checks_enabled = bool(
+            self.get_parameter("startup_checks_enabled").value)
+        self.state = (
+            State.BASLANGIC_KONTROL
+            if self.startup_checks_enabled else State.BEKLEME_IDLE
+        )
         self.prev_state = None
         self.run_mode = None  # "manuel" / "yari_otonom" / "tam_otonom"
         self.state_start_time = self.get_clock().now()
@@ -178,9 +213,15 @@ class FSMNode(Node):
         # Rampa DUR-KALK state
         self.ramp_stopped = False
         self.ramp_stop_start = None
+        self.ramp_stop_completed = False
+        self.current_stage = 0
+        self.odom_position = None
+        self.sprint_start_position = None
+        self.sprint_stop_start = None
 
         # --- Subscribers ---
         self.create_subscription(Imu, "/imu/data", self._imu_cb, 10)
+        self.create_subscription(Odometry, "/odometry/filtered", self._odom_cb, 10)
         self.create_subscription(String, "/sign/command", self._sign_cb, 10)
         self.create_subscription(Bool, "/emergency_stop", self._emergency_cb, 10)
         self.create_subscription(String, "/fsm/command", self._command_cb, 10)
@@ -227,7 +268,10 @@ class FSMNode(Node):
 
         # --- Publishers ---
         self.state_pub = self.create_publisher(String, "/fsm/state", 10)
-        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel", 10)
+        self.stage_pub = self.create_publisher(Int32, "/fsm/current_stage", 10)
+        # Nihai /cmd_vel'i ika_control/cmd_vel_arbiter yayinlar. FSM yalniz
+        # durus veya hizlanma gibi yuksek oncelikli override komutu uretir.
+        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel/safety", 10)
         self.brake_pub = self.create_publisher(Bool, "/brake/command", 10)
         self.shoot_pub = self.create_publisher(Bool, "/shoot/trigger", 10)
         # TYF sec.4.3 madde 11: hiz tabelasi -> Nav2 max_velocity guncelleme
@@ -245,8 +289,10 @@ class FSMNode(Node):
             self.get_parameter("startup_check_timeout_sec").value,
             self._startup_timeout,
         )
+        if not self.startup_checks_enabled:
+            self.startup_timer.cancel()
 
-        self.get_logger().info("FSM node started. State: BASLANGIC_KONTROL")
+        self.get_logger().info(f"FSM node started. State: {self.state.name}")
 
     # ============================================================
     # Callbacks
@@ -263,8 +309,25 @@ class FSMNode(Node):
 
         self.sensors_ok = True  # IMU verisi geliyor
 
+    def _odom_cb(self, msg: Odometry):
+        self.odom_position = (
+            float(msg.pose.pose.position.x),
+            float(msg.pose.pose.position.y),
+        )
+
     def _sign_cb(self, msg: String):
         self.sign_command = msg.data
+        if not self.sign_command.startswith("parkur_sign:"):
+            return
+        stage_text = self.sign_command.split(":", 1)[1]
+        if not stage_text.isdigit():
+            return
+        stage = int(stage_text)
+        if 1 <= stage <= 11 and stage != self.current_stage:
+            self.current_stage = stage
+            stage_msg = Int32()
+            stage_msg.data = stage
+            self.stage_pub.publish(stage_msg)
 
     def _emergency_cb(self, msg: Bool):
         if msg.data:
@@ -327,6 +390,11 @@ class FSMNode(Node):
     def _command_cb(self, msg: String):
         """Dis komut: 'start_auto', 'start_manual', 'start_yari', 'stop'"""
         cmd = msg.data.strip().lower()
+        if cmd.startswith("start_") and self.state != State.BEKLEME_IDLE:
+            self.get_logger().warn(
+                f"{cmd} reddedildi: once baslangic kontrolleri tamamlanmali "
+                f"(state={self.state.name})")
+            return
         if cmd in ("start_auto", "start_tam_otonom"):
             if not self.autonomy_enabled:
                 self.get_logger().warn(
@@ -344,6 +412,12 @@ class FSMNode(Node):
                 return
             self.run_mode = "yari_otonom"
             self._change_state(State.YARI_OTONOM)
+        elif cmd == "start_sprint":
+            if not self.autonomy_enabled:
+                self.get_logger().warn(
+                    "Sprint baslatma reddedildi: autonomy_enable=false")
+                return
+            self._change_state(State.HIZLANMA)
         elif cmd == "stop":
             self._change_state(State.BEKLEME_IDLE)
 
@@ -455,10 +529,13 @@ class FSMNode(Node):
         elif new_state == State.RAMPA_MODU:
             self.ramp_stopped = False
             self.ramp_stop_start = None
+            self.ramp_stop_completed = False
         elif new_state == State.ATIS_MODU:
             self.shoot_count = 0
             self._stop_vehicle()  # atis sirasinda arac sabit (sartname §6.4)
-            self._stop_vehicle()
+        elif new_state == State.HIZLANMA:
+            self.sprint_start_position = self.odom_position
+            self.sprint_stop_start = None
 
     def _state_duration(self) -> float:
         """Mevcut state'te gecen sure (saniye)."""
@@ -528,7 +605,7 @@ class FSMNode(Node):
         pass
 
     def _handle_yari_otonom(self):
-        """2. Kosu YARI_OTONOM: otonom seyir + atista operatore devir."""
+        """Ek mod: otonom seyir + atista operatore devir."""
         # Rampa veya tabela dogal akis
         if abs(self.current_pitch) > self.ramp_pitch_thresh:
             self._change_state(State.RAMPA_MODU)
@@ -547,7 +624,7 @@ class FSMNode(Node):
         # Default: serit takip (cmd_vel Nav2'den)
 
     def _handle_tam_otonom(self):
-        """3. Kosu TAM_OTONOM: ilk girise SERIT_TAKIP'a dus."""
+        """Resmi TAM_OTONOM kosusu: ilk giriste SERIT_TAKIP'a dus."""
         self._change_state(State.SERIT_TAKIP)
 
     def _handle_handover(self):
@@ -555,7 +632,13 @@ class FSMNode(Node):
         self._stop_vehicle()
         self._set_brake(True)
         # /operator/handover_done True gelene kadar bekle
-        # callback otomatik geri YARI_OTONOM'a alir
+        # callback otomatik geri YARI_OTONOM'a alir.
+        # P1-7: operator yanit vermezse sonsuz kilit yerine guvenli idle'a don.
+        if self._state_duration() > self.handover_timeout_sec:
+            self.get_logger().warn(
+                f"Handover timeout ({self.handover_timeout_sec:.0f}s) - operator "
+                "yanit vermedi, BEKLEME_IDLE'a guvenli donus")
+            self._change_state(State.BEKLEME_IDLE)
 
     def _handle_serit_takip(self):
         """Varsayilan otonom surusu. Nav2 calisir, FSM tetikleyicileri izler."""
@@ -576,11 +659,22 @@ class FSMNode(Node):
             return
 
     def _handle_engel(self):
-        """Engel algilandi - Nav2 kacinma yapar, biz izleriz."""
-        # Nav2 recovery behaviour halleder
-        # Engel gecildiyse serit takibe don
+        """Engel algilandi.
+
+        P0-4 fail-safe: Hareketli engel (slider §6.8) yola girdiginde Nav2'nin
+        her zaman taze komut uretecegine guvenmek emniyetsizdir; Nav2 gecikir
+        veya durursa arac son hizini surdururdu. Bu durumda FSM aktif olarak
+        guvenli durus yayinlar (arbiter onceligi: safety > navigation).
+        Statik engelde (cone/barrier) Nav2 costmap kacinmasi yolu yeniden
+        planlar; FSM durmaz, navigasyona birakir.
+        """
         if not self.obstacle_detected:
             self._change_state(State.SERIT_TAKIP)
+            return
+
+        # Hareketli engel yolda: FSM-side guvenli durus (Nav2'ye birakma).
+        if self.moving_obstacle_detected:
+            self._stop_vehicle()
 
     def _handle_tabela(self):
         """Tabela okundu - komutu isle."""
@@ -593,8 +687,11 @@ class FSMNode(Node):
         sign_value = parts[1] if len(parts) > 1 else ""
 
         if sign_type == "stop":
-            # Rampa stop isareti (sartname 6.10) - en az 2 saniye dur
+            # Rampa stop isareti (sartname 6.10) - en az 2 saniye dur.
+            # P1-6: cmd_vel=0 tek basina egimli rampada kaymayi onlemez;
+            # YARIS_TAMAMLANDI dalindaki gibi mekanik fren de uygulanmali.
             self._stop_vehicle()
+            self._set_brake(True)
             if self._state_duration() > 2.0:
                 self.sign_command = ""
                 self._change_state(State.SERIT_TAKIP)
@@ -650,7 +747,8 @@ class FSMNode(Node):
             return
 
         # DUR-KALK sekansı
-        if not self.ramp_stopped and self._state_duration() > 2.0:
+        if (not self.ramp_stop_completed and not self.ramp_stopped
+                and self._state_duration() > 2.0):
             # Rampa ortasinda dur
             self._stop_vehicle()
             self._set_brake(True)
@@ -659,6 +757,9 @@ class FSMNode(Node):
             self.get_logger().info("RAMPA: DUR (fren aktif)")
 
         elif self.ramp_stopped and self.ramp_stop_start:
+            # Bekleme boyunca override'i taze tut; arbiter eski komutu
+            # zaman asiminda Nav2 ile degistirmesin.
+            self._stop_vehicle()
             wait_time = (self.get_clock().now() - self.ramp_stop_start).nanoseconds / 1e9
             if wait_time >= self.ramp_stop_duration:
                 # Bekleme bitti, devam et
@@ -667,6 +768,7 @@ class FSMNode(Node):
                 # Yuksek tork ile devam - cmd_vel Nav2'den gelir
                 self.ramp_stopped = False
                 self.ramp_stop_start = None
+                self.ramp_stop_completed = True
 
     def _handle_atis(self):
         """Atis modu: shooting node 3 deneme retry'i kendi yonetir."""
@@ -674,6 +776,22 @@ class FSMNode(Node):
         if self.shoot_completed:
             self.get_logger().info("Atis tamamlandi - serit takibe don")
             self.shoot_completed = False
+            self.target_sequence_completed = True
+            self.target_detected = False
+            self._change_state(State.SERIT_TAKIP)
+            return
+
+        # P1-8: shooting node kamera olur/deadlock olursa COMPLETED hic gelmez
+        # ve arac ATIS_MODU'da sonsuz kilitlenir (parkurda durur -> diskalifiye).
+        # FSM-side backstop: timeout asilinca atis iptal, abort yayinla, devam et.
+        if self._state_duration() > self.atis_timeout_sec:
+            self.get_logger().warn(
+                f"ATIS timeout ({self.atis_timeout_sec:.0f}s) - shooting node "
+                "COMPLETED yayinlamadi (kamera/deadlock?), atis iptal edilip "
+                "parkura devam ediliyor")
+            abort_msg = Bool()
+            abort_msg.data = False  # shooting node'u disarm et (lazer guvenli)
+            self.shoot_pub.publish(abort_msg)
             self.target_sequence_completed = True
             self.target_detected = False
             self._change_state(State.SERIT_TAKIP)
@@ -687,15 +805,46 @@ class FSMNode(Node):
             self.get_logger().info("ATIS sekansi baslatildi")
 
     def _handle_hizlanma(self):
-        """30m sprint - maksimum hiz."""
+        """30 m boyunca sifirdan ivmelen, sonra frenli guvenli durus."""
+        if self.odom_position is None:
+            self._stop_vehicle()
+            self._set_brake(True)
+            return
+        if self.sprint_start_position is None:
+            self.sprint_start_position = self.odom_position
+            self.state_start_time = self.get_clock().now()
+            self._set_brake(False)
+
+        if self.sprint_stop_start is not None:
+            self._stop_vehicle()
+            self._set_brake(True)
+            stopped_for = (
+                self.get_clock().now() - self.sprint_stop_start
+            ).nanoseconds / 1e9
+            if stopped_for >= self.sprint_stop_hold_sec:
+                self._change_state(State.BEKLEME_IDLE)
+            return
+
+        distance = math.hypot(
+            self.odom_position[0] - self.sprint_start_position[0],
+            self.odom_position[1] - self.sprint_start_position[1],
+        )
+        if (distance >= self.sprint_distance_m
+                or self._state_duration() >= self.sprint_timeout_sec):
+            self._stop_vehicle()
+            self._set_brake(True)
+            self.sprint_stop_start = self.get_clock().now()
+            self.get_logger().info(
+                f"HIZLANMA bitti: mesafe={distance:.2f} m; fren aktif")
+            return
+
         cmd = Twist()
-        cmd.linear.x = 3.0  # maksimum hiz
+        cmd.linear.x = min(
+            self.sprint_max_speed_mps,
+            self.sprint_acceleration_mps2 * self._state_duration(),
+        )
         cmd.angular.z = 0.0
         self.cmd_pub.publish(cmd)
-
-        # 30m sonra veya 10 saniye sonra dur
-        if self._state_duration() > 10.0:
-            self._change_state(State.SERIT_TAKIP)
 
     def _handle_acil(self):
         """Acil durdurma - motorsuz, frenli."""

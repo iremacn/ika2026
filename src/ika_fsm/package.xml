@@ -13,7 +13,9 @@
   <depend>std_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
   <depend>vision_msgs</depend>
+  <depend>ika_msgs</depend>
 
   <test_depend>python3-pytest</test_depend>
 

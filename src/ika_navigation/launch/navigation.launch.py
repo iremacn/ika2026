@@ -16,10 +16,15 @@ Kullanim:
 import os
 import launch
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument,
+    GroupAction,
+    IncludeLaunchDescription,
+)
 from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch_ros.actions import Node
+from launch.conditions import IfCondition, UnlessCondition
+from launch_ros.actions import Node, SetRemap
 from ament_index_python.packages import get_package_share_directory
 
 
@@ -31,11 +36,16 @@ def generate_launch_description():
     slam_params = os.path.join(pkg_nav, "config", "slam_params.yaml")
 
     use_sim_time = LaunchConfiguration("use_sim_time")
+    slam_mode = LaunchConfiguration("slam_mode")
+    map_file = LaunchConfiguration("map")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="false"),
         DeclareLaunchArgument("slam_mode", default_value="true",
                               description="true=SLAM mapping, false=localization"),
+        DeclareLaunchArgument(
+            "map", default_value="",
+            description="slam_mode=false iken zorunlu Nav2 map YAML yolu"),
         # GPS waypoint default false (audit P1.9): target lat/lon 0/0
         # placeholder iken Nav2 goal Sanliurfa-Istanbul rotasi gibi devasa
         # mesafede uretilebilir. Saha parkur koordinatlari config edilince
@@ -50,17 +60,39 @@ def generate_launch_description():
             name="slam_toolbox",
             output="screen",
             parameters=[slam_params, {"use_sim_time": use_sim_time}],
+            condition=IfCondition(slam_mode),
         ),
 
-        # --- Nav2 Stack ---
+        # Kayitli haritayla lokalizasyon. slam_mode=false secildiginde map
+        # argumani bos birakilirsa Nav2 acik hata vererek baslatmayi reddeder.
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(pkg_nav2, "launch", "navigation_launch.py")
+                os.path.join(pkg_nav2, "launch", "localization_launch.py")
             ),
             launch_arguments={
                 "use_sim_time": use_sim_time,
+                "map": map_file,
                 "params_file": nav2_params,
             }.items(),
+            condition=UnlessCondition(slam_mode),
+        ),
+
+        # --- Nav2 Stack ---
+        GroupAction(
+            actions=[
+                # controller_server'in cikisi dogrudan aktuatore gidemez;
+                # ika_control arbiter guvenlik ve manuel onceligini uygular.
+                SetRemap(src="/cmd_vel", dst="/cmd_vel/navigation"),
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        os.path.join(pkg_nav2, "launch", "navigation_launch.py")
+                    ),
+                    launch_arguments={
+                        "use_sim_time": use_sim_time,
+                        "params_file": nav2_params,
+                    }.items(),
+                ),
+            ],
         ),
 
         # --- GPS Waypoint Navigator ---

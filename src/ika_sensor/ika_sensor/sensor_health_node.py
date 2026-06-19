@@ -8,6 +8,7 @@ Herhangi bir sensör beklenen frekanstan düşerse uyarı verir.
 
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
 from sensor_msgs.msg import LaserScan, Image, Imu, NavSatFix
 from nav_msgs.msg import Odometry
@@ -101,12 +102,12 @@ class SensorHealthNode(Node):
                 cfg["msg_type"],
                 cfg["topic"],
                 lambda msg, n=name: self._sensor_cb(n),
-                10,
+                qos_profile_sensor_data,
             )
 
         # Diagnostics publisher
         self.diag_pub = self.create_publisher(DiagnosticArray, "/diagnostics", 10)
-        # Otonom mod disable sinyali (EKF divergence durumunda)
+        # Otonom mod izin sinyali (tum kritik sistem sagligindan turetilir)
         self.autonomy_pub = self.create_publisher(Bool, "/autonomy_enable", 10)
         # Konsolide sistem durumu (Foxglove/GCS dashboard icin)
         if _HAS_SYSTEM_STATUS:
@@ -167,7 +168,8 @@ class SensorHealthNode(Node):
         self.last_ekf_pose_cov = 0.0
         self.last_ekf_yaw_cov = 0.0
         self.create_subscription(
-            Odometry, "/odometry/filtered", self._ekf_cb, 10)
+            Odometry, "/odometry/filtered", self._ekf_cb,
+            qos_profile_sensor_data)
 
         # 1 Hz check timer
         self.check_interval = 1.0
@@ -219,9 +221,6 @@ class SensorHealthNode(Node):
 
         if diverged != self.ekf_diverged:
             self.ekf_diverged = diverged
-            msg = Bool()
-            msg.data = not diverged
-            self.autonomy_pub.publish(msg)
             if diverged:
                 self.get_logger().warn(
                     f"EKF DIVERGENCE: pose_cov={self.last_ekf_pose_cov:.3f}, "
@@ -369,6 +368,11 @@ class SensorHealthNode(Node):
         diag_msg.status.append(battery_status)
 
         system_ok = sensors_ok and motors_ok and battery_ok
+        autonomy_allowed = system_ok and not self.emergency_active
+
+        autonomy_msg = Bool()
+        autonomy_msg.data = autonomy_allowed
+        self.autonomy_pub.publish(autonomy_msg)
 
         # Genel durum
         summary = DiagnosticStatus()
@@ -393,7 +397,7 @@ class SensorHealthNode(Node):
             sys_msg.battery_ok = battery_ok
             sys_msg.motors_ok = motors_ok
             sys_msg.emergency_stop = self.emergency_active
-            sys_msg.autonomous_mode = system_ok and not self.emergency_active
+            sys_msg.autonomous_mode = autonomy_allowed
             sys_msg.battery_voltage = self.battery_voltage
             sys_msg.battery_percent = self.battery_percent
             sys_msg.fsm_state = self.last_fsm_state

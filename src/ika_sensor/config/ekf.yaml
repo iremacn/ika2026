@@ -1,9 +1,26 @@
-# EKF Sensör Füzyon Konfigürasyonu
-# robot_localization paketi - ekf_localization_node
+# EKF Sensör Füzyon Konfigürasyonu — DUAL-EKF (robot_localization standardı)
 #
-# 3 kaynak: Encoder Odometri + BNO085 IMU + ZED-F9P GPS
+# P0-2 düzeltmesi: Tek EKF'e RTK GPS sokmak odom->base_link TF'ini her GPS
+# düzeltmesinde sıçratır (Nav2 local costmap drift + hayalet engel). Doğru
+# desen iki ayrı EKF'tir (robot_localization resmi GPS entegrasyon kılavuzu):
+#
+#   ekf_filter_node_odom (world=odom): encoder + IMU, GPS YOK.
+#     -> SÜREKLI, sıçramasız odom->base_link TF. Nav2 local costmap bunu kullanır.
+#     -> /odometry/filtered
+#
+#   ekf_filter_node_map (world=map): encoder + IMU + GPS (/gps/odom).
+#     -> map->odom TF (GPS düzeltmesi burada, global tutarlılık).
+#     -> /odometry/filtered/global
+#
+#   navsat_transform: /gps/fix + /imu + map-EKF global çıktısı -> /gps/odom
+#     (yalnız map-EKF'e beslenir; odom-EKF GPS görmez).
+#
+# Kaynaklar: Encoder Odometri (/odom) + BNO085 IMU (/imu/data) + ZED-F9P GPS.
 
-ekf_localization_node:
+# =====================================================================
+# 1) ODOM-EKF — sürekli yerel kestirim (GPS YOK), world_frame = odom
+# =====================================================================
+ekf_filter_node_odom:
   ros__parameters:
     frequency: 50.0
     sensor_timeout: 0.1
@@ -14,43 +31,102 @@ ekf_localization_node:
     map_frame: map
     odom_frame: odom
     base_link_frame: base_link
-    world_frame: odom
+    world_frame: odom       # odom->base_link yayinlar (sürekli)
 
     # --- Kaynak 0: Encoder Odometri (Teensy) ---
     odom0: /odom
-    odom0_config: [true,  true,  false,  # x, y, z
-                   false, false, true,   # roll, pitch, yaw
-                   true,  true,  false,  # vx, vy, vz
-                   false, false, true,   # vroll, vpitch, vyaw
-                   false, false, false]  # ax, ay, az
+    odom0_config: [true,  true,  false,
+                   false, false, true,
+                   true,  true,  false,
+                   false, false, true,
+                   false, false, false]
     odom0_differential: false
     odom0_relative: false
     odom0_queue_size: 10
 
     # --- Kaynak 1: BNO085 IMU ---
     imu0: /imu/data
-    imu0_config: [false, false, false,   # x, y, z
-                  true,  true,  true,    # roll, pitch, yaw
-                  false, false, false,   # vx, vy, vz
-                  true,  true,  true,    # vroll, vpitch, vyaw
-                  true,  true,  true]    # ax, ay, az
+    imu0_config: [false, false, false,
+                  true,  true,  true,
+                  false, false, false,
+                  true,  true,  true,
+                  true,  true,  true]
     imu0_differential: false
     imu0_relative: false
     imu0_queue_size: 50
     imu0_remove_gravitational_acceleration: true
 
-    # --- Kaynak 2: ZED-F9P RTK GPS (NavSatTransform sonrası) ---
+    # GPS YOK — bu filtre yerel sürekliliği korur.
+
+    process_noise_covariance: [
+      0.05,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.05,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.06,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.03,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.03,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.06,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.025, 0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.025, 0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.04,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.01,  0.0,   0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.01,  0.0,   0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.02,  0.0,   0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.01,  0.0,   0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.01,  0.0,
+      0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.015
+    ]
+
+# =====================================================================
+# 2) MAP-EKF — global kestirim (GPS DAHIL), world_frame = map
+# =====================================================================
+ekf_filter_node_map:
+  ros__parameters:
+    frequency: 50.0
+    sensor_timeout: 0.1
+    two_d_mode: false
+    publish_tf: true
+    print_diagnostics: true
+
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_link
+    world_frame: map        # map->odom yayinlar (GPS global düzeltme)
+
+    # --- Kaynak 0: Encoder Odometri ---
+    odom0: /odom
+    odom0_config: [true,  true,  false,
+                   false, false, true,
+                   true,  true,  false,
+                   false, false, true,
+                   false, false, false]
+    odom0_differential: false
+    odom0_relative: false
+    odom0_queue_size: 10
+
+    # --- Kaynak 1: BNO085 IMU ---
+    imu0: /imu/data
+    imu0_config: [false, false, false,
+                  true,  true,  true,
+                  false, false, false,
+                  true,  true,  true,
+                  true,  true,  true]
+    imu0_differential: false
+    imu0_relative: false
+    imu0_queue_size: 50
+    imu0_remove_gravitational_acceleration: true
+
+    # --- Kaynak 2: ZED-F9P RTK GPS (navsat_transform çıktısı) ---
+    # GPS YALNIZ bu (map) filtreye girer; odom filtresi GPS görmez.
     odom1: /gps/odom
-    odom1_config: [true,  true,  false,  # x, y, z
-                   false, false, false,  # roll, pitch, yaw
-                   false, false, false,  # vx, vy, vz
-                   false, false, false,  # vroll, vpitch, vyaw
-                   false, false, false]  # ax, ay, az
+    odom1_config: [true,  true,  false,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false,
+                   false, false, false]
     odom1_differential: false
     odom1_relative: false
     odom1_queue_size: 10
 
-    # --- Process Noise Covariance ---
     process_noise_covariance: [
       0.05,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,
       0.0,   0.05,  0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,   0.0,

@@ -18,6 +18,7 @@ setup(
         "ultralytics>=8.0.0",     # YOLOv8 - yolo_detector_node
         "opencv-python>=4.5.0",   # cv2 - lane_detector, sign_reader
         "numpy>=1.21.0",
+        "PyYAML>=5.4",
         "scikit-learn>=1.0.0",    # DBSCAN - moving_obstacle_tracker (ADR-003)
     ],
     zip_safe=True,

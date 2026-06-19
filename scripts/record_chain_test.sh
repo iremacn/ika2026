@@ -30,6 +30,10 @@ TOPICS=(
     /detections
     /sign/command
     /fsm/state
+    /fsm/current_stage
+    /cmd_vel/navigation
+    /cmd_vel/manual
+    /cmd_vel/safety
     /cmd_vel
     /brake/command
     /shoot/trigger
@@ -71,4 +75,3 @@ trap - INT TERM EXIT
 echo ""
 echo "Bag kaydi tamamlandi."
 ros2 bag info "$OUT_DIR" | tee "$OUT_DIR/bag_info.txt"
-

@@ -13,6 +13,8 @@
   <depend>robot_state_publisher</depend>
   <depend>joint_state_publisher</depend>
 
+  <test_depend>ament_cmake_pytest</test_depend>
+
   <export>
     <build_type>ament_cmake</build_type>
   </export>

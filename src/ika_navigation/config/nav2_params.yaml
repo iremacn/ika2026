@@ -101,15 +101,15 @@ planner_server:
       use_astar: true
       allow_unknown: true
 
-recoveries_server:
+behavior_server:
   ros__parameters:
-    recovery_plugins: ["spin", "backup", "wait"]
+    behavior_plugins: ["spin", "backup", "wait"]
     spin:
-      plugin: "nav2_recoveries/Spin"
+      plugin: "nav2_behaviors/Spin"
     backup:
-      plugin: "nav2_recoveries/BackUp"
+      plugin: "nav2_behaviors/BackUp"
     wait:
-      plugin: "nav2_recoveries/Wait"
+      plugin: "nav2_behaviors/Wait"
 
 local_costmap:
   local_costmap:
@@ -147,11 +147,16 @@ local_costmap:
         yolo_cloud:
           topic: /perception/obstacle_cloud
           max_obstacle_height: 2.0
-          clearing: false
+          # P0-13: clearing acik olmali; yoksa bir kez basilan (kalibrasyonsuz,
+          # uydurma derinlikli) engel kalici kalir ve costmap'i kilitler.
+          # raytrace, robot artik gormedigi hucreleri serbest birakir.
+          clearing: true
           marking: true
           data_type: "PointCloud2"
           obstacle_max_range: 10.0
           obstacle_min_range: 0.5
+          raytrace_max_range: 11.0
+          raytrace_min_range: 0.5
 
       lane_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
@@ -160,11 +165,14 @@ local_costmap:
         lane_cloud:
           topic: /lane/pointcloud
           max_obstacle_height: 0.5
-          clearing: false
+          # P0-13: serit isaretleri de raytrace ile temizlenmeli.
+          clearing: true
           marking: true
           data_type: "PointCloud2"
           obstacle_max_range: 5.0
           obstacle_min_range: 0.3
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.3
 
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"

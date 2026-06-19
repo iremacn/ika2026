@@ -4,6 +4,7 @@ from typing import Optional
 
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import Image
@@ -45,7 +46,7 @@ class ImageCaptureNode(Node):
         self._first_image_received = False
 
         self.image_sub = self.create_subscription(
-            Image, image_topic, self.image_callback, 10
+            Image, image_topic, self.image_callback, qos_profile_sensor_data
         )
         # Uyarı: belirli süre boyunca hiç görüntü gelmezse topic yanlış olabilir
         self._warn_timer = self.create_timer(10.0, self._warn_if_no_images)
@@ -95,7 +96,9 @@ class ImageCaptureNode(Node):
         filename = f"frame_{self.image_count:04d}.jpg"
         filepath = os.path.join(self.output_dir, filename)
 
-        cv2.imwrite(filepath, cv_image)
+        if not cv2.imwrite(filepath, cv_image):
+            self.get_logger().error(f"Image write failed: {filepath}")
+            return
 
         steering = self.last_steering if self.last_steering is not None else 0.0
         self.csv_writer.writerow([filename, steering])

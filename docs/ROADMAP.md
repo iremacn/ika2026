@@ -1,5 +1,12 @@
 # IKA 2026 — İyileştirme Yol Haritası
 
+> **Arşiv notu (19 Haziran 2026):** Aşağıdaki gövde 16 Mayıs KTR-öncesi
+> anlık görüntüsüdür. KTR teslim edilmiştir. Güncel öncelikler, kapanan
+> güvenlik açıkları ve AKV kabul kriterleri için
+> `PROJE_BUTUNCUL_DENETIM_2026-06-19.md` esas alınır. Güncel şartname finalde
+> iki koşu (manuel ve tam otonom) tanımlar; yarı otonom mod ek geliştirme ve
+> teşhis kabiliyeti olarak korunur.
+
 Bu dosya repo denetimi, proje geçmişi ve 2026-05-16 entegrasyon temizlik turu sonrası güncel yazılım yol haritasıdır.
 
 **Tarih:** 2026-05-16

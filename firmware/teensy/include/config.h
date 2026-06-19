@@ -54,6 +54,9 @@
 #ifndef LASER_PIN
 #define LASER_PIN 12
 #endif
+#ifndef LASER_MAX_ON_MS
+#define LASER_MAX_ON_MS 1300
+#endif
 
 // --- Pan/Tilt Servo (shooting_node /servo/pan_cmd, /servo/tilt_cmd Float32) ---
 // MG996R servo, PWM 50 Hz, pulse 500-2500us.
@@ -91,6 +94,13 @@
 #endif
 #define WHEEL_CIRCUMFERENCE (2.0f * 3.14159265f * WHEEL_RADIUS)
 
+// Sol-sag teker iz genisligi (metre). Diferansiyel odometride yaw ve angular
+// hiz hesabinda kullanilir. Tek kaynak (onceden main.cpp'de iki yerde 0.993
+// hardcode'du - DRY ihlali). Saha kalibrasyonunda guncelle.
+#ifndef WHEEL_SEPARATION
+#define WHEEL_SEPARATION 0.993f
+#endif
+
 #ifndef MOTOR_CMD_MAX_ABS_MPS
 #define MOTOR_CMD_MAX_ABS_MPS 4.0f  // /motor_cmd fiziksel guvenlik siniri
 #endif
@@ -103,6 +113,26 @@
 
 #ifndef WATCHDOG_TIMEOUT_MS
 #define WATCHDOG_TIMEOUT_MS 200
+#endif
+
+// --- Bagimsiz guvenlik katmani (executor'dan BAGIMSIZ fail-safe) ---
+// Neden: watchdog ve lazer-kesme normalde executor timer'i / loop() icinde
+// calisir. micro-ROS executor veya loop() DONARSA (agent kopmasi, transport
+// bloklamasi, deadlock) bu kontroller hic calismaz -> kacak arac / lazer
+// surekli acik. Asagidaki iki katman donanim kesmesi/saatine dayanir:
+//   1) IntervalTimer ISR  -> lazer max-on + iletisim watchdog'u garanti eder
+//   2) Donanim watchdog    -> loop() tamamen donarsa MCU'yu resetler
+#ifndef SAFETY_TIMER_HZ
+#define SAFETY_TIMER_HZ 1000           // 1 kHz bagimsiz guvenlik ISR'i (1 ms)
+#endif
+#define SAFETY_TIMER_US (1000000 / SAFETY_TIMER_HZ)
+
+// Donanim watchdog timeout (saniye). loop() bu sureden uzun donarsa Teensy
+// resetlenir -> setup() guvenli duruma doner (motor dur, fren AKTIF, lazer
+// OFF, BYS LOW). Iletisim watchdog'undan (200 ms) bilerek BUYUK: bu yalniz
+// TAM hang'i yakalar; normal loop iterasyonu << 1 s.
+#ifndef HW_WATCHDOG_TIMEOUT_S
+#define HW_WATCHDOG_TIMEOUT_S 1.0f
 #endif
 
 // --- micro-ROS ---

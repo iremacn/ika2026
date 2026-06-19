@@ -1,6 +1,6 @@
 # IKA 2026 Zincir Test Plani
 
-Bu testin amaci KTR icin "entegre yazilim zinciri calisiyor" iddiasini kanitlamaktir.
+Bu testin amaci AKV icin "entegre yazilim zinciri calisiyor" iddiasini kanitlamaktir.
 
 ## Sahiplik
 
@@ -18,7 +18,7 @@ git log -1 --oneline   # cbb83e0 veya daha yeni olmali
 source /opt/ros/humble/setup.bash
 colcon build --symlink-install
 source install/setup.bash
-python3 scripts/smoke_test_offline.py   # 33/33 bekleniyor
+python3 scripts/smoke_test_offline.py   # 37/37 bekleniyor
 ```
 
 ## Onemli Davranis Degisikligi (cbb83e0 sonrasi)
@@ -28,18 +28,9 @@ watchdog_ok bayragini bekler. Daha onceki sahte `True` davranisi kaldirildi.
 
 - **Gercek arac:** Teensy bagliysa `/motor_feedback` 50 Hz akar, FSM
   `BEKLEME_IDLE`'a gecer. Akmiyorsa Teensy/USB/firmware sorununa bak.
-- **Simulasyon:** Teensy yok, FSM MOTOR adiminda *bilerek* takilir.
-  Aciktan once ayri terminalde sahte feedback yayini ac:
-
-  ```bash
-  # Sim icin sahte motor_feedback (10 Hz, watchdog_ok=1, voltaj=24V)
-  ros2 topic pub -r 10 /motor_feedback std_msgs/msg/Float32MultiArray \
-      "{data: [0.0, 0.0, 0.0, 0.0, 1.0, 24.0]}"
-  ```
-
-  **Bu komut sadece simulasyonda kullanilir. Gercek arac testinde
-  asla calistirilmaz** — gercek Teensy /motor_feedback'i ezer ve
-  watchdog/fren guvenligini bypass eder.
+- **Simulasyon:** Bringup launch'lari FSM'i
+  `startup_checks_enabled:=false` ile açıkça BEKLEME_IDLE'da başlatır. Sahte
+  `/motor_feedback` yayınlanmaz.
 
 ## Terminal 1: Sistemi Baslat
 
@@ -73,7 +64,8 @@ Script su topic zincirini kaydeder:
 
 ```text
 /camera/front/image_raw -> /detections -> /sign/command -> /fsm/state
-/detections -> /fsm/state -> /cmd_vel | /brake/command | /shoot/trigger
+/detections -> /fsm/state -> /cmd_vel/safety | /brake/command | /shoot/trigger
+Nav2 -> /cmd_vel/navigation -> cmd_vel_arbiter -> /cmd_vel -> /motor_cmd
 /perception/moving_obstacle/detected -> /fsm/state
 /autonomy_enable -> /fsm/state
 ```
@@ -137,11 +129,12 @@ Bu bes nokta P2 sirasini belirler. Hangisi kirilirsa o oncelik 1 olur.
    ros2 topic echo /fsm/state
    ```
    `BASLANGIC_KONTROL` -> `BEKLEME_IDLE` gecisi olmaliydi. Olmuyorsa:
-   - sim'deyse: sahte `/motor_feedback` yayini acik mi?
+   - sim'deyse: launch `startup_checks_enabled=false` geçiriyor mu?
    - gercek arac: Teensy `/motor_feedback` Hz'i nedir? watchdog_ok=1 mi?
 
-4. **`/cmd_vel` cikiyor mu?**
+4. **Arbiter giriş ve çıkışı akıyor mu?**
    ```bash
+   ros2 topic hz /cmd_vel/navigation
    ros2 topic hz /cmd_vel
    ```
    FSM otonom moda gectiyse `/cmd_vel` 5+ Hz olmali. Yoksa controller/Nav2
@@ -170,4 +163,3 @@ zincir_test_<tarih>/
 ├── rqt_graph.png            # opsiyonel (X11 varsa)
 └── notlar.md                # gozlem + hata mesajlari
 ```
-

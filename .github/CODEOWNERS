@@ -3,22 +3,25 @@
 # Otomatik review ataması için her paket/dizine sorumlu üye.
 # Doc kaynagi: docs/IKA_Git_Repo_Strateji.md (Code Review Atamalari tablosu)
 #
-# !!! MANUEL: GitHub kullanici adlarini @username olarak guncelleyin
-# Su an placeholder olarak isim kullanildi - bunlari ekibinizin gercek
-# GitHub handle'lariyla degistirmeniz gerekiyor.
+# GitHub handle durumu (git gecmisinden dogrulandi):
+#   @metehanulusoy (Metehan), @iremacn (Irem), @yasinenis (Yasin) = GERCEK.
+# !!! HALA PLACEHOLDER (commit atmadiklari icin handle bilinmiyor):
+#   @hikmet (Hikmet), @berkant (Berkant), @muhammedemin (M. Emin).
+#   Bunlari gercek GitHub @username'leriyle degistirin; aksi halde GitHub
+#   o satirlardaki reviewer atamasini yok sayar.
 
 # Varsayilan: tum reposu icin proje lideri
 *                                   @metehanulusoy
 
 # ROS 2 Paketleri (Reviewer = capraz denetim icin baska bir uye)
-/src/ika_perception/                @hikmet  @yasin
-/src/ika_navigation/                @yasin   @hikmet
+/src/ika_perception/                @hikmet  @yasinenis
+/src/ika_navigation/                @yasinenis   @hikmet
 /src/ika_fsm/                       @berkant @muhammedemin
 /src/ika_shooting/                  @berkant @hikmet
 /src/ika_control/                   @muhammedemin @metehanulusoy
-/src/ika_sensor/                    @irem    @yasin
+/src/ika_sensor/                    @iremacn  @yasinenis
 /src/ika_msgs/                      @metehanulusoy
-/src/ika_description/               @metehanulusoy @yasin
+/src/ika_description/               @metehanulusoy @yasinenis
 /src/ika_bringup/                   @metehanulusoy
 
 # Kok bringup (ika_bringup ikiligine kadar)
@@ -28,13 +31,13 @@
 /firmware/teensy/                   @muhammedemin @berkant
 
 # Simulasyon
-/simulation/gazebo/                 @yasin   @metehanulusoy
+/simulation/gazebo/                 @yasinenis   @metehanulusoy
 
 # Docker, CI/CD, scripts
 /docker/                            @metehanulusoy
 /.github/                           @metehanulusoy
 /scripts/                           @metehanulusoy
-/datasets/                          @hikmet  @irem
+/datasets/                          @hikmet  @iremacn
 
 # Dokumantasyon
-/docs/                              @metehanulusoy @irem
+/docs/                              @metehanulusoy @iremacn

@@ -22,6 +22,7 @@ setup(
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [
+            "cmd_vel_arbiter = ika_control.cmd_vel_arbiter_node:main",
             "teleop_bridge = ika_control.teleop_bridge_node:main",
         ],
     },

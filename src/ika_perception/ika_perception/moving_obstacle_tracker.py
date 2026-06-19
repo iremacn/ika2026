@@ -214,6 +214,14 @@ class MovingObstacleTracker(Node):
         if dt <= 0:
             return
 
+        # P1-1: Hiz, predict ONCESI gercek pozisyona gore olculmeli. Eski kod
+        # predict sonrasi (tr.x += tr.vx*dt) tr.x'e gore vx_meas hesapliyordu;
+        # bu, gercek hizi degil predict residual'ini olcer ve sabit-hizli
+        # harekette vx'i sistematik DUSUK tahmin eder. Sartname §6.8 kayar engel
+        # penceresi (0.10-0.50 m/s) dar oldugundan slider 'hareketsiz' sanilip
+        # kacirilabilirdi. prev_pos ile gercek yer degistirme uzerinden olcuyoruz.
+        prev_pos = {tid: (tr.x, tr.y) for tid, tr in self.tracks.items()}
+
         for tr in self.tracks.values():
             tr.x += tr.vx * dt
             tr.y += tr.vy * dt
@@ -231,8 +239,10 @@ class MovingObstacleTracker(Node):
 
             if best_id is not None:
                 tr = self.tracks[best_id]
-                vx_meas = (cx - tr.x) / dt if dt > 0 else 0.0
-                vy_meas = (cy - tr.y) / dt if dt > 0 else 0.0
+                # Hiz olcumu predict ONCESI pozisyona gore (P1-1).
+                px, py = prev_pos[best_id]
+                vx_meas = (cx - px) / dt
+                vy_meas = (cy - py) / dt
                 tr.vx = self.alpha * tr.vx + (1 - self.alpha) * vx_meas
                 tr.vy = self.alpha * tr.vy + (1 - self.alpha) * vy_meas
                 tr.x, tr.y = cx, cy

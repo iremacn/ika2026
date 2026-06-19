@@ -1,6 +1,10 @@
-# IKA 2026 — Claude Code Rehber
+# IKA 2026 — Claude Code Rehberi
 
 TEKNOFEST 2026 İnsansız Kara Aracı yarışması için geliştirilen ROS 2 Humble + Teensy 4.1 monorepo.
+
+> Güncel durum (19 Haziran 2026): KTR teslim edildi; kullanıcının bildirdiği
+> sonuç tarihi 29 Haziran. Bundan sonraki ana hedef AKV ve gerçek araç/saha
+> kanıtıdır. Eski planlardaki KTR geri sayımları tarihsel kayıttır.
 
 ## Projeyi Kim Geliştiriyor
 
@@ -27,10 +31,10 @@ TEKNOFEST 2026 İnsansız Kara Aracı yarışması için geliştirilen ROS 2 Hum
 9 ROS 2 paketi:
   ika_msgs        custom mesaj tanımları (6 msg; SystemStatus aktif, diğerleri kademeli geçişte)
   ika_sensor      RPLIDAR + 3 kamera + IMU + GPS + EKF + sensor_health
-  ika_control     teleop_bridge (cmd_vel -> motor_cmd Float32MultiArray)
+  ika_control     cmd_vel arbiter + teleop_bridge (cmd_vel -> motor_cmd)
   ika_perception  yolo_detector, lane_detector, sign_reader, mock_perception
   ika_navigation  slam_toolbox + Nav2 + gps_waypoint_navigator
-  ika_fsm         3 koşu modu (MANUEL/YARI_OTONOM/TAM_OTONOM) + 11 etap
+  ika_fsm         resmi MANUEL/TAM_OTONOM + geliştirme YARI_OTONOM; 11 etap
   ika_shooting    pan/tilt PID + 3 deneme retry + lazer GPIO
   ika_description minimal URDF/TF modeli (base, tekerlekler, kamera/LIDAR/IMU/GPS frame'leri)
   ika_bringup     orchestrator launch'lar + waypoint follower + image capture
@@ -46,7 +50,8 @@ TEKNOFEST 2026 İnsansız Kara Aracı yarışması için geliştirilen ROS 2 Hum
 - `src/ika_navigation/config/slam_params.yaml` — slam_toolbox online_async
 - `src/ika_sensor/config/ekf.yaml` — robot_localization füzyon (odom + IMU + GPS)
 - `datasets/ika_dataset.yaml` — ADR-004 17 sınıflı ensemble veri seti: cone/barrier modelleri + sign/slider/target modeli
-- `docs/ktr/KTR_v1_resmi.md` — KTR raporu resmi taslak
+- `docs/ktr/output/KTR_2026_FINAL_v11_WORD_SAFE.docx` — teslim edilen final KTR
+- `docs/PROJE_BUTUNCUL_DENETIM_2026-06-19.md` — güncel bütüncül denetim
 - `docs/ZINCIR_TEST_PLANI.md` — sim/Jetson canlı zincir kanıt planı
 
 ## Otorite Kaynaklar (drift olursa hangisine güven)
@@ -54,22 +59,25 @@ TEKNOFEST 2026 İnsansız Kara Aracı yarışması için geliştirilen ROS 2 Hum
 Dökümanlar `docs/` ve yerel arşiv altındaki proje belgelerinde tutulur:
 
 1. **`docs/decisions/ADR-004-hikmet-ensemble.md`** — güncel perception/dataset mimari kararı
-2. **`docs/ZINCIR_TEST_PLANI.md`** — KTR/AKV için end-to-end kanıt planı
-3. **`docs/ktr/KTR_v1_resmi.md`** — aktif KTR taslağı
-4. **Resmi TEKNOFEST şartnamesi ve TYF PDF'leri** — yarış kuralı ve teslim vaadi için nihai kaynak
+2. **Resmi TEKNOFEST şartnamesi** — yarış kuralı için nihai kaynak
+3. **Teslim edilen final KTR** — takımın jüriye verdiği tasarım beyanı
+4. **`docs/ZINCIR_TEST_PLANI.md`** — AKV için end-to-end kanıt planı
+5. **Kod + saha test çıktıları** — bir özelliğin gerçekten çalıştığının kanıtı
 
 Eski 6 sınıflı ADR-002 notları yalnızca tarihsel bağlamdır; yeni geliştirmede ADR-004'e göre hareket et.
 
 ## Yarışma Takvimi (Kritik)
 
-| Teslim | Tarih | Durum (2026-05-16) |
+| Teslim | Tarih | Durum (2026-06-19) |
 |---|---|---|
 | TYF | 31 Mart 2026 | Teslim edildi |
-| **KTR** | **1 Haziran 2026** | **16 gün kaldı; resmi taslak aktif** |
+| **KTR** | **Teslim edildi** | **Sonuç: 29 Haziran (takımın güncel bilgisi)** |
 | AKV (Araç Kanıt Videosu) | 20 Temmuz 2026 | Canlı zincir + saha testi gerekli |
 | Yarışma | 30 Eylül - 4 Ekim 2026 | Şanlıurfa |
 
-KTR için en değerli kanıt: `/camera -> /detections -> /sign/command -> /fsm/state -> /cmd_vel` zincirinin rosbag, Hz, latency ve `rqt_graph` çıktısı.
+AKV için en değerli kanıt: `/camera -> /detections -> /sign/command ->
+/fsm/state -> /cmd_vel/navigation -> cmd_vel_arbiter -> /cmd_vel ->
+/motor_cmd` zincirinin rosbag, Hz, latency ve `rqt_graph` çıktısı.
 
 ## Build & Run
 
@@ -97,9 +105,15 @@ Detaylı adımlar: proje planı ve zincir test dokümanları.
 - Jetson üzerinde 3 TensorRT model + Nav2 + SLAM eşzamanlı VRAM/FPS kanıtı bekleniyor
 - PID kazançları saha-tune edilmedi
 - Şanlıurfa parkur GPS waypoint koordinatları placeholder
-- `shooting_node` hâlâ HSV tabanlı A3 hedef segmentasyonu kullanıyor; düşük kontrastta YOLO target'a geçilecek
+- Atışta ön kamera YOLO ile kaba hedef tetikler; nişan kamerası kırmızı hedef
+  geometrisiyle hassas merkezler. Vuruş doğrulama sensörü yoktur
 - `/motor_feedback` mevcut firmware'de hız/tick/watchdog yayınlıyor; batarya voltajı henüz firmware payload'ında yok
 - Custom msg'lerin 5/6'sı üretimde kullanılmıyor; KTR'de “tam tip güvenli mesaj mimarisi” iddiası kurulmaz
+- ELRS/CRSF alıcı entegrasyonu firmware'de yok; manuel koşu saha öncesi P0'dır
+- Demo Gazebo dünyası 11 etabın yalnız 1, 5, 6, 8, 9, 10 ve 11'ini
+  basitleştirilmiş olarak içerir; “11/11 geçti” kanıtı henüz yoktur
+- KTR'deki custom RViz paneli, otomatik kamera çözünürlük düşürme ve dört
+  bağımsız encoder iddiaları mevcut kod/donanım sözleşmesiyle doğrulanmamıştır
 
 ## Git Stratejisi
 
@@ -134,6 +148,11 @@ CI: `.github/workflows/build.yml` PR'da fail-fast çalışır; test maskeleme (`
 - **FSM perception bağı**: `/detections`, `/autonomy_enable`, `/perception/moving_obstacle/detected` tüketilir. `vision_msgs` yoksa node graceful degradation yapar.
 - **moving_obstacle**: LIDAR tracker birincil, YOLO slider/engel sınıfları destekleyici sinyal.
 - **Fren mantığı**: 24V NC (LOW=fren aktif, HIGH=fren çözüldü, fail-safe). Watchdog fail'de Teensy fren'i otomatik aktive eder.
+- **Hız komutu sahipliği**: Nav2 `/cmd_vel/navigation`, manuel kaynak
+  `/cmd_vel/manual`, FSM `/cmd_vel/safety` yayınlar. Yalnız
+  `cmd_vel_arbiter` nihai `/cmd_vel` topic'ini yayınlar.
+- **Lazer interlock**: lazer açıkken Teensy motor ve pan/tilt hareketini
+  donanım-yakını katmanda reddeder; 1.3 saniyede zorunlu kapanır.
 - **BYS**: Donanımsal AND gate — RF heartbeat + Jetson health (10 Hz GPIO pin 11) + fiziksel buton.
 - **micro-ROS executor**: Yeni subscriber/timer eklerken executor handle sayısını ve statik mesaj kapasitesini birlikte güncelle.
 

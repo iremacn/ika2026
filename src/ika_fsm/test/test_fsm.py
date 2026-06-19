@@ -169,6 +169,19 @@ class TestRampaModu:
         assert fsm_node.state == State.RAMPA_MODU
         assert fsm_node.ramp_stopped is False
 
+    def test_completed_ramp_stop_does_not_repeat(self, fsm_node):
+        """Bir DUR-KALK tamamlaninca ayni rampa state'inde tekrar frenleme."""
+        from rclpy.duration import Duration
+
+        fsm_node._change_state(State.RAMPA_MODU)
+        fsm_node.current_pitch = math.radians(20.0)
+        fsm_node.ramp_stop_completed = True
+        fsm_node.state_start_time = (
+            fsm_node.get_clock().now() - Duration(seconds=10.0))
+
+        fsm_node._handle_rampa()
+        assert fsm_node.ramp_stopped is False
+
 
 # ------------------------------------------------------------------ #
 # ATIS_MODU — ika_shooting node retry'i (3 deneme) halleder, FSM sadece
@@ -268,6 +281,25 @@ class TestTabelaOkuma:
         fsm_node._sign_cb(msg)
         assert fsm_node.sign_command == "stop"
 
+    def test_stage_sign_publishes_current_stage(self, fsm_node):
+        msg = String()
+        msg.data = "parkur_sign:7"
+
+        fsm_node._sign_cb(msg)
+
+        assert fsm_node.current_stage == 7
+        published = fsm_node.stage_pub.publish.call_args.args[0]
+        assert published.data == 7
+
+    def test_end_sign_does_not_replace_numeric_stage(self, fsm_node):
+        fsm_node.current_stage = 11
+        msg = String()
+        msg.data = "parkur_sign:end"
+
+        fsm_node._sign_cb(msg)
+
+        assert fsm_node.current_stage == 11
+
     def test_empty_sign_returns_to_serit(self, fsm_node):
         fsm_node.state = State.TABELA_OKUMA
         fsm_node.sign_command = ""
@@ -325,6 +357,7 @@ class TestStateChange:
 
     def test_command_start_auto(self, fsm_node):
         """start_auto -> TAM_OTONOM (top-level), bir _fsm_loop sonra SERIT_TAKIP."""
+        fsm_node.state = State.BEKLEME_IDLE
         msg = String()
         msg.data = "start_auto"
         fsm_node._command_cb(msg)
@@ -334,10 +367,18 @@ class TestStateChange:
         assert fsm_node.state == State.SERIT_TAKIP
 
     def test_command_start_manual(self, fsm_node):
+        fsm_node.state = State.BEKLEME_IDLE
         msg = String()
         msg.data = "start_manual"
         fsm_node._command_cb(msg)
         assert fsm_node.state == State.MANUEL_MOD
+
+    def test_start_auto_cannot_bypass_startup_checks(self, fsm_node):
+        fsm_node.state = State.BASLANGIC_KONTROL
+        msg = String()
+        msg.data = "start_auto"
+        fsm_node._command_cb(msg)
+        assert fsm_node.state == State.BASLANGIC_KONTROL
 
     def test_command_stop(self, fsm_node):
         fsm_node.state = State.SERIT_TAKIP
@@ -345,6 +386,31 @@ class TestStateChange:
         msg.data = "stop"
         fsm_node._command_cb(msg)
         assert fsm_node.state == State.BEKLEME_IDLE
+
+    def test_start_sprint_requires_idle_and_enters_hizlanma(self, fsm_node):
+        fsm_node.state = State.BEKLEME_IDLE
+        msg = String()
+        msg.data = "start_sprint"
+        fsm_node._command_cb(msg)
+        assert fsm_node.state == State.HIZLANMA
+
+
+class TestSprint:
+    def test_sprint_without_odometry_stays_stopped(self, fsm_node):
+        fsm_node.state = State.HIZLANMA
+        fsm_node.sprint_start_position = None
+        fsm_node._handle_hizlanma()
+        published = fsm_node.cmd_pub.publish.call_args.args[0]
+        assert published.linear.x == 0.0
+
+    def test_sprint_stops_at_30_metres(self, fsm_node):
+        fsm_node.state = State.HIZLANMA
+        fsm_node.sprint_start_position = (0.0, 0.0)
+        fsm_node.odom_position = (30.1, 0.0)
+        fsm_node._handle_hizlanma()
+        published = fsm_node.cmd_pub.publish.call_args.args[0]
+        assert published.linear.x == 0.0
+        assert fsm_node.sprint_stop_start is not None
 
 
 # ------------------------------------------------------------------ #

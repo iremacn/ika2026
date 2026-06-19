@@ -115,7 +115,7 @@ class WaypointFollower(Node):
         self.pause_until = 0.0
 
         # ---------- ROS ----------
-        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel", 10)
+        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel/navigation", 10)
         self.create_subscription(
             ModelStates, "/gazebo/model_states", self._model_states_cb, 10
         )

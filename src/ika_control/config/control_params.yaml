@@ -6,3 +6,11 @@ teleop_bridge:
     max_linear_speed: 3.0      # m/s
     max_angular_speed: 2.0     # rad/s
     cmd_timeout_sec: 0.5       # saniye (komut gelmezse dur)
+
+cmd_vel_arbiter:
+  ros__parameters:
+    command_timeout_sec: 0.25
+    max_linear_speed: 3.0
+    max_angular_speed: 2.0
+    allow_manual_without_fsm: false
+    allow_navigation_without_fsm: false

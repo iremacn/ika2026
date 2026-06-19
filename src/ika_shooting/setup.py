@@ -14,7 +14,7 @@ setup(
     ],
     install_requires=[
         "setuptools",
-        "opencv-python>=4.5.0",   # cv2 - target detection (A3 hedef)
+        "opencv-python>=4.5.0",   # cv2 - kirmizi/beyaz hedef tespiti
         "numpy>=1.21.0",
     ],
     zip_safe=True,

@@ -34,6 +34,7 @@ import struct
 
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image, PointCloud2, PointField
 from std_msgs.msg import Header
 from cv_bridge import CvBridge
@@ -125,7 +126,11 @@ class YoloDetectorNode(Node):
             )
 
         # I/O
-        self.create_subscription(Image, input_topic, self._image_cb, 5)
+        # P0-3: Kamera surucu/Gazebo BEST_EFFORT yayinlar; RELIABLE abone QoS
+        # uyusmazligi nedeniyle hic frame almaz. sensor_data profili zorunlu.
+        self.create_subscription(
+            Image, input_topic, self._image_cb, qos_profile_sensor_data
+        )
         self.det_pub = self.create_publisher(Image, "/perception/detection_image", 5)
         self.cloud_pub = self.create_publisher(
             PointCloud2, "/perception/obstacle_cloud", 5
@@ -190,15 +195,42 @@ class YoloDetectorNode(Node):
                 self.get_logger().error(f"Model yuklenemedi {model_path}: {e}")
                 continue
 
-            # local_id -> global CLASS_NAMES indexi
+            # P1-3: id_map'i modelin GERCEK names sirasindan kur, config string
+            # sirasina KOR guvenme. ultralytics box.cls modelin kendi names
+            # index'ini dondurur; config sirasi != model.names ise tum tabelalar
+            # sessizce yanlis siniflanir (yanlis FSM etap gecisi, uyari yok).
+            # model.names varsa otorite alip config ile karsilastir; okunamazsa
+            # (bazi .engine) config sirasina dus ama dogrulanamadigini belirt.
             id_map = {}
-            for local_id, cname in enumerate(class_names):
-                if cname not in CLASS_NAMES:
-                    self.get_logger().warn(
-                        f"Bilinmeyen sinif '{cname}' ({model_path}) — atlandi"
+            model_names = getattr(model, "names", None)
+            if model_names:
+                for native_id, mname in model_names.items():
+                    if mname in CLASS_NAMES:
+                        id_map[int(native_id)] = mname
+                    else:
+                        self.get_logger().warn(
+                            f"Model '{model_path}' sinifi '{mname}' CLASS_NAMES'te "
+                            "yok — atlandi")
+                declared = set(class_names)
+                actual = set(model_names.values())
+                if declared != actual:
+                    self.get_logger().error(
+                        f"SINIF UYUMSUZLUGU {model_path}: config={sorted(declared)} "
+                        f"!= model.names={sorted(actual)}. Tabela etiketleri yanlis "
+                        "olabilir — config'i model ile hizalayin."
                     )
-                    continue
-                id_map[local_id] = cname
+            else:
+                self.get_logger().warn(
+                    f"{model_path}: model.names okunamadi, config sirasina "
+                    "guveniliyor (dogrulanamadi)."
+                )
+                for local_id, cname in enumerate(class_names):
+                    if cname in CLASS_NAMES:
+                        id_map[local_id] = cname
+                    else:
+                        self.get_logger().warn(
+                            f"Bilinmeyen sinif '{cname}' ({model_path}) — atlandi"
+                        )
 
             if not id_map:
                 self.get_logger().warn(

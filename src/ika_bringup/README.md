@@ -13,8 +13,8 @@ Metehan (paket sahibi) — `CODEOWNERS` referansı.
 | `launch/robot.launch.py` | launch | Gerçek araç bringup — sensor + control + perception + nav + fsm + shooting |
 | `launch/gazebo_full_test.launch.py` | launch | Gazebo simülasyonu + tam stack |
 | `launch/spawn_ika_car.launch.py` | launch | Sadece Gazebo'da aracı spawn et (URDF) |
-| `launch/data_collection.launch.py` | launch | Saha veri toplama (kamera + lidar + rosbag) |
-| `waypoint_follower` | node | `waypoints.yaml` okuyup Nav2 NavigateToPose action goal yayınlar |
+| `launch/data_collection.launch.py` | launch | Gazebo waypoint sürüşü + etiketli kamera veri toplama |
+| `waypoint_follower` | node | `waypoints.yaml` ile Gazebo hız komutu üretir |
 | `image_capture` | node | Kameralardan periyodik JPG yakalar (dataset için) |
 | `config/waypoints.yaml` | config | Parkur GPS waypoint listesi (Şanlıurfa koordinatları gerekli) |
 
@@ -32,11 +32,15 @@ ros2 launch ika_bringup gazebo_full_test.launch.py use_mock:=false
 ```
 `use_mock:=true` mock perception ile çalıştırır (YOLO modeli yokken test için).
 
-### Saha veri toplama
+### Gazebo veri toplama
 ```bash
-ros2 launch ika_bringup data_collection.launch.py
-# Kameralar + Lidar + IMU + GPS rosbag2'ye yazılır (data/bags/)
+ros2 launch ika_bringup data_collection.launch.py \
+    output_dir:=$PWD/datasets/raw
+# Ön kamera JPG'leri ve steering etiketleri yazılır.
 ```
+
+Gerçek araçta çoklu sensör rosbag kaydı için `robot.launch.py`
+`enable_rosbag:=true` ile başlatılır.
 
 ### Waypoint takibi
 ```bash
@@ -75,4 +79,6 @@ ros2 run ika_bringup image_capture \
 
 **Nav2 başlamıyor**: `ros2 launch ika_navigation navigation.launch.py` tek başına çalıştırıp log incele; map → odom TF zinciri kontrol.
 
-**Atış servoları cevap vermiyor**: Teensy `/shoot/fire_gpio` (Bool) subscription pin LASER_PIN=12 üzerinden lazer kontrol; pan/tilt servo PWM henüz HW driver bağlı değil — `shooting_node.py` `/servo/pan_cmd`, `/servo/tilt_cmd` Float32 yayınları için dış servo controller node gerekli.
+**Atış servoları cevap vermiyor**: Teensy `/shoot/fire_gpio`,
+`/servo/pan_cmd` ve `/servo/tilt_cmd` topic'lerini doğrudan tüketir. `LASER_PIN=12`,
+pan/tilt pinleri ve ayrı servo beslemesi kontrol edilmelidir.

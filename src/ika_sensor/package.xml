@@ -18,6 +18,8 @@
   <depend>tf2_ros</depend>
   <depend>robot_localization</depend>
   <depend>rplidar_ros</depend>
+  <depend>v4l2_camera</depend>
+  <depend>gscam</depend>
   <depend>ika_msgs</depend>
 
   <test_depend>ament_copyright</test_depend>

@@ -7,6 +7,8 @@ fonksiyonlari ROS spinning olmadan test ederiz.
 
 import math
 
+from ika_navigation.geo_utils import gps_delta_to_enu_m
+
 
 def haversine_m(lat1, lon1, lat2, lon2):
     """Replicate _gps_distance_m without instantiating the node."""
@@ -42,27 +44,24 @@ class TestHaversine:
 
 
 class TestDeltaToMapApprox:
-    """Lat/lon delta -> map x/y yaklasimi."""
+    """Lat/lon delta -> ROS ENU (x=dogu, y=kuzey) yaklasimi."""
 
-    def test_lat_delta_to_x(self):
+    def test_lat_delta_to_north_y(self):
         # 1 derece lat ~ 111 km
-        dlat = 1.0
-        dx = dlat * 111_000.0
-        assert abs(dx - 111_000) < 1.0
+        east_x, north_y = gps_delta_to_enu_m(0.0, 30.0, 1.0, 30.0)
+        assert abs(east_x) < 1.0
+        assert abs(north_y - 111_000) < 1.0
 
-    def test_lon_delta_at_equator(self):
-        lat = 0.0
-        dlon = 1.0
-        dy = dlon * 111_000.0 * math.cos(math.radians(lat))
+    def test_lon_delta_to_east_x_at_equator(self):
+        east_x, north_y = gps_delta_to_enu_m(0.0, 30.0, 0.0, 31.0)
         # ekvatorda lon 1 derece ~ 111 km
-        assert abs(dy - 111_000) < 1.0
+        assert abs(east_x - 111_000) < 1.0
+        assert abs(north_y) < 1.0
 
     def test_lon_delta_at_60_lat(self):
-        lat = 60.0
-        dlon = 1.0
-        dy = dlon * 111_000.0 * math.cos(math.radians(lat))
+        east_x, _ = gps_delta_to_enu_m(60.0, 30.0, 60.0, 31.0)
         # 60 enlemde lon 1 derece ~ 55.5 km (cos 60 = 0.5)
-        assert 55_000 < dy < 56_000
+        assert 55_000 < east_x < 56_000
 
 
 class TestGoalToleranceLogic:

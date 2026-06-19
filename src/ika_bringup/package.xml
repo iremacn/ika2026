@@ -23,6 +23,16 @@
   <depend>tf2_geometry_msgs</depend>
   <depend>cv_bridge</depend>
   <depend>ament_index_python</depend>
+  <depend>gazebo_msgs</depend>
+  <depend>ika_control</depend>
+  <depend>ika_fsm</depend>
+  <depend>ika_navigation</depend>
+  <depend>ika_perception</depend>
+  <depend>ika_sensor</depend>
+  <depend>ika_shooting</depend>
+  <depend>nav2_msgs</depend>
+  <exec_depend>python3-opencv</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
 
   <export>
     <build_type>ament_python</build_type>

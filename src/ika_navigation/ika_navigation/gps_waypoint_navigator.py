@@ -30,6 +30,8 @@ from std_msgs.msg import Bool
 
 from nav2_msgs.action import NavigateToPose
 
+from ika_navigation.geo_utils import gps_delta_to_enu_m
+
 
 class GpsWaypointNavigator(Node):
     """GPS-tabanli ilk waypoint navigatoru.
@@ -82,6 +84,17 @@ class GpsWaypointNavigator(Node):
             f"lat={self.target_lat:.6f}, lon={self.target_lon:.6f}")
 
     def _fix_cb(self, msg: NavSatFix):
+        # P1-10: Dusuk kaliteli/gecersiz fix dispatch'i bozar. NavSatStatus
+        # STATUS_NO_FIX = -1; ayrica NaN lat/lon reddedilmeli. Gecersizde son
+        # gecerli fix korunur (yeni dispatch tetiklenmez).
+        if msg.status.status < 0:
+            self.get_logger().warn(
+                "GPS fix gecersiz (STATUS_NO_FIX) - yok sayildi", throttle_duration_sec=5.0)
+            return
+        if not (math.isfinite(msg.latitude) and math.isfinite(msg.longitude)):
+            self.get_logger().warn(
+                "GPS fix NaN/Inf lat/lon - yok sayildi", throttle_duration_sec=5.0)
+            return
         self.current_fix = msg
 
     def _gps_odom_cb(self, msg: Odometry):
@@ -150,12 +163,13 @@ class GpsWaypointNavigator(Node):
             self.get_logger().warn("GPS verisi yok, waypoint dispatch ertelendi")
             return
 
-        # Yaklasik delta hesabi (lat ~111km, lon enleme bagli)
-        lat_now = self.current_fix.latitude
-        dlat = self.target_lat - lat_now
-        dlon = self.target_lon - self.current_fix.longitude
-        dx = dlat * 111_000.0
-        dy = dlon * 111_000.0 * math.cos(math.radians(lat_now))
+        # ROS koordinat standardi ENU'dur: x=dogu (boylam), y=kuzey (enlem).
+        dx, dy = gps_delta_to_enu_m(
+            self.current_fix.latitude,
+            self.current_fix.longitude,
+            self.target_lat,
+            self.target_lon,
+        )
 
         target_x = self.gps_odom.pose.pose.position.x + dx
         target_y = self.gps_odom.pose.pose.position.y + dy

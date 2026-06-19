@@ -13,7 +13,7 @@ setup(
         ("share/" + package_name + "/launch", glob("ika_bringup/launch/*.py")),
         ("share/" + package_name + "/config", glob("ika_bringup/config/*")),
     ],
-    install_requires=["setuptools"],
+    install_requires=["setuptools", "PyYAML", "opencv-python>=4.5.0"],
     zip_safe=True,
     maintainer="yasin",
     maintainer_email="yasin@todo.com",

@@ -23,7 +23,7 @@ from datetime import datetime
 import rclpy
 from rclpy.node import Node
 from nav_msgs.msg import Odometry
-from geometry_msgs.msg import PoseStamped, Twist
+from geometry_msgs.msg import PoseStamped
 from std_msgs.msg import String
 
 
@@ -50,7 +50,6 @@ class KoniSlalomTest(Node):
         self.max_speed = 0.0
 
         self.create_subscription(Odometry, "/odom", self._odom_cb, 10)
-        self.cmd_pub = self.create_publisher(Twist, "/cmd_vel", 10)
         self.fsm_pub = self.create_publisher(String, "/fsm/command", 10)
 
         # Nav2 goal (koni slalomu bitimi)

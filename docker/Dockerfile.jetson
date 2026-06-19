@@ -39,13 +39,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ros-humble-tf2-ros \
     ros-humble-cv-bridge \
     ros-humble-image-transport \
+    ros-humble-vision-msgs \
+    ros-humble-visualization-msgs \
     ros-humble-diagnostic-updater \
     ros-humble-teleop-twist-keyboard \
     ros-humble-rplidar-ros \
     ros-humble-nmea-navsat-driver \
     ros-humble-v4l2-camera \
+    ros-humble-gscam \
     ros-humble-imu-filter-madgwick \
-    2>/dev/null || true \
+    ros-humble-micro-ros-agent \
     && rm -rf /var/lib/apt/lists/*
 
 # --- Python Paketleri ---
@@ -58,17 +61,6 @@ RUN pip3 install --no-cache-dir \
     transforms3d \
     pyserial \
     smach
-
-# --- micro-ROS Agent ---
-RUN mkdir -p /opt/microros_ws/src && cd /opt/microros_ws && \
-    source /opt/ros/humble/setup.bash && \
-    git clone -b humble https://github.com/micro-ROS/micro_ros_setup.git src/micro_ros_setup && \
-    rosdep update --rosdistro=humble && \
-    rosdep install --from-paths src --ignore-src -y 2>/dev/null || true && \
-    colcon build --symlink-install 2>/dev/null || true && \
-    source install/setup.bash && \
-    ros2 run micro_ros_setup create_agent_ws.sh 2>/dev/null || true && \
-    ros2 run micro_ros_setup build_agent.sh 2>/dev/null || true
 
 # --- Workspace ---
 WORKDIR /ika_ws

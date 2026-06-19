@@ -1,8 +1,10 @@
 import os
 
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
 from ament_index_python.packages import get_package_share_directory
 
 from launch_ros.actions import Node
@@ -10,12 +12,29 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     pkg_dir = get_package_share_directory("ika_bringup")
+    control_dir = get_package_share_directory("ika_control")
+    enable_image_capture = LaunchConfiguration("enable_image_capture")
+    output_dir = LaunchConfiguration("output_dir")
 
     # Include spawn + Gazebo launch
     spawn_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(pkg_dir, "launch", "spawn_ika_car.launch.py")
         )
+    )
+
+    # Veri toplama surusunde FSM yoktur. Yine de /cmd_vel'in tek sahibi
+    # arbiter'dir; waypoint kaynagi acik bir opt-in ile secilir.
+    control_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(control_dir, "launch", "control.launch.py")
+        ),
+        launch_arguments={
+            "use_sim_time": "true",
+            "enable_motor_bridge": "false",
+            "allow_manual_without_fsm": "false",
+            "allow_navigation_without_fsm": "true",
+        }.items(),
     )
 
     # Waypoint follower node
@@ -47,7 +66,7 @@ def generate_launch_description():
     # Image capture node
     # Default output_dir is ~/Desktop/ika2026/datasets; allow override if desired
     # Gazebo camera plugin often publishes as /front_camera/image_raw; remap so we get images
-    _ = Node(
+    image_capture = Node(
         package="ika_bringup",
         executable="image_capture",
         name="image_capture",
@@ -55,17 +74,25 @@ def generate_launch_description():
         parameters=[
             {
                 "max_images": 4000,
+                "output_dir": output_dir,
             }
         ],
         remappings=[
             ("/camera/front/image_raw", "/front_camera/image_raw"),
         ],
+        condition=IfCondition(enable_image_capture),
     )
 
     return LaunchDescription(
         [
+            DeclareLaunchArgument(
+                "enable_image_capture", default_value="true"),
+            DeclareLaunchArgument(
+                "output_dir", default_value="/tmp/ika_dataset",
+                description="JPG ve labels.csv cikis klasoru"),
             spawn_launch,
+            control_launch,
             waypoint_follower,
-            # image_capture,  # Fotoğraf çekmeyi kapatmak için bu satırı yorumda bırakın
+            image_capture,
         ]
     )

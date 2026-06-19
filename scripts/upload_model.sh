@@ -1,56 +1,60 @@
 #!/usr/bin/env bash
-# IKA 2026 - Model Upload Scripti
+# IKA 2026 - Model Surum Kayit Scripti (TAKIM-ICI, public release YOK)
 #
-# best.pt egitildikten sonra bu scripti calistirin:
-#   bash scripts/upload_model.sh models/best.pt "ilk egitim, mAP50: 87%"
+# POLITIKA (models/README.md + proje kurali): YOLO agirliklari rakip TEKNOFEST
+# takimlarina sizmamasi icin ASLA public GitHub Release ile paylasilmaz.
+# Modeller takim-ici ozel kanal (sifreli paylasim/USB) ile dagitilir; repo'da
+# yalniz .gitignore'lu models/ klasorunde tutulur.
 #
-# Versiyon otomatik artar (v0.1.0-model, v0.2.0-model, ...)
+# Bu script model YUKLEMEZ; yalnizca yerel surum kaydi (manifest) tutar:
+# sha256 + boyut + tarih + not. Boylece takim hangi agirligin hangi surum
+# oldugunu sizinti riski olmadan dogrulayabilir.
+#
+# Kullanim:
+#   bash scripts/upload_model.sh models/best-3.pt "best-3 v2, mAP50: 91%"
 set -euo pipefail
 
 MODEL_FILE="${1:?Kullanim: $0 <model_dosyasi> [aciklama]}"
-NOTE="${2:-Model yuklendi}"
-REPO="iremacn/ika2026"
+NOTE="${2:-Model surum kaydi}"
+MANIFEST="models/MANIFEST.md"
 
 if [ ! -f "$MODEL_FILE" ]; then
     echo "Hata: $MODEL_FILE bulunamadi!"
     exit 1
 fi
 
-# Mevcut model versiyonlarini kontrol et
-LATEST=$(gh release list --repo $REPO --limit 20 2>/dev/null | grep "model" | head -1 | awk '{print $1}' || echo "")
-
-if [ -z "$LATEST" ]; then
-    VERSION="v0.1.0-model"
+# Cross-platform sha256 (Linux: sha256sum, macOS: shasum -a 256)
+if command -v sha256sum >/dev/null 2>&1; then
+    SHA=$(sha256sum "$MODEL_FILE" | awk '{print $1}')
+elif command -v shasum >/dev/null 2>&1; then
+    SHA=$(shasum -a 256 "$MODEL_FILE" | awk '{print $1}')
 else
-    # Versiyon numarasini artir
-    MINOR=$(echo "$LATEST" | grep -oP '0\.\K[0-9]+' | head -1 || echo "0")
-    NEXT=$((MINOR + 1))
-    VERSION="v0.${NEXT}.0-model"
+    echo "Hata: sha256sum/shasum bulunamadi!"
+    exit 1
 fi
 
 FILE_SIZE=$(du -h "$MODEL_FILE" | cut -f1)
-echo "Model: $MODEL_FILE ($FILE_SIZE)"
-echo "Versiyon: $VERSION"
-echo "Repo: $REPO"
+DATE=$(date +%d.%m.%Y\ %H:%M)
+BASENAME=$(basename "$MODEL_FILE")
+
+# Manifest yoksa basligi olustur
+if [ ! -f "$MANIFEST" ]; then
+    cat > "$MANIFEST" <<'HDR'
+# IKA 2026 — Model Surum Manifesti (takim-ici)
+
+Modeller public paylasilmaz; bu tablo yalniz surum/dogrulama kaydidir.
+Agirlik dosyalari .gitignore'da; ozel kanalla dagitilir.
+
+| Tarih | Dosya | Boyut | SHA256 (kisa) | Not |
+|---|---|---|---|---|
+HDR
+fi
+
+echo "| $DATE | $BASENAME | $FILE_SIZE | ${SHA:0:12} | $NOTE |" >> "$MANIFEST"
+
+echo "Model surum kaydi eklendi (public release YAPILMADI):"
+echo "  Dosya : $BASENAME ($FILE_SIZE)"
+echo "  SHA256: $SHA"
+echo "  Kayit : $MANIFEST"
 echo ""
-
-gh release create "$VERSION" "$MODEL_FILE" \
-    --repo "$REPO" \
-    --title "YOLOv8 $VERSION" \
-    --notes "$(cat <<EOF
-## Model Bilgileri
-- Dosya: $(basename $MODEL_FILE)
-- Boyut: $FILE_SIZE
-- Tarih: $(date +%d.%m.%Y)
-- Not: $NOTE
-
-## Kullanim
-\`\`\`bash
-gh release download $VERSION --repo $REPO --dir models/
-\`\`\`
-EOF
-)"
-
-echo ""
-echo "Yuklendi: $VERSION"
-echo "Indirmek icin: gh release download $VERSION --repo $REPO --dir models/"
+echo "Takim-ici dagitim: ozel kanal (sifreli paylasim/USB). Public release yasak."

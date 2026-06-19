@@ -1,40 +1,56 @@
-# IKA 2026 - Sensor TF Transform Konfigurasyonu
+# IKA 2026 - Sensor TF Transform Konfigurasyonu (REFERANS)
 #
-# Tüm sensörlerin base_link'e göre pozisyonları.
-# Kalibrasyon sonrası bu değerler güncellenecek.
+# !!! TF OTORITESI: src/ika_description/urdf/ika_car.urdf.xacro !!!
+# Calisan TF agacini robot_state_publisher URDF'ten yayinlar. Bu YAML hicbir
+# node tarafindan YUKLENMEZ; yalnizca insan-okur referans / kalibrasyon girdi
+# taslagidir. Degerler URDF origin'leriyle BIREBIR ayni tutulmalidir; ikisi
+# saptiginda URDF dogru kabul edilir.
 #
-# Format: [x, y, z, roll, pitch, yaw] (metre, radyan)
+# Kalibrasyon sonrasi (scripts/calibrate_*.py) gercek olculer URDF'e islenir,
+# sonra bu dosya URDF'e gore guncellenir.
+#
+# Format: [x, y, z, roll, pitch, yaw] (metre, radyan), base_link'e gore.
 
 transforms:
-  # RPLIDAR S2 - araç üstü, ön orta, 35cm yükseklik
+  # RPLIDAR S2 - URDF: laser_joint origin xyz="0.0 0.0 0.40"
   base_link_to_laser_link:
-    x: 0.20
+    x: 0.00
     y: 0.00
-    z: 0.35
+    z: 0.40
     roll: 0.0
     pitch: 0.0
     yaw: 0.0
 
-  # Ön kamera (IMX335) - araç ön, 30cm yükseklik
-  # Frame adi URDF ile uyumlu: camera_front_link
+  # On kamera (IMX335) - URDF: camera_front_joint origin xyz="0.30 0.0 0.30"
   base_link_to_camera_front_link:
     x: 0.30
     y: 0.00
     z: 0.30
     roll: 0.0
-    pitch: 0.0    # hafif asagi bakabilir (-0.1 rad)
+    pitch: 0.0
     yaw: 0.0
 
-  # Nişan kamerası (Global Shutter) - atis sistemi üzerinde
-  base_link_to_aim_camera_link:
-    x: 0.10
+  # Arka kamera (IMX477 HQ) - URDF: camera_rear_joint xyz="-0.30 0.0 0.30" yaw=pi
+  base_link_to_camera_rear_link:
+    x: -0.30
     y: 0.00
-    z: 0.45
+    z: 0.30
+    roll: 0.0
+    pitch: 0.0
+    yaw: 3.14159  # 180 derece (arkaya bakiyor)
+
+  # Nisan kamerasi (Global Shutter) - pan->tilt zinciri ucunda.
+  # URDF: aim_pan_joint xyz="0.10 0.0 0.50" + aim_tilt(camera_aim) xyz="0.05 0.0 0.05"
+  # Asagidaki deger SIFIR pan/tilt'te kumulatif base_link->camera_aim_link pozudur.
+  base_link_to_camera_aim_link:
+    x: 0.15
+    y: 0.00
+    z: 0.55
     roll: 0.0
     pitch: 0.0
     yaw: 0.0
 
-  # IMU (BNO085) - araç merkezi, 30cm yükseklik
+  # IMU (BNO085) - URDF: imu_joint origin xyz="0.0 0.0 0.30"
   base_link_to_imu_link:
     x: 0.00
     y: 0.00
@@ -43,20 +59,11 @@ transforms:
     pitch: 0.0
     yaw: 0.0
 
-  # GPS (ZED-F9P) - araç üstü, 50cm yükseklik
+  # GPS (ZED-F9P) - URDF: gps_joint origin xyz="-0.20 0.0 0.45"
   base_link_to_gps_link:
-    x: 0.00
+    x: -0.20
     y: 0.00
-    z: 0.50
+    z: 0.45
     roll: 0.0
     pitch: 0.0
     yaw: 0.0
-
-  # Arka kamera (Arducam IMX477 HQ) - araç arka
-  base_link_to_rear_camera_link:
-    x: -0.50
-    y: 0.00
-    z: 0.25
-    roll: 0.0
-    pitch: 0.0
-    yaw: 3.14159  # 180 derece (arkaya bakiyor)

@@ -20,6 +20,7 @@ Listeleme:
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -84,6 +85,7 @@ def _launch_setup(context, *args, **kwargs):
     rear_csi_id = int(LaunchConfiguration("rear_csi_id").perform(context))
     use_csi = LaunchConfiguration("use_csi").perform(context).lower() == "true"
     use_sim_time = LaunchConfiguration("use_sim_time").perform(context)
+    publish_static_tf = LaunchConfiguration("publish_static_tf")
 
     nodes = [
         # --- ON KAMERA (USB - IMX335 genis aci) ---
@@ -99,15 +101,18 @@ def _launch_setup(context, *args, **kwargs):
         Node(package="tf2_ros", executable="static_transform_publisher",
              name="base_to_cam_front",
              arguments=["0.30", "0.0", "0.40", "0", "0", "0",
-                        "base_link", "camera_front_link"]),
+                        "base_link", "camera_front_link"],
+             condition=IfCondition(publish_static_tf)),
         Node(package="tf2_ros", executable="static_transform_publisher",
              name="base_to_cam_aim",
              arguments=["0.25", "0.0", "0.50", "0", "0", "0",
-                        "base_link", "camera_aim_link"]),
+                        "base_link", "camera_aim_link"],
+             condition=IfCondition(publish_static_tf)),
         Node(package="tf2_ros", executable="static_transform_publisher",
              name="base_to_cam_rear",
              arguments=["-0.30", "0.0", "0.40", "0", "0", "3.14159",
-                        "base_link", "camera_rear_link"]),
+                        "base_link", "camera_rear_link"],
+             condition=IfCondition(publish_static_tf)),
     ]
 
     if use_csi:
@@ -136,6 +141,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "use_sim_time", default_value="false",
             description="Sim time (Gazebo) kullanilsin mi"),
+        DeclareLaunchArgument(
+            "publish_static_tf", default_value="true",
+            description="URDF yoksa kamera statik TF'lerini yayinla"),
         DeclareLaunchArgument(
             "front_device", default_value="/dev/video0",
             description="On kamera USB cihazi (IMX335)"),

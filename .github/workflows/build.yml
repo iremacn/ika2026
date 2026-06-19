@@ -9,7 +9,10 @@ on:
 
 jobs:
   lint:
-    name: Lint (flake8 + clang-format)
+    # NOT: clang-format (firmware C++) henuz kurulu degil; .clang-format config
+    # + firmware uyum dogrulamasi PlatformIO ortaminda yapilacak (§14.2/14.13).
+    # Yanlis iddia birakmamak icin job adi yalniz fiilen kosan flake8'i yansitir.
+    name: Lint (flake8)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +64,7 @@ jobs:
         shell: bash
         run: |
           source /opt/ros/humble/setup.bash
-          rosdep install --from-paths src ika_bringup --ignore-src -r -y
+          rosdep install --from-paths src --ignore-src -r -y
 
       - name: Build
         shell: bash

@@ -30,6 +30,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ros-humble-cv-bridge \
         ros-humble-image-transport \
         ros-humble-nav-msgs \
+        ros-humble-nav2-msgs \
+        ros-humble-navigation2 \
+        ros-humble-nav2-bringup \
+        ros-humble-slam-toolbox \
+        ros-humble-robot-localization \
+        ros-humble-xacro \
+        ros-humble-robot-state-publisher \
+        ros-humble-tf2-ros \
+        ros-humble-diagnostic-msgs \
+        ros-humble-visualization-msgs \
+        ros-humble-gazebo-ros-pkgs \
+        ros-humble-rplidar-ros \
+        ros-humble-v4l2-camera \
+        ros-humble-gscam \
         ros-humble-sensor-msgs-py \
         ros-humble-ament-flake8 \
         ros-humble-ament-pep257 \
@@ -50,8 +64,13 @@ RUN pip3 install --no-cache-dir \
 WORKDIR /workspace
 COPY . /workspace/
 
-# rosdep guncelle (cache layer; src/ degisirse de yine calisir)
-RUN rosdep update --rosdistro=humble || true
+# rosdep guncelle (init daha once yapildiysa yalniz o adim atlanir)
+RUN rosdep init 2>/dev/null || test -f /etc/ros/rosdep/sources.list.d/20-default.list
+RUN rosdep update --rosdistro=humble
+
+# Manifestlerdeki kalan bagimliliklari dogrula/kur. Bir paket eksikse image
+# build'i fail etsin; yarismaya giden bir bagimliligi sessizce atlamiyoruz.
+RUN rosdep install --from-paths src --ignore-src -r -y
 
 # Build sirasinda olmasi gereken default sourcing
 SHELL ["/bin/bash", "-lc"]

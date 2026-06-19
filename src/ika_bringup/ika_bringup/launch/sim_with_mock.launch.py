@@ -32,6 +32,7 @@ from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
     pkg_bringup = get_package_share_directory("ika_bringup")
+    pkg_control = get_package_share_directory("ika_control")
     pkg_navigation = get_package_share_directory("ika_navigation")
     pkg_fsm = get_package_share_directory("ika_fsm")
     pkg_shooting = get_package_share_directory("ika_shooting")
@@ -52,6 +53,17 @@ def generate_launch_description():
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
             ),
+        ),
+
+        # 1b. Tek /cmd_vel sahibi: simde motor bridge kapali, arbiter acik.
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_control, "launch", "control.launch.py")
+            ),
+            launch_arguments={
+                "use_sim_time": use_sim_time,
+                "enable_motor_bridge": "false",
+            }.items(),
         ),
 
         # 2. Mock perception (5 sn gecikme - spawn bitsin)
@@ -89,7 +101,10 @@ def generate_launch_description():
                     PythonLaunchDescriptionSource(
                         os.path.join(pkg_fsm, "launch", "fsm.launch.py")
                     ),
-                    launch_arguments={"use_sim_time": use_sim_time}.items(),
+                    launch_arguments={
+                        "use_sim_time": use_sim_time,
+                        "startup_checks_enabled": "false",
+                    }.items(),
                 ),
             ],
         ),

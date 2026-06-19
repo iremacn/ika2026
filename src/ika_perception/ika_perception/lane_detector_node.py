@@ -13,6 +13,7 @@ Ciktilar:
 
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image, PointCloud2, PointField
 from std_msgs.msg import Header
 from cv_bridge import CvBridge
@@ -59,7 +60,10 @@ class LaneDetectorNode(Node):
 
         self.bridge = CvBridge()
 
-        self.create_subscription(Image, input_topic, self._image_cb, 5)
+        # P0-3: Kamera BEST_EFFORT yayinlanir; sensor_data profili zorunlu.
+        self.create_subscription(
+            Image, input_topic, self._image_cb, qos_profile_sensor_data
+        )
         self.cloud_pub = self.create_publisher(PointCloud2, "/lane/pointcloud", 5)
         self.debug_pub = self.create_publisher(Image, "/lane/debug_image", 5)
 

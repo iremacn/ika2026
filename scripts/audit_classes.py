@@ -3,7 +3,7 @@
 YOLO label klasorundeki sinif dagilimini sayar.
 
 Roboflow export sonrasi (veya manuel etiketleme sonrasi) hangi sinifin
-yeterli ornegi var, hangisinin eksik tespit eder. ADR-001 mimari kararina
+yeterli ornegi var, hangisinin eksik tespit eder. ADR-004 mimari kararina
 gore hedef sayilarla karsilastirir.
 
 Kullanim:
@@ -16,16 +16,20 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-# ADR-002 hedef ornek sayilari (sartname sadik 6 sinif)
-# Nisan-2 revizyonu: person cikarildi (sartname §6 envanterinde yok, guvenlik
-# LIDAR + BYS + acil durdurma butonu ile saglaniyor).
+# ADR-004 hedef ornek sayilari — best-3 ortak modeli (15 sinif,
+# datasets/ika_dataset.yaml nc:15 ile birebir). cone ve barrier AYRI uzman
+# tek-sinif modellerdir (kendi label klasorleriyle ayrica denetlenir; bu
+# tabloda yok). Esik: yeterli >=100, sinirda 50-99, zayif <50 (dataset
+# dengesizlik notu). moving_obstacle ADR-003 ile LIDAR'a tasindi (kamera
+# tarafi 'slider' redundant); OCR ADR-004 ile kaldirildi.
 TARGET_COUNTS = {
-    "cone": 600,
-    "stage_sign": 800,    # Numarali asama tabelasi (1-11), OCR ile okunur
-    "stop_sign": 400,     # Rampa stop isareti (etap 8 ve 10, "stop" yazisi)
-    "target": 800,
-    "barrier": 200,
-    "moving_obstacle": 400,
+    "sign_01": 120, "sign_02": 120, "sign_03": 120, "sign_04": 120,
+    "sign_05": 120, "sign_06": 120, "sign_07": 120, "sign_08": 120,
+    "sign_09": 120, "sign_10": 120, "sign_11": 120,  # §6.2 etap girisi tabelalari
+    "sign_11_end": 150,   # §6.2 etap 11 bitisi (uzeri kirmizi cizgili) = yaris sonu
+    "sign_stop": 150,     # §6.10 rampa stop isareti
+    "slider": 120,        # §6.8 kayar engel (kamera redundant; LIDAR primary)
+    "target": 150,        # §6.9 A3 atis hedefi
 }
 
 

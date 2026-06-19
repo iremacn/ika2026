@@ -1,5 +1,12 @@
 # İKA 2026 — Proje Geçmişi (Sıfırdan Bugüne)
 
+> **Güncellik notu (19 Haziran 2026):** Bu belge ağırlıkla KTR öncesi
+> tarihsel anlık görüntüleri içerir. KTR teslim edilmiştir; sonuç tarihi
+> takımın güncel bilgisine göre 29 Haziran'dır. Güncel teknik gerçek ve AKV
+> yol haritası için `PROJE_BUTUNCUL_DENETIM_2026-06-19.md` kullanılır. Eski
+> “üç yarış koşusu” ifadeleri, yazılımın ek yarı otonom geliştirme modunu da
+> sayan eski tasarımı anlatır; güncel final formatı iki koşudur.
+
 **Doküman tarihi:** 2026-05-13
 **Branch:** `main` (commit `0ae67d2` itibariyle)
 **Yazılım ekibi:** Metehan, Berkant, Yasin, Hikmet, M. Emin, İrem

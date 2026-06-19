@@ -54,13 +54,19 @@ def generate_launch_description():
         # --- 3 Kamera (front/aim/rear) - TYF sec.3.1 sensor tablosu ---
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(cameras_launch),
+            launch_arguments={
+                "use_sim_time": use_sim,
+                "publish_static_tf": publish_static_tf,
+            }.items(),
         ),
 
-        # --- EKF Sensör Füzyon ---
+        # --- EKF Sensör Füzyon (DUAL-EKF, P0-2) ---
+        # 1) ODOM-EKF: encoder + IMU (GPS yok) -> sürekli odom->base_link TF.
+        #    Nav2 local costmap bunu kullanir; GPS sıçramasi yok.
         Node(
             package="robot_localization",
             executable="ekf_node",
-            name="ekf_localization_node",
+            name="ekf_filter_node_odom",
             output="screen",
             parameters=[ekf_config, {"use_sim_time": use_sim}],
             remappings=[
@@ -68,7 +74,21 @@ def generate_launch_description():
             ],
         ),
 
-        # --- NavSat Transform (GPS → odom) ---
+        # 2) MAP-EKF: encoder + IMU + GPS -> map->odom TF (global düzeltme).
+        Node(
+            package="robot_localization",
+            executable="ekf_node",
+            name="ekf_filter_node_map",
+            output="screen",
+            parameters=[ekf_config, {"use_sim_time": use_sim}],
+            remappings=[
+                ("odometry/filtered", "/odometry/filtered/global"),
+            ],
+        ),
+
+        # --- NavSat Transform (GPS → /gps/odom, yalniz map-EKF'e) ---
+        # Global EKF çıktısını kullanir; ürettigi /gps/odom yalnız map-EKF'e
+        # girer (odom-EKF GPS görmez -> yerel süreklilik korunur).
         Node(
             package="robot_localization",
             executable="navsat_transform_node",
@@ -78,7 +98,7 @@ def generate_launch_description():
             remappings=[
                 ("imu", "/imu/data"),
                 ("gps/fix", "/gps/fix"),
-                ("odometry/filtered", "/odometry/filtered"),
+                ("odometry/filtered", "/odometry/filtered/global"),
                 ("odometry/gps", "/gps/odom"),
                 ("gps/filtered", "/gps/filtered"),
             ],

@@ -15,10 +15,13 @@ IKA 2026 yazılım sisteminin C4 model + algoritma akış diyagramları.
 | 07 | [Rampa DUR-KALK](07_Algo_Ramp_StopGo.png) | IMU pitch>15° → 2sn dur → kalk | Mermaid |
 | 08 | [Startup Sequence](08_Sequence_Startup.png) | Sistem başlatma + micro-ROS handshake + 100Hz döngü | Mermaid |
 | 09 | [Safety/BYS](09_Safety_Critical_Logic.png) | Donanımsal AND kapısı + bağımsız güvenlik devresi | Mermaid |
+| 10 | [Güncel Komut Güvenliği](10_Safety_Command_Architecture.png) | Tek `/cmd_vel` sahibi, timeout ve lazer interlock | Graphviz DOT |
 
 ## Kaynak Dosyalar
 
-`source/` dizininde PlantUML (`.puml`) ve Mermaid (`.mmd`) kaynak kodları.
+`source/` dizininde PlantUML (`.puml`), Mermaid (`.mmd`) ve Graphviz (`.dot`)
+kaynak kodları bulunur. 01–09 KTR teslim anındaki görsellerdir; 10 numara
+19 Haziran güvenlik denetimi sonrası güncel komut mimarisidir.
 
 ### Düzenleme
 

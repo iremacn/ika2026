@@ -79,22 +79,32 @@ def stub_ros_modules():
     rclpy.shutdown = lambda *_a, **_k: None
     rclpy.spin = lambda *_a, **_k: None
 
+    # rclpy.qos: kamera abonelikleri (P0-3) sensor_data profili kullaniyor.
+    rclpy.qos = types.ModuleType("rclpy.qos")
+    rclpy.qos.qos_profile_sensor_data = MagicMock()
+    sys.modules["rclpy.qos"] = rclpy.qos
+
     sys.modules["rclpy"] = rclpy
     sys.modules["rclpy.node"] = rclpy.node
 
     # std_msgs / sensor_msgs / geometry_msgs / vision_msgs stub
-    for pkg in ("std_msgs", "sensor_msgs", "geometry_msgs", "vision_msgs"):
+    for pkg in (
+        "std_msgs", "sensor_msgs", "geometry_msgs", "vision_msgs", "nav_msgs"
+    ):
         sys.modules[pkg] = types.ModuleType(pkg)
         msg_mod = types.ModuleType(f"{pkg}.msg")
         sys.modules[f"{pkg}.msg"] = msg_mod
 
     msg_classes = {
-        "std_msgs.msg": ["String", "Bool", "Float32", "Float32MultiArray", "Header"],
+        "std_msgs.msg": [
+            "String", "Bool", "Float32", "Float32MultiArray", "Header", "Int32"
+        ],
         "sensor_msgs.msg": ["Imu", "Image", "PointCloud2", "PointField"],
         "geometry_msgs.msg": ["Twist", "Quaternion"],
         "vision_msgs.msg": [
             "Detection2DArray", "Detection2D", "ObjectHypothesisWithPose"
         ],
+        "nav_msgs.msg": ["Odometry"],
     }
     for mod_name, cls_names in msg_classes.items():
         for cls_name in cls_names:

@@ -1,0 +1,44 @@
+digraph ika_safety_command_architecture {
+    graph [
+        rankdir=LR,
+        bgcolor="white",
+        fontname="Helvetica",
+        label="IKA 2026 — Güncel Hareket ve Lazer Güvenlik Mimarisi",
+        labelloc=t,
+        fontsize=20,
+        pad=0.3,
+        nodesep=0.45,
+        ranksep=0.65
+    ];
+    node [shape=box, style="rounded,filled", fillcolor="#eef4ff",
+          color="#315a91", fontname="Helvetica", fontsize=11];
+    edge [color="#334155", fontname="Helvetica", fontsize=9];
+
+    nav2 [label="Nav2\n/cmd_vel/navigation"];
+    manual [label="ELRS / teleop\n/cmd_vel/manual", fillcolor="#fff7df"];
+    fsm [label="FSM güvenlik override\n/cmd_vel/safety", fillcolor="#ffe9e9"];
+    estop [label="Acil duruş + FSM state", fillcolor="#ffd5d5", color="#a61b1b"];
+    arbiter [label="cmd_vel_arbiter\nstate + öncelik + 250 ms timeout",
+             fillcolor="#dff4e5", color="#26733d", penwidth=2];
+    bridge [label="teleop_bridge\nDiferansiyel kinematik"];
+    teensy [label="Teensy 4.1\n100 Hz PID + 200 ms watchdog\nNC fren", fillcolor="#e9e2ff"];
+    motors [label="Motor sürücü + tahrik", fillcolor="#f1f5f9"];
+
+    shooting [label="Shooting node\n1.0 s timer + abort", fillcolor="#fff7df"];
+    laserlock [label="Teensy lazer interlock\nMotor/servo kilidi + 1.3 s timeout",
+               fillcolor="#ffe9e9", color="#a61b1b", penwidth=2];
+    laser [label="5 mW lazer + pan/tilt", fillcolor="#f1f5f9"];
+
+    nav2 -> arbiter;
+    manual -> arbiter;
+    fsm -> arbiter;
+    estop -> arbiter [label="hard stop", color="#a61b1b", penwidth=2];
+    arbiter -> bridge [label="/cmd_vel (tek yayıncı)"];
+    bridge -> teensy [label="/motor_cmd"];
+    teensy -> motors [label="PWM / brake"];
+
+    shooting -> laserlock [label="/shoot/fire_gpio"];
+    arbiter -> laserlock [label="araç durmuş olmalı", style=dashed];
+    laserlock -> laser;
+    laserlock -> teensy [label="hareketi reddet", color="#a61b1b"];
+}

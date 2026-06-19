@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
-IKA 2026 - YOLOv8 Egitim Scripti (9 sinif, tek model)
+IKA 2026 - YOLOv8 Egitim Scripti (best-3 ortak modeli, 15 sinif)
 
-Mimari karar: docs/decisions/ADR-001-single-yolo-model.md
-Sinif tanimi: datasets/ika_dataset.yaml (otorite kaynak)
+Mimari karar: docs/decisions/ADR-004-hikmet-ensemble.md (3-model ensemble).
+Bu script ensemble'in best-3 ortak modelini egitir (sign_01..sign_11,
+sign_11_end, sign_stop, slider, target = 15 sinif). cone ve barrier AYRI
+uzman tek-sinif modeller olarak ayrica egitilir.
+Sinif tanimi: datasets/ika_dataset.yaml (otorite kaynak, nc:15)
 
 Kullanim (Google Colab veya lokal NVIDIA GPU):
     python train_yolov8.py --data datasets/ika_dataset.yaml --epochs 100
@@ -80,11 +83,11 @@ def export_model(model_path: str, formats: list):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="IKA 2026 YOLOv8 Egitim (9 sinif)")
+    parser = argparse.ArgumentParser(description="IKA 2026 YOLOv8 Egitim (best-3, 15 sinif)")
     parser.add_argument("--model", default="yolov8n.pt",
                         help="Base model (yolov8n.pt nano, Jetson Orin Nano icin onerilir)")
     parser.add_argument("--data", default="datasets/ika_dataset.yaml",
-                        help="Dataset YAML (varsayilan ika_dataset.yaml, 9 sinif)")
+                        help="Dataset YAML (varsayilan ika_dataset.yaml, 15 sinif)")
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=16)
