@@ -67,5 +67,13 @@
       <pose>0 0 1 1.5707963 0 0</pose>
     </include>
 
+    <!-- Surulebilir arac (diff-drive, /cmd_vel). z=2'den dusup yuzeye oturur.
+         GUI'de tasima araciyla parkur uzerine suruklenebilir. -->
+    <include>
+      <uri>model://ika_car_gz</uri>
+      <name>ika_car</name>
+      <pose>0 0 2.0 0 0 0</pose>
+    </include>
+
   </world>
 </sdf>
