@@ -13,6 +13,8 @@ Run with:
 import time
 from unittest.mock import MagicMock
 
+import pytest
+
 from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus
 from std_msgs.msg import Float32MultiArray
 
@@ -298,8 +300,10 @@ class TestMotorFeedback:
         health_node._motor_feedback_cb(msg)
 
         assert health_node.motor_watchdog_ok is True
-        assert health_node.motor_left_mps == 0.1
-        assert health_node.motor_right_mps == 0.2
+        # Float32MultiArray.data float32'de saklanir; 0.1 -> 0.10000000149...
+        # Bu yuzden tam esitlik degil approx (float32/float64 hassasiyeti).
+        assert health_node.motor_left_mps == pytest.approx(0.1)
+        assert health_node.motor_right_mps == pytest.approx(0.2)
 
     def test_battery_voltage_missing_is_not_ok(self, health_node):
         msg = Float32MultiArray()

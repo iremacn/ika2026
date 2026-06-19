@@ -8,6 +8,7 @@ Run with:
 """
 
 import math
+import time
 import pytest
 
 from std_msgs.msg import String, Bool
@@ -88,10 +89,22 @@ class TestBaslangicKontrol:
     """Startup check transitions to BEKLEME_IDLE when sensors are OK."""
 
     def test_transitions_to_idle_when_sensors_ok(self, fsm_node):
-        """Startup alt-akisi: SENSOR -> MOTOR -> BATTERY -> CONNECTION -> DONE -> IDLE."""
+        """Startup alt-akisi: SENSOR -> MOTOR -> BATTERY -> CONNECTION -> DONE -> IDLE.
+
+        Startup yalniz sensors_ok degil; MOTOR (recent motor_feedback +
+        watchdog_ok), BATTERY (/system_status battery_ok) ve CONNECTION
+        (/system_status recency) kontrollerini de gerektirir. Tum kosullari
+        sagliyoruz ki tam zincir IDLE'a ulassin.
+        """
         assert fsm_node.state == State.BASLANGIC_KONTROL
+        now = time.monotonic()
         fsm_node.sensors_ok = True
-        # 5 ardisik adim (SENSOR check + 3 ara + DONE -> IDLE)
+        fsm_node.motors_ok = True
+        fsm_node.last_motor_feedback_time = now          # MOTOR recency
+        fsm_node.system_status_seen = True
+        fsm_node.system_status_battery_ok = True         # BATTERY
+        fsm_node.system_status_last_time = now           # CONNECTION recency
+        # SENSOR + MOTOR + BATTERY + CONNECTION + DONE -> IDLE
         for _ in range(6):
             fsm_node._handle_baslangic()
             if fsm_node.state == State.BEKLEME_IDLE:
