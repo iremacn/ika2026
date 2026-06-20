@@ -60,10 +60,13 @@
   <!-- Wheel links (mesh scaled from mm to m by 0.001) -->
   <link name="wheel_fr_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- STL mesh yanlis konumlaniyordu (tekerler kayboluyor/merkeze yigiliyordu).
+           Silindir gorsel = collision ile ayni, 4 teker dogru pozda gorunur. -->
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fr.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
+      <material name="wheel_black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
       <!-- URDF cylinders are along +Z; rotate so wheel axis is +Y -->
@@ -78,10 +81,11 @@
 
   <link name="wheel_fl_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fl.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
+      <material name="wheel_black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
@@ -94,10 +98,11 @@
 
   <link name="wheel_rr_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rr.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
+      <material name="wheel_black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
@@ -110,10 +115,11 @@
 
   <link name="wheel_rl_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rl.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
+      <material name="wheel_black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
