@@ -53,30 +53,14 @@
     </include>
 
     <!-- ====================================================================
-         INTERAKTIF MODELLER  —  !!! PLACEHOLDER POZ, TEAMS'DE HIZALA !!!
-         Asagidaki x/y/z degerleri TAHMINI. GUI'de mesh uzerindeki gercek
-         koni/kayar-engel/hedef/stop noktalarinin koordinatini okuyup degistir.
-         z~1.0 mesh yuzeyine yakin baslangic; gerekirse ayarla.
+         INTERAKTIF MODELLER (koni/kayar-engel/hedef/tabela) — su an YOK.
+         Mesh kendi koni/tabela/engellerini GORSEL olarak zaten icerir; onceki
+         placeholder modeller mesh ile cakistigi (havada/ic ice gorunuyordu)
+         icin KALDIRILDI. Temiz mesh parkur kalir.
+         Otonomi stack icin ayri ENTITY gerektiginde (mock perception carpisma/
+         senaryolar), mesh uzerindeki GERCEK koordinatlara hizalanmis olarak
+         Teams'de eklenecek (koordinatlar GUI'den okunup buraya yazilacak).
          ==================================================================== -->
-
-    <!-- Koni slalom (sartname etap 6, 50p) — 4 koni placeholder -->
-    <include><name>cone_1</name><uri>model://cone</uri><pose>8.0 0.8 1.0 0 0 0</pose></include>
-    <include><name>cone_2</name><uri>model://cone</uri><pose>10.0 -0.8 1.0 0 0 0</pose></include>
-    <include><name>cone_3</name><uri>model://cone</uri><pose>12.0 0.8 1.0 0 0 0</pose></include>
-    <include><name>cone_4</name><uri>model://cone</uri><pose>14.0 -0.8 1.0 0 0 0</pose></include>
-
-    <!-- Kayar engel (sartname etap 5, 50p) — plugin'li model, git-gel hareket -->
-    <include><name>kayar_engel</name><uri>model://sliding_box</uri><pose>19.0 0.0 1.45 0 0 0</pose></include>
-
-    <!-- Rampa stop tabelasi (sartname etap 8/10) -->
-    <include><name>stop_sign_ramp</name><uri>model://stop_sign</uri><pose>25.5 0.8 1.0 0 0 0</pose></include>
-
-    <!-- Atis hedefi (sartname etap 9, 50p) — min 10m mesafede konumlandir -->
-    <include><name>target_1</name><uri>model://target</uri><pose>52.0 0.0 1.5 0 0 3.14159</pose></include>
-
-    <!-- Etap tabelalari (FSM TABELA_OKUMA) -->
-    <include><name>stage_sign_start</name><uri>model://stage_sign</uri><pose>2.0 2.0 1.0 0 0 0</pose></include>
-    <include><name>stage_sign_end</name><uri>model://stage_sign</uri><pose>75.0 2.0 1.0 0 0 0</pose></include>
 
     <!-- Baslangic GPS referansi (Sanliurfa yaklasik) -->
     <spherical_coordinates>
