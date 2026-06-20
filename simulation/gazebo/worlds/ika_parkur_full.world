@@ -1,0 +1,90 @@
+<?xml version="1.0" ?>
+<!--
+  IKA 2026 - GERCEK MESH parkur + tam otonomi stack (Gazebo CLASSIC).
+
+  AMAC: sim_with_mock.launch.py'nin yukledigi basitlestirilmis
+  ika_parkur_demo.world (ayrik koni/tabela) yerine, TEKNOFEST'in GERCEK
+  mesh parkurunu (teknofest_parkur_u) kullanmak. Boylece stack (Nav2/FSM/
+  mock perception) gercek parkur uzerinde kosar.
+
+  ORTAM: Gazebo CLASSIC (x86_64 Ubuntu). Yasin'in makinesi buna uygun.
+  (Yeni Gazebo/gz-sim portu ayri: ika_parkur_gz.world.)
+
+  !!! TASLAK — TEAMS'DE HIZALANACAK !!!
+  Asagidaki INTERAKTIF MODELLER (koni/slider/target/stop) PLACEHOLDER
+  pozdadir. Mesh'in gercek baslangic/koni/rampa/atis koordinatlari GUI'den
+  okunup buraya yazilacak (mesh yuzeyi z~1'de; modeller o yuzeye oturmali).
+  Su an mesh GORSEL olarak dogru; interaktif modeller hizalanana kadar
+  mock perception/senaryolar dogru calismayabilir.
+
+  Calistirma (mesh'i stack ile):
+    ros2 launch ika_bringup sim_with_mock.launch.py \
+      world:=$HOME/ika2026/simulation/gazebo/worlds/ika_parkur_full.world
+  Sadece parkur+arac gormek icin:
+    ros2 launch ika_bringup spawn_ika_car.launch.py \
+      world:=$HOME/ika2026/simulation/gazebo/worlds/ika_parkur_full.world
+-->
+<sdf version="1.6">
+  <world name="ika_parkur_full">
+
+    <physics type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+
+    <!-- Stack icin: /gazebo/model_states yayini (waypoint_follower/mock) -->
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros><namespace>/gazebo</namespace></ros>
+      <update_rate>10.0</update_rate>
+    </plugin>
+
+    <include><uri>model://sun</uri></include>
+    <include><uri>model://ground_plane</uri></include>
+
+    <!-- ====================================================================
+         GERCEK TEKNOFEST PARKURU (mesh). Classic sliding_obstacle.world ile
+         ayni poz: z=1, X ekseninde +pi/2 (mesh duz yatar).
+         ==================================================================== -->
+    <include>
+      <name>parkur</name>
+      <uri>model://teknofest_parkur_u</uri>
+      <pose>0 0 1 1.5707963 0 0</pose>
+    </include>
+
+    <!-- ====================================================================
+         INTERAKTIF MODELLER  —  !!! PLACEHOLDER POZ, TEAMS'DE HIZALA !!!
+         Asagidaki x/y/z degerleri TAHMINI. GUI'de mesh uzerindeki gercek
+         koni/kayar-engel/hedef/stop noktalarinin koordinatini okuyup degistir.
+         z~1.0 mesh yuzeyine yakin baslangic; gerekirse ayarla.
+         ==================================================================== -->
+
+    <!-- Koni slalom (sartname etap 6, 50p) — 4 koni placeholder -->
+    <include><name>cone_1</name><uri>model://cone</uri><pose>8.0 0.8 1.0 0 0 0</pose></include>
+    <include><name>cone_2</name><uri>model://cone</uri><pose>10.0 -0.8 1.0 0 0 0</pose></include>
+    <include><name>cone_3</name><uri>model://cone</uri><pose>12.0 0.8 1.0 0 0 0</pose></include>
+    <include><name>cone_4</name><uri>model://cone</uri><pose>14.0 -0.8 1.0 0 0 0</pose></include>
+
+    <!-- Kayar engel (sartname etap 5, 50p) — plugin'li model, git-gel hareket -->
+    <include><name>kayar_engel</name><uri>model://sliding_box</uri><pose>19.0 0.0 1.45 0 0 0</pose></include>
+
+    <!-- Rampa stop tabelasi (sartname etap 8/10) -->
+    <include><name>stop_sign_ramp</name><uri>model://stop_sign</uri><pose>25.5 0.8 1.0 0 0 0</pose></include>
+
+    <!-- Atis hedefi (sartname etap 9, 50p) — min 10m mesafede konumlandir -->
+    <include><name>target_1</name><uri>model://target</uri><pose>52.0 0.0 1.5 0 0 3.14159</pose></include>
+
+    <!-- Etap tabelalari (FSM TABELA_OKUMA) -->
+    <include><name>stage_sign_start</name><uri>model://stage_sign</uri><pose>2.0 2.0 1.0 0 0 0</pose></include>
+    <include><name>stage_sign_end</name><uri>model://stage_sign</uri><pose>75.0 2.0 1.0 0 0 0</pose></include>
+
+    <!-- Baslangic GPS referansi (Sanliurfa yaklasik) -->
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <latitude_deg>37.1591</latitude_deg>
+      <longitude_deg>38.7969</longitude_deg>
+      <elevation>500.0</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+  </world>
+</sdf>

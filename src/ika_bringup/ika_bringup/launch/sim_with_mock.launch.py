@@ -37,22 +37,32 @@ def generate_launch_description():
     pkg_fsm = get_package_share_directory("ika_fsm")
     pkg_shooting = get_package_share_directory("ika_shooting")
 
+    # Workspace root (spawn_ika_car ile ayni hesap) — world varsayilani icin.
+    ws_root = os.path.abspath(os.path.join(pkg_bringup, "..", "..", "..", ".."))
+    default_world = os.path.join(
+        ws_root, "simulation", "gazebo", "worlds", "ika_parkur_demo.world")
+
     use_sim_time = LaunchConfiguration("use_sim_time")
     autonomous = LaunchConfiguration("autonomous")
     enable_shooting = LaunchConfiguration("enable_shooting")
     enable_rosbag = LaunchConfiguration("enable_rosbag")
+    world = LaunchConfiguration("world")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="true"),
         DeclareLaunchArgument("autonomous", default_value="true"),
         DeclareLaunchArgument("enable_shooting", default_value="true"),
         DeclareLaunchArgument("enable_rosbag", default_value="false"),
+        # Varsayilan basitlestirilmis demo; gercek mesh icin:
+        #   world:=.../simulation/gazebo/worlds/ika_parkur_full.world
+        DeclareLaunchArgument("world", default_value=default_world),
 
-        # 1. Gazebo + demo parkur + arac spawn
+        # 1. Gazebo + parkur + arac spawn (world parametresi gecirilliyor)
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
             ),
+            launch_arguments={"world": world}.items(),
         ),
 
         # 1b. Tek /cmd_vel sahibi: simde motor bridge kapali, arbiter acik.
