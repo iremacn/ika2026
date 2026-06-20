@@ -58,11 +58,21 @@ def generate_launch_description():
         description="Gazebo world dosyasi (default: ika_parkur_demo.world)",
     )
 
+    gui_arg = DeclareLaunchArgument(
+        "gui",
+        default_value="true",
+        description="gzclient GUI baslat. Wayland kutularinda gzclient segfault verir -> gui:=false ile headless calistir (gzserver + RViz).",
+    )
+
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(gazebo_ros_dir, "launch", "gazebo.launch.py")
         ),
-        launch_arguments={"world": LaunchConfiguration("world"), "verbose": "true"}.items(),
+        launch_arguments={
+            "world": LaunchConfiguration("world"),
+            "verbose": "true",
+            "gui": LaunchConfiguration("gui"),
+        }.items(),
     )
 
     # Robot description from xacro (expand macros so mesh_scale is numeric)
@@ -81,6 +91,10 @@ def generate_launch_description():
         parameters=[{"robot_description": robot_description}],
     )
 
+    # NOTE: defaults assume the flat DEMO world (ground at z=0).
+    # For ika_parkur_full.world the track surface is ~1.10 m up, so pass:
+    #   spawn_x:=29.21 spawn_y:=22.31 spawn_z:=1.8   (1.6 to rest exactly)
+    # otherwise the car spawns ~1.4 m UNDER the track surface.
     spawn_x = DeclareLaunchArgument("spawn_x", default_value="0.0")
     spawn_y = DeclareLaunchArgument("spawn_y", default_value="0.0")
     spawn_z = DeclareLaunchArgument("spawn_z", default_value="0.2")
@@ -106,6 +120,7 @@ def generate_launch_description():
     return LaunchDescription(
         [
             world_arg,
+            gui_arg,
             spawn_x,
             spawn_y,
             spawn_z,
