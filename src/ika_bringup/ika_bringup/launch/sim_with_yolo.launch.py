@@ -42,6 +42,7 @@ def generate_launch_description():
     autonomous = LaunchConfiguration("autonomous")
     enable_shooting = LaunchConfiguration("enable_shooting")
     enable_rosbag = LaunchConfiguration("enable_rosbag")
+    gui = LaunchConfiguration("gui")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="true"),
@@ -53,12 +54,17 @@ def generate_launch_description():
         DeclareLaunchArgument("autonomous", default_value="true"),
         DeclareLaunchArgument("enable_shooting", default_value="true"),
         DeclareLaunchArgument("enable_rosbag", default_value="false"),
+        DeclareLaunchArgument(
+            "gui", default_value="true",
+            description="gzclient GUI (Wayland'da gui:=false ile headless)",
+        ),
 
         # 1. Gazebo + parkur + arac spawn
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
             ),
+            launch_arguments={"gui": gui}.items(),
         ),
 
         # 1b. Tek /cmd_vel sahibi: simde motor bridge kapali, arbiter acik.

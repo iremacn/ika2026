@@ -47,6 +47,7 @@ def generate_launch_description():
     enable_shooting = LaunchConfiguration("enable_shooting")
     enable_rosbag = LaunchConfiguration("enable_rosbag")
     world = LaunchConfiguration("world")
+    gui = LaunchConfiguration("gui")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="true"),
@@ -56,13 +57,17 @@ def generate_launch_description():
         # Varsayilan basitlestirilmis demo; gercek mesh icin:
         #   world:=.../simulation/gazebo/worlds/ika_parkur_full.world
         DeclareLaunchArgument("world", default_value=default_world),
+        DeclareLaunchArgument(
+            "gui", default_value="true",
+            description="gzclient GUI (Wayland'da gui:=false ile headless)",
+        ),
 
         # 1. Gazebo + parkur + arac spawn (world parametresi gecirilliyor)
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
             ),
-            launch_arguments={"world": world}.items(),
+            launch_arguments={"world": world, "gui": gui}.items(),
         ),
 
         # 1b. Tek /cmd_vel sahibi: simde motor bridge kapali, arbiter acik.
