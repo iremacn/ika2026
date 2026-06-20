@@ -4,8 +4,7 @@
   <!-- Global constants -->
   <xacro:property name="chassis_mass" value="30.0"/>
   <xacro:property name="wheel_mass" value="2.0"/>
-  <!-- STL meshes are already in METERS at true vehicle scale; all <mesh> use scale="1 1 1". -->
-
+  <!-- STL chassis mesh is already in METERS; wheels are cylinder primitives. -->
 
   <!-- Approximate inertia helpers -->
   <xacro:macro name="box_inertia" params="mass x y z">
@@ -54,71 +53,77 @@
     </collision>
   </link>
 
-  <!-- Wheel links (STL meshes already in meters; scale="1 1 1") -->
+  <!-- Wheel links (mesh scaled from mm to m by 0.001) -->
   <link name="wheel_fr_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- STL mesh yanlis konumlaniyordu (tekerler kayboluyor/merkeze yigiliyordu).
+           Silindir gorsel = collision ile ayni, 4 teker dogru pozda gorunur. -->
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fr.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
+      <material name="wheel_black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
       <!-- URDF cylinders are along +Z; rotate so wheel axis is +Y -->
       <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <cylinder radius="0.18" length="0.11"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
     </collision>
     <!-- Wheel dimensions: ~0.038 x 0.112 x 0.038 m -->
-    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.18" length="0.112"/>
+    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.15" length="0.11"/>
   </link>
 
   <link name="wheel_fl_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_fl.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
+      <material name="wheel_black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <cylinder radius="0.18" length="0.11"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
     </collision>
-    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.18" length="0.112"/>
+    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.15" length="0.11"/>
   </link>
 
   <link name="wheel_rr_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rr.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
+      <material name="wheel_black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <cylinder radius="0.18" length="0.11"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
     </collision>
-    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.18" length="0.112"/>
+    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.15" length="0.11"/>
   </link>
 
   <link name="wheel_rl_link">
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <mesh filename="model://ika_car/wheel_rl.stl" scale="1 1 1"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
+      <material name="wheel_black"><color rgba="0.1 0.1 0.1 1"/></material>
     </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57079632679 0 0"/>
       <geometry>
-        <cylinder radius="0.18" length="0.11"/>
+        <cylinder radius="0.15" length="0.11"/>
       </geometry>
     </collision>
-    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.18" length="0.112"/>
+    <xacro:cylinder_inertia mass="${wheel_mass}" radius="0.15" length="0.11"/>
   </link>
 
   <!--
@@ -169,7 +174,8 @@
   <joint name="wheel_fr_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_fr_link"/>
-    <origin xyz="0.494416 -0.495442 -0.328571" rpy="0 0 0"/>
+    <!-- Govde disina tasindi (Y govde-yarisi 0.55'ten genis) -> teker gorunur -->
+    <origin xyz="0.47 -0.62 -0.30" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="1.0" friction="0.5"/>
@@ -178,7 +184,7 @@
   <joint name="wheel_fl_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_fl_link"/>
-    <origin xyz="0.489964 0.497979 -0.328573" rpy="0 0 0"/>
+    <origin xyz="0.47 0.62 -0.30" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="1.0" friction="0.5"/>
@@ -187,7 +193,7 @@
   <joint name="wheel_rr_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_rr_link"/>
-    <origin xyz="-0.441941 -0.495441 -0.354285" rpy="0 0 0"/>
+    <origin xyz="-0.47 -0.62 -0.30" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="1.0" friction="0.5"/>
@@ -196,7 +202,7 @@
   <joint name="wheel_rl_joint" type="continuous">
     <parent link="base_link"/>
     <child link="wheel_rl_link"/>
-    <origin xyz="-0.446245 0.497979 -0.354592" rpy="0 0 0"/>
+    <origin xyz="-0.47 0.62 -0.30" rpy="0 0 0"/>
     <axis xyz="0 1 0"/>
     <limit effort="50.0" velocity="100.0"/>
     <dynamics damping="1.0" friction="0.5"/>
@@ -212,6 +218,7 @@
   </gazebo>
 
   <gazebo reference="wheel_fr_link">
+    <material>Gazebo/Black</material>
     <mu>100.0</mu>
     <mu2>100.0</mu2>
     <kp>10000000</kp>
@@ -222,6 +229,7 @@
   </gazebo>
 
   <gazebo reference="wheel_fl_link">
+    <material>Gazebo/Black</material>
     <mu>100.0</mu>
     <mu2>100.0</mu2>
     <kp>10000000</kp>
@@ -232,6 +240,7 @@
   </gazebo>
 
   <gazebo reference="wheel_rr_link">
+    <material>Gazebo/Black</material>
     <mu>100.0</mu>
     <mu2>100.0</mu2>
     <kp>10000000</kp>
@@ -242,6 +251,7 @@
   </gazebo>
 
   <gazebo reference="wheel_rl_link">
+    <material>Gazebo/Black</material>
     <mu>100.0</mu>
     <mu2>100.0</mu2>
     <kp>10000000</kp>
@@ -409,7 +419,7 @@
       <!-- From updated wheel positions: separation ~0.993421 m -->
       <wheel_separation>0.993421</wheel_separation>
       <!-- Chosen realistic wheel radius for this vehicle size -->
-      <wheel_diameter>0.36</wheel_diameter>
+      <wheel_diameter>0.30</wheel_diameter>
 
       <max_wheel_torque>200.0</max_wheel_torque>
       <max_wheel_acceleration>10.0</max_wheel_acceleration>
@@ -440,7 +450,7 @@
       <right_joint>wheel_fr_joint</right_joint>
 
       <wheel_separation>0.993421</wheel_separation>
-      <wheel_diameter>0.36</wheel_diameter>
+      <wheel_diameter>0.30</wheel_diameter>
 
       <max_wheel_torque>200.0</max_wheel_torque>
       <max_wheel_acceleration>10.0</max_wheel_acceleration>
