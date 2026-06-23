@@ -416,8 +416,10 @@
       <left_joint>wheel_rl_joint</left_joint>
       <right_joint>wheel_rr_joint</right_joint>
 
-      <!-- From updated wheel positions: separation ~0.993421 m -->
-      <wheel_separation>0.993421</wheel_separation>
+      <!-- Wheel joints are at y=±0.62 (see joint origins above) so the real
+           track width is 1.24 m. diff_drive odometry uses wheel_separation for
+           yaw rate, so it MUST match the joints or turns are mis-estimated. -->
+      <wheel_separation>1.24</wheel_separation>
       <!-- Chosen realistic wheel radius for this vehicle size -->
       <wheel_diameter>0.30</wheel_diameter>
 
@@ -449,7 +451,8 @@
       <left_joint>wheel_fl_joint</left_joint>
       <right_joint>wheel_fr_joint</right_joint>
 
-      <wheel_separation>0.993421</wheel_separation>
+      <!-- Match rear plugin: real track width from y=±0.62 joints. -->
+      <wheel_separation>1.24</wheel_separation>
       <wheel_diameter>0.30</wheel_diameter>
 
       <max_wheel_torque>200.0</max_wheel_torque>
