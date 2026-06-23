@@ -22,7 +22,6 @@ setup(
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [
-            "waypoint_follower = ika_bringup.waypoint_follower:main",
             "image_capture = ika_bringup.image_capture:main",
         ],
     },
