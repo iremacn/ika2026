@@ -63,9 +63,11 @@ def generate_launch_description():
         ],
     )
 
-    # Image capture node
-    # Default output_dir is ~/Desktop/ika2026/datasets; allow override if desired
-    # Gazebo camera plugin often publishes as /front_camera/image_raw; remap so we get images
+    # Image capture node.
+    # The Gazebo front camera plugin publishes on /camera/front/image_raw
+    # (ika_car.urdf.xacro), which is exactly image_capture's default image_topic
+    # — so NO remap. The old remap to /front_camera/image_raw pointed at a topic
+    # nothing publishes, so capture silently received zero frames.
     image_capture = Node(
         package="ika_bringup",
         executable="image_capture",
@@ -76,9 +78,6 @@ def generate_launch_description():
                 "max_images": 4000,
                 "output_dir": output_dir,
             }
-        ],
-        remappings=[
-            ("/camera/front/image_raw", "/front_camera/image_raw"),
         ],
         condition=IfCondition(enable_image_capture),
     )
