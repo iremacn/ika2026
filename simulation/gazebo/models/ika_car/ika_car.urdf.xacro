@@ -40,7 +40,11 @@
       <inertia ixx="0.30" iyy="0.32" izz="0.48" ixy="0.0" ixz="0.0" iyz="0.0"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <!-- Lift the body 0.10 m: STL bottom is z=-0.402 vs wheel bottom z=-0.45,
+           only 0.048 m clearance -> the body looked half-buried at rest. Visual
+           only (collision box + wheels unchanged), so resting height is the same;
+           clearance becomes ~0.15 m. -->
+      <origin xyz="0 0 0.1" rpy="0 0 0"/>
       <geometry>
         <mesh filename="model://ika_car/chasis.stl" scale="1 1 1"/>
       </geometry>
