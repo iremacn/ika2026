@@ -10,7 +10,7 @@ Kullanim:
   ros2 launch ika_bringup sim_with_mock.launch.py autonomous:=false
 
 Farki (gazebo_full_test.launch.py'dan):
-  - Yeni ika_parkur_demo.world kullanir (ADR-004 tabela/engel kapsami)
+  - Ana parkur sliding_obstacle.world (teknofest mesh + hareketli engel)
   - Sadece mock perception (YOLO node yok)
   - Rosbag opsiyonel (KTR videosu icin)
 """
@@ -39,8 +39,10 @@ def generate_launch_description():
 
     # Workspace root (spawn_ika_car ile ayni hesap) — world varsayilani icin.
     ws_root = os.path.abspath(os.path.join(pkg_bringup, "..", "..", "..", ".."))
+    # Ana parkur: sliding_obstacle.world (teknofest_parkur_u mesh + hareketli engel).
     default_world = os.path.join(
-        ws_root, "simulation", "gazebo", "worlds", "ika_parkur_demo.world")
+        ws_root, "simulation", "gazebo", "plugins", "sliding_obstacle",
+        "worlds", "sliding_obstacle.world")
 
     use_sim_time = LaunchConfiguration("use_sim_time")
     autonomous = LaunchConfiguration("autonomous")
@@ -54,8 +56,7 @@ def generate_launch_description():
         DeclareLaunchArgument("autonomous", default_value="true"),
         DeclareLaunchArgument("enable_shooting", default_value="true"),
         DeclareLaunchArgument("enable_rosbag", default_value="false"),
-        # Varsayilan basitlestirilmis demo; gercek mesh icin:
-        #   world:=.../simulation/gazebo/worlds/ika_parkur_full.world
+        # Varsayilan ana parkur: sliding_obstacle.world (mesh + hareketli engel).
         DeclareLaunchArgument("world", default_value=default_world),
         DeclareLaunchArgument(
             "gui", default_value="true",

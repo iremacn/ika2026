@@ -19,26 +19,19 @@ from ament_index_python.packages import get_package_share_directory
 # Per-world spawn defaults: (x, y, z, yaw_rad). Applied only when the matching
 # spawn_* launch arg is left empty ("auto"); an explicit CLI value still wins.
 #
-# Why per-world: the flat demo world has ground at z=0, but the real-mesh
-# parkur (teknofest_parkur_u) is included at pose "0 0 1 +pi/2" so its drivable
-# surface ends up at world z~1.0-1.1 and the track occupies X[-2.5,31.3]
-# Y[-7.2,46.2]. Spawning at the old flat default (0,0,0.2) drops the car ~0.8 m
-# BELOW that surface (and yaw=0 faces across the lane), so it tunnels into the
-# mesh and gets ejected -> "araç parkur dışına spawn oluyor".
+# Main parkur: sliding_obstacle.world includes teknofest_parkur_u at pose
+# "0 0 1 +pi/2", so its drivable surface ends up at world z~1.0-1.1 and the
+# track occupies X[-2.5,31.3] Y[-7.2,46.2]. Spawning at a flat default (0,0,0.2)
+# drops the car ~0.8 m BELOW that surface (and yaw=0 faces across the lane), so
+# it tunnels into the mesh and gets ejected.
 #
-# Wheel geometry note: wheel joint z=-0.30 and wheel radius=0.15 -> wheel bottom
-# sits at (base_z - 0.45). So base_z=0.45 rests the wheels exactly on a z=0
-# floor; for the mesh world base_z=1.8 drops the car a little onto the ~1.1
+# Wheel geometry note: a wheel joint z=-0.30 with radius=0.15 puts the wheel
+# bottom at (base_z - 0.45); base_z=1.8 drops the car a little onto the ~1.1
 # surface. The right U-arm open end (29.21, 22.31) headed -Y (yaw=-pi/2) is the
 # documented start; fine-tune in the Gazebo GUI (world file flags these coords
 # as placeholders pending team alignment).
 # ---------------------------------------------------------------------------
 _WORLD_SPAWN_DEFAULTS = {
-    "ika_parkur_demo.world": (0.0, 0.0, 0.45, 0.0),
-    # full / gz / sliding_obstacle all include teknofest_parkur_u at the same
-    # pose (0 0 1 +pi/2), so they share the same drivable-surface spawn.
-    "ika_parkur_full.world": (29.21, 22.31, 1.8, -1.5708),
-    "ika_parkur_gz.world": (29.21, 22.31, 1.8, -1.5708),
     "sliding_obstacle.world": (29.21, 22.31, 1.8, -1.5708),
 }
 # Unknown world -> flat-ground assumption (wheels rest on z=0).
@@ -93,10 +86,11 @@ def generate_launch_description():
     gazebo_plugin_dir = os.path.join(ws_root, "install", "lib")
 
     # World secimi - launch argumani ile degistirilebilir.
-    # Varsayilan: ika_parkur_demo.world (ADR-004 tabela/engel kapsami).
-    # Eski legacy: simulation/gazebo/plugins/sliding_obstacle/worlds/sliding_obstacle.world
+    # Varsayilan (ana parkur): sliding_obstacle.world
+    #   = teknofest_parkur_u mesh + hareketli kayar engel (sliding_box plugin).
     default_world = os.path.join(
-        ws_root, "simulation", "gazebo", "worlds", "ika_parkur_demo.world"
+        ws_root, "simulation", "gazebo", "plugins", "sliding_obstacle",
+        "worlds", "sliding_obstacle.world"
     )
 
     gazebo_model_path = SetEnvironmentVariable(
@@ -128,7 +122,7 @@ def generate_launch_description():
     world_arg = DeclareLaunchArgument(
         "world",
         default_value=default_world,
-        description="Gazebo world dosyasi (default: ika_parkur_demo.world)",
+        description="Gazebo world dosyasi (default: sliding_obstacle.world)",
     )
 
     gui_arg = DeclareLaunchArgument(
