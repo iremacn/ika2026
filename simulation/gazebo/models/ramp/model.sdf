@@ -1,20 +1,25 @@
 <?xml version="1.0"?>
 <sdf version="1.6">
   <model name="ramp">
-    <!-- Sartname §6.10: Dik egim aşamasi.
-         Geometri: ucgen prizma, 4m taban + 2m plato + 4m taban = 10m toplam
-         Yukseklik 1.0m (yaklasik 15° egim, 4m yatay uzunluk = atan(1/4)=14.04°)
+    <!-- Sartname §6.10: Dik egim asamasi (%45 egim).
+         Egim acisi = atan(0.45) = 0.4229 rad = 24.23 deg.
+         FSM RAMPA_MODU tetikleyicisi: IMU pitch > 15 deg (0.2618 rad). Eski
+         0.2449 rad (~14 deg) modeli esigin ALTINDAydi -> rampa hic tetiklenmiyordu.
+         Geometri (h=1.0 m plato): egimli kutu boyu L = h/sin(theta) = 2.44 m;
+         yatay kosu = L*cos(theta) = 2.22 m, plato genisligi 2.0 m.
+           up-ramp merkezi x = -(1.0 + 2.22/2) = -2.11, ucu x=-1 -> z=1.0 (plato)
+           down-ramp merkezi x = +2.11 (ayna)
     -->
     <static>true</static>
 
     <link name="ramp_up">
       <!-- Cikis egimi - sol taraf -->
-      <pose>-3 0 0 0 0 0</pose>
+      <pose>-2.11 0 0 0 0 0</pose>
       <visual name="visual">
-        <pose>0 0 0.5 0 0.2449 0</pose>
+        <pose>0 0 0.5 0 0.4229 0</pose>
         <geometry>
           <box>
-            <size>4.12 2.0 0.20</size>
+            <size>2.44 2.0 0.20</size>
           </box>
         </geometry>
         <material>
@@ -23,10 +28,10 @@
         </material>
       </visual>
       <collision name="collision">
-        <pose>0 0 0.5 0 0.2449 0</pose>
+        <pose>0 0 0.5 0 0.4229 0</pose>
         <geometry>
           <box>
-            <size>4.12 2.0 0.20</size>
+            <size>2.44 2.0 0.20</size>
           </box>
         </geometry>
       </collision>
@@ -57,12 +62,12 @@
 
     <link name="ramp_down">
       <!-- Inis egimi - sag taraf -->
-      <pose>3 0 0 0 0 0</pose>
+      <pose>2.11 0 0 0 0 0</pose>
       <visual name="visual">
-        <pose>0 0 0.5 0 -0.2449 0</pose>
+        <pose>0 0 0.5 0 -0.4229 0</pose>
         <geometry>
           <box>
-            <size>4.12 2.0 0.20</size>
+            <size>2.44 2.0 0.20</size>
           </box>
         </geometry>
         <material>
@@ -71,10 +76,10 @@
         </material>
       </visual>
       <collision name="collision">
-        <pose>0 0 0.5 0 -0.2449 0</pose>
+        <pose>0 0 0.5 0 -0.4229 0</pose>
         <geometry>
           <box>
-            <size>4.12 2.0 0.20</size>
+            <size>2.44 2.0 0.20</size>
           </box>
         </geometry>
       </collision>
@@ -85,7 +90,7 @@
       <pose>0 1.05 0.8 0 0 0</pose>
       <visual name="visual">
         <geometry>
-          <box><size>10.0 0.10 0.80</size></box>
+          <box><size>6.8 0.10 0.80</size></box>
         </geometry>
         <material>
           <ambient>0.85 0.85 0.85 1</ambient>
@@ -94,7 +99,7 @@
       </visual>
       <collision name="collision">
         <geometry>
-          <box><size>10.0 0.10 0.80</size></box>
+          <box><size>6.8 0.10 0.80</size></box>
         </geometry>
       </collision>
     </link>
@@ -103,7 +108,7 @@
       <pose>0 -1.05 0.8 0 0 0</pose>
       <visual name="visual">
         <geometry>
-          <box><size>10.0 0.10 0.80</size></box>
+          <box><size>6.8 0.10 0.80</size></box>
         </geometry>
         <material>
           <ambient>0.85 0.85 0.85 1</ambient>
@@ -112,7 +117,7 @@
       </visual>
       <collision name="collision">
         <geometry>
-          <box><size>10.0 0.10 0.80</size></box>
+          <box><size>6.8 0.10 0.80</size></box>
         </geometry>
       </collision>
     </link>

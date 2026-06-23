@@ -1,3 +1,16 @@
+"""
+IKA 2026 - Parkur + ika_car2 bringup.
+
+Gazebo + parkur dunyasi (teknofest_parkur_u mesh + hareketli kayar engel
+sliding_box) + ika_car2 araci. Arac, baslangic cone'unda spawn olur:
+  x=29.344389, y=21.313248, yaw=-1.622705 ; base z=1.6 (tekerlekler ~1.1 yuzeye
+  oturur: teker alti = base_z - 0.45).
+
+Arac modeli: simulation/gazebo/models/ika_car2/ika_car2.urdf.xacro
+  (silindir tekerlekler + cift diff-drive + 3 kamera + LIDAR + IMU + GPS).
+Spawn pozu spawn_x/y/z/yaw argumanlari ile override edilebilir.
+"""
+
 import os
 
 from launch import LaunchDescription
@@ -5,7 +18,6 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, SetE
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.parameter_descriptions import ParameterValue
-
 from launch_ros.actions import Node
 from ament_index_python.packages import get_package_share_directory
 
@@ -19,11 +31,15 @@ def generate_launch_description():
     gazebo_models_dir = os.path.join(ws_root, "simulation", "gazebo", "models")
     gazebo_plugin_dir = os.path.join(ws_root, "install", "lib")
 
-    # World secimi - launch argumani ile degistirilebilir.
-    # Varsayilan: ika_parkur_demo.world (ADR-004 tabela/engel kapsami).
-    # Eski legacy: simulation/gazebo/plugins/sliding_obstacle/worlds/sliding_obstacle.world
+    # Ana parkur: sliding_obstacle.world (teknofest_parkur_u mesh + hareketli engel).
     default_world = os.path.join(
-        ws_root, "simulation", "gazebo", "worlds", "ika_parkur_demo.world"
+        ws_root, "simulation", "gazebo", "plugins", "sliding_obstacle",
+        "worlds", "sliding_obstacle.world"
+    )
+
+    # ika_car2 model (xacro genisletilerek robot_description yapilir).
+    urdf_xacro = os.path.join(
+        ws_root, "simulation", "gazebo", "models", "ika_car2", "ika_car2.urdf.xacro"
     )
 
     gazebo_model_path = SetEnvironmentVariable(
@@ -37,6 +53,7 @@ def generate_launch_description():
         ),
     )
 
+    # sliding_box plugini (libsliding_obstacle_plugin.so) install/lib'ten yuklenir.
     gazebo_plugin_path = SetEnvironmentVariable(
         name="GAZEBO_PLUGIN_PATH",
         value=":".join(
@@ -55,22 +72,33 @@ def generate_launch_description():
     world_arg = DeclareLaunchArgument(
         "world",
         default_value=default_world,
-        description="Gazebo world dosyasi (default: ika_parkur_demo.world)",
+        description="Gazebo world dosyasi (default: sliding_obstacle.world)",
     )
+
+    gui_arg = DeclareLaunchArgument(
+        "gui",
+        default_value="true",
+        description="gzclient GUI baslat. Wayland'da gzclient segfault verir -> gui:=false ile headless.",
+    )
+
+    # Baslangic cone pozu (GUI'den okunan Construction Cone). z=1.6 -> tekerlekler
+    # ~1.1 yuzeye oturur (teker alti = base_z - 0.45).
+    spawn_x = DeclareLaunchArgument("spawn_x", default_value="29.344389")
+    spawn_y = DeclareLaunchArgument("spawn_y", default_value="21.313248")
+    spawn_z = DeclareLaunchArgument("spawn_z", default_value="1.6")
+    spawn_yaw = DeclareLaunchArgument("spawn_yaw", default_value="-1.622705")
 
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(gazebo_ros_dir, "launch", "gazebo.launch.py")
         ),
-        launch_arguments={"world": LaunchConfiguration("world"), "verbose": "true"}.items(),
+        launch_arguments={
+            "world": LaunchConfiguration("world"),
+            "verbose": "true",
+            "gui": LaunchConfiguration("gui"),
+        }.items(),
     )
 
-    # Robot description from xacro (expand macros so mesh_scale is numeric)
-    urdf_xacro = os.path.join(
-        ws_root, "simulation", "gazebo", "models", "ika_car", "ika_car.urdf.xacro"
-    )
-
-    # Use Command substitution to run xacro and wrap result as a string parameter
     robot_description = ParameterValue(Command(["xacro", " ", urdf_xacro]), value_type=str)
 
     robot_state_publisher = Node(
@@ -81,18 +109,13 @@ def generate_launch_description():
         parameters=[{"robot_description": robot_description}],
     )
 
-    spawn_x = DeclareLaunchArgument("spawn_x", default_value="0.0")
-    spawn_y = DeclareLaunchArgument("spawn_y", default_value="0.0")
-    spawn_z = DeclareLaunchArgument("spawn_z", default_value="0.2")
-    spawn_yaw = DeclareLaunchArgument("spawn_yaw", default_value="0.0")
-
     spawn_car = Node(
         package="gazebo_ros",
         executable="spawn_entity.py",
-        name="spawn_ika_car",
+        name="spawn_ika_car2",
         output="screen",
         arguments=[
-            "-entity", "ika_car",
+            "-entity", "ika_car2",
             "-topic", "robot_description",
             "-x", LaunchConfiguration("spawn_x"),
             "-y", LaunchConfiguration("spawn_y"),
@@ -106,6 +129,7 @@ def generate_launch_description():
     return LaunchDescription(
         [
             world_arg,
+            gui_arg,
             spawn_x,
             spawn_y,
             spawn_z,

@@ -10,7 +10,7 @@ Kullanim:
   ros2 launch ika_bringup sim_with_mock.launch.py autonomous:=false
 
 Farki (gazebo_full_test.launch.py'dan):
-  - Yeni ika_parkur_demo.world kullanir (ADR-004 tabela/engel kapsami)
+  - Ana parkur sliding_obstacle.world (teknofest mesh + hareketli engel)
   - Sadece mock perception (YOLO node yok)
   - Rosbag opsiyonel (KTR videosu icin)
 """
@@ -37,32 +37,38 @@ def generate_launch_description():
     pkg_fsm = get_package_share_directory("ika_fsm")
     pkg_shooting = get_package_share_directory("ika_shooting")
 
-    # Workspace root (spawn_ika_car ile ayni hesap) — world varsayilani icin.
+    # Workspace root (parkur.launch.py ile ayni hesap) — world varsayilani icin.
     ws_root = os.path.abspath(os.path.join(pkg_bringup, "..", "..", "..", ".."))
+    # Ana parkur: sliding_obstacle.world (teknofest_parkur_u mesh + hareketli engel).
     default_world = os.path.join(
-        ws_root, "simulation", "gazebo", "worlds", "ika_parkur_demo.world")
+        ws_root, "simulation", "gazebo", "plugins", "sliding_obstacle",
+        "worlds", "sliding_obstacle.world")
 
     use_sim_time = LaunchConfiguration("use_sim_time")
     autonomous = LaunchConfiguration("autonomous")
     enable_shooting = LaunchConfiguration("enable_shooting")
     enable_rosbag = LaunchConfiguration("enable_rosbag")
     world = LaunchConfiguration("world")
+    gui = LaunchConfiguration("gui")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="true"),
         DeclareLaunchArgument("autonomous", default_value="true"),
         DeclareLaunchArgument("enable_shooting", default_value="true"),
         DeclareLaunchArgument("enable_rosbag", default_value="false"),
-        # Varsayilan basitlestirilmis demo; gercek mesh icin:
-        #   world:=.../simulation/gazebo/worlds/ika_parkur_full.world
+        # Varsayilan ana parkur: sliding_obstacle.world (mesh + hareketli engel).
         DeclareLaunchArgument("world", default_value=default_world),
+        DeclareLaunchArgument(
+            "gui", default_value="true",
+            description="gzclient GUI (Wayland'da gui:=false ile headless)",
+        ),
 
         # 1. Gazebo + parkur + arac spawn (world parametresi gecirilliyor)
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
+                os.path.join(pkg_bringup, "launch", "parkur.launch.py")
             ),
-            launch_arguments={"world": world}.items(),
+            launch_arguments={"world": world, "gui": gui}.items(),
         ),
 
         # 1b. Tek /cmd_vel sahibi: simde motor bridge kapali, arbiter acik.

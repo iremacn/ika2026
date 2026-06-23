@@ -131,11 +131,10 @@
       <pose>17.727724 19.181866 1.450044 0 0 -1.580955</pose>
     </include>
 
-    <!-- ═══ IKA Car ═══ -->
-    <!--
-      The IKA car is now spawned from ROS2 (ika_bringup/spawn_ika_car.launch.py)
-      using the URDF/xacro description, so we remove the static include here
-      to avoid duplicate / outdated models and missing mesh warnings.
+    <!-- ═══ ARAC (ika_car2) ═══
+      Arac bu world dosyasina GOMULU DEGILDIR; ika_bringup/parkur.launch.py
+      tarafindan robot_description (model ika_car2) uzerinden spawn_entity ile
+      eklenir. Boylece tekrar/eskimis model ve eksik mesh uyarilari onlenir.
     -->
 
 
