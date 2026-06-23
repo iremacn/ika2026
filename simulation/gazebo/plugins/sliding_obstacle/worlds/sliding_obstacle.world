@@ -131,11 +131,10 @@
       <pose>17.727724 19.181866 1.450044 0 0 -1.580955</pose>
     </include>
 
-    <!-- ═══ ARAC YOK ═══
-      Bu sahnede arac BULUNMAZ; yalniz parkur (teknofest_parkur_u) + kayar engel
-      (sliding_box) vardir. Arac simulasyondan tamamen kaldirildi. Yeniden eklemek
-      icin: ika_bringup/parkur.launch.py'ye spawn_entity + robot_state_publisher
-      ekle (eski uygulama: git gecmisinde spawn_ika_car.launch.py).
+    <!-- ═══ ARAC (ika_car2) ═══
+      Arac bu world dosyasina GOMULU DEGILDIR; ika_bringup/parkur.launch.py
+      tarafindan robot_description (model ika_car2) uzerinden spawn_entity ile
+      eklenir. Boylece tekrar/eskimis model ve eksik mesh uyarilari onlenir.
     -->
 
 
