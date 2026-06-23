@@ -35,8 +35,11 @@ from ament_index_python.packages import get_package_share_directory
 # ---------------------------------------------------------------------------
 _WORLD_SPAWN_DEFAULTS = {
     "ika_parkur_demo.world": (0.0, 0.0, 0.45, 0.0),
+    # full / gz / sliding_obstacle all include teknofest_parkur_u at the same
+    # pose (0 0 1 +pi/2), so they share the same drivable-surface spawn.
     "ika_parkur_full.world": (29.21, 22.31, 1.8, -1.5708),
     "ika_parkur_gz.world": (29.21, 22.31, 1.8, -1.5708),
+    "sliding_obstacle.world": (29.21, 22.31, 1.8, -1.5708),
 }
 # Unknown world -> flat-ground assumption (wheels rest on z=0).
 _FALLBACK_SPAWN = (0.0, 0.0, 0.45, 0.0)
