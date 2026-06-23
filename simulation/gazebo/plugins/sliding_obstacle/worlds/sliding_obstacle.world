@@ -2,20 +2,6 @@
 <sdf version="1.6">
   <world name="sliding_obstacle_world">
 
-    <!-- ═══ Gazebo ROS state plugin (publishes /gazebo/model_states) ═══ -->
-    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
-      <ros>
-        <namespace>/gazebo</namespace>
-      </ros>
-    </plugin>
-
-    <gui fullscreen="0">
-      <camera name="user_camera">
-        <pose frame="">34.007 38.191 19.686 6.02209652460648e-08 0.6476431210496024 -2.1629842928378693</pose>
-        <view_controller>orbit</view_controller>
-      </camera>
-    </gui>
-
     <!-- Fizik motoru ayarları -->
     <physics type="ode">
       <max_step_size>0.001</max_step_size>
@@ -120,8 +106,7 @@
     <include>
       <uri>model://teknofest_parkur_u</uri>
       <name>parkur</name>
-      <!-- Ensure track is perfectly level under the car (exact pi/2 roll, no tiny tilt) -->
-      <pose>0 0 1 1.57079632679 0 0</pose>
+      <pose>0 0 1 1.5708 0 0</pose>
     </include>
 
     <!-- ═══ Kayar Engel ═══ -->
