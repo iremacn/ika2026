@@ -79,7 +79,7 @@ def generate_launch_description():
         # ========================================
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
+                os.path.join(pkg_bringup, "launch", "parkur.launch.py")
             ),
             launch_arguments={"gui": gui}.items(),
         ),

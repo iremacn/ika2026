@@ -59,10 +59,10 @@ def generate_launch_description():
             description="gzclient GUI (Wayland'da gui:=false ile headless)",
         ),
 
-        # 1. Gazebo + parkur + arac spawn
+        # 1. Gazebo + parkur (arac yok)
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
+                os.path.join(pkg_bringup, "launch", "parkur.launch.py")
             ),
             launch_arguments={"gui": gui}.items(),
         ),

@@ -16,10 +16,10 @@ def generate_launch_description():
     enable_image_capture = LaunchConfiguration("enable_image_capture")
     output_dir = LaunchConfiguration("output_dir")
 
-    # Include spawn + Gazebo launch
+    # Gazebo + parkur dunyasi (arac yok)
     spawn_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            os.path.join(pkg_dir, "launch", "spawn_ika_car.launch.py")
+            os.path.join(pkg_dir, "launch", "parkur.launch.py")
         )
     )
 

@@ -37,7 +37,7 @@ def generate_launch_description():
     pkg_fsm = get_package_share_directory("ika_fsm")
     pkg_shooting = get_package_share_directory("ika_shooting")
 
-    # Workspace root (spawn_ika_car ile ayni hesap) — world varsayilani icin.
+    # Workspace root (parkur.launch.py ile ayni hesap) — world varsayilani icin.
     ws_root = os.path.abspath(os.path.join(pkg_bringup, "..", "..", "..", ".."))
     # Ana parkur: sliding_obstacle.world (teknofest_parkur_u mesh + hareketli engel).
     default_world = os.path.join(
@@ -66,7 +66,7 @@ def generate_launch_description():
         # 1. Gazebo + parkur + arac spawn (world parametresi gecirilliyor)
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
-                os.path.join(pkg_bringup, "launch", "spawn_ika_car.launch.py")
+                os.path.join(pkg_bringup, "launch", "parkur.launch.py")
             ),
             launch_arguments={"world": world, "gui": gui}.items(),
         ),
