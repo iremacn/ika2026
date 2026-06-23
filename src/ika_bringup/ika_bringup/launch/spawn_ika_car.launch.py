@@ -25,14 +25,14 @@ from ament_index_python.packages import get_package_share_directory
 # drops the car ~0.8 m BELOW that surface (and yaw=0 faces across the lane), so
 # it tunnels into the mesh and gets ejected.
 #
-# Wheel geometry note: a wheel joint z=-0.30 with radius=0.15 puts the wheel
-# bottom at (base_z - 0.45); base_z=1.8 drops the car a little onto the ~1.1
-# surface. The right U-arm open end (29.21, 22.31) headed -Y (yaw=-pi/2) is the
-# documented start; fine-tune in the Gazebo GUI (world file flags these coords
-# as placeholders pending team alignment).
+# Start pose (x, y, yaw) matched to the "Construction Cone" start marker read
+# from the Gazebo GUI: (29.344389, 21.313248, yaw -1.622705). The cone sits ON
+# the surface at z=1.100002; the CAR base must spawn higher so its wheels rest
+# on that surface: a wheel joint z=-0.30 with radius=0.15 puts the wheel bottom
+# at (base_z - 0.45), so base_z = 1.1 + 0.45 = 1.55; use 1.6 for a tiny settle.
 # ---------------------------------------------------------------------------
 _WORLD_SPAWN_DEFAULTS = {
-    "sliding_obstacle.world": (29.21, 22.31, 1.8, -1.5708),
+    "sliding_obstacle.world": (29.344389, 21.313248, 1.6, -1.622705),
 }
 # Unknown world -> flat-ground assumption (wheels rest on z=0).
 _FALLBACK_SPAWN = (0.0, 0.0, 0.45, 0.0)
