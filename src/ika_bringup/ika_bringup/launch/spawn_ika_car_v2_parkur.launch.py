@@ -34,7 +34,11 @@ def generate_launch_description():
     this_dir = os.path.dirname(os.path.realpath(__file__))
     ws_root = os.path.abspath(os.path.join(this_dir, "..", "..", "..", ".."))
     gazebo_models_dir = os.path.join(ws_root, "simulation", "gazebo", "models")
-    gazebo_plugin_dir = os.path.join(ws_root, "install", "lib")
+    # Hareketli engel plugin'i (libsliding_obstacle_plugin.so) buraya kurulur
+    gazebo_plugin_dirs = [
+        os.path.join(ws_root, "install", "sliding_obstacle", "lib"),
+        os.path.join(ws_root, "install", "lib"),
+    ]
 
     # Parkuru iceren world (teknofest_parkur_u + hareketli engel)
     parkur_world = os.path.join(
@@ -56,10 +60,7 @@ def generate_launch_description():
     gazebo_plugin_path = SetEnvironmentVariable(
         name="GAZEBO_PLUGIN_PATH",
         value=":".join(
-            [
-                gazebo_plugin_dir,
-                os.environ.get("GAZEBO_PLUGIN_PATH", ""),
-            ]
+            gazebo_plugin_dirs + [os.environ.get("GAZEBO_PLUGIN_PATH", "")]
         ),
     )
 
