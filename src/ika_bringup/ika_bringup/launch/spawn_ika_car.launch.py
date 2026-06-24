@@ -65,9 +65,9 @@ def generate_launch_description():
         launch_arguments={"world": world_file, "verbose": "true"}.items(),
     )
 
-    # Robot description from xacro (expand macros so mesh_scale is numeric)
+    # Robot description from xacro (v2 arac modeli)
     urdf_xacro = os.path.join(
-        ws_root, "simulation", "gazebo", "models", "ika_car", "ika_car.urdf.xacro"
+        ws_root, "simulation", "gazebo", "models", "ika_car_v2", "ika_car_v2.urdf.xacro"
     )
 
     # Use Command substitution to run xacro and wrap result as a string parameter
@@ -88,7 +88,7 @@ def generate_launch_description():
         output="screen",
         arguments=[
             "-entity",
-            "ika_car",
+            "ika_car_v2",
             "-topic",
             "robot_description",
             "-x",

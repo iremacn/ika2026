@@ -1,0 +1,150 @@
+<?xml version="1.0"?>
+<!--
+  IKA 2026 - v2 arac modeli (Gazebo Classic / ROS 2 Humble)
+
+  KTR: uzunluk 1.30 m, genislik 0.95 m, yukseklik ~0.75 m
+  Direksiyon: Skid-steer (tank donusu) - 4 bagimsiz donen tekerlek
+  Maks hiz: 3.0 m/s (KTR)
+
+  Mesh'ler Blender'dan gercek metre olcekte (scale=1) export edildi.
+  Suspansiyon GORSEL olarak chasis mesh'inde (hareketsiz; simule edilmiyor).
+
+  STL bounding-box (yeni/duzeltilmis model, dogrulandi):
+    chasis  : 1.292 x 0.943 x 0.579 m  (merkez z = +0.035, 402k ucgen)
+    tekerlek: cap 0.409 m (yaricap 0.2045), genislik 0.109 m, eksen = Y
+
+  Joint origin'leri kullanici gobek konumlarindan: joint = wheel - chasis.
+  4 teker Z birbirine ~2mm; salinim olmasin diye hepsi -0.1905'e hizalandi.
+-->
+<robot name="ika_car_v2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============ Parametreler ============ -->
+  <xacro:property name="wheel_radius" value="0.2045"/>
+  <xacro:property name="wheel_width"  value="0.109"/>
+  <xacro:property name="wheel_mass"   value="3.0"/>
+
+  <xacro:property name="chassis_mass" value="58.0"/>  <!-- toplam 70 kg: govde 58 + 4x3 -->
+  <xacro:property name="chassis_x"    value="1.292"/>
+  <xacro:property name="chassis_y"    value="0.943"/>
+  <xacro:property name="chassis_z"    value="0.579"/>
+  <xacro:property name="chassis_zoff" value="0.035"/>
+
+  <!-- ============ Tekerlek makrosu ============ -->
+  <xacro:macro name="wheel" params="name x y z">
+    <link name="${name}_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="model://ika_car_v2/${name}.stl"/>
+        </geometry>
+        <material name="tire_black">
+          <color rgba="0.05 0.05 0.05 1.0"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="1.5707963 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="${wheel_mass}"/>
+        <inertia ixx="0.034336" ixy="0.0" ixz="0.0"
+                 iyy="0.062730" iyz="0.0"
+                 izz="0.034336"/>
+      </inertial>
+    </link>
+
+    <joint name="${name}_joint" type="continuous">
+      <parent link="base_link"/>
+      <child  link="${name}_link"/>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="0.05" friction="0.1"/>
+    </joint>
+
+    <gazebo reference="${name}_link">
+      <!-- fdir1 = 0 1 0. Bu kurulumda fdir1 yonu ILERI/yuvarlanmaya denk
+           geliyor (deneysel): mu1 (fdir1 boyunca) = ILERI tutus -> YUKSEK,
+           patinaj yok. mu2 (dik) = YANAL -> DUSUK, donus serbest. -->
+      <mu1>1.0</mu1>
+      <mu2>0.1</mu2>
+      <fdir1>0 1 0</fdir1>
+      <kp>1000000.0</kp>
+      <kd>100.0</kd>
+      <material>Gazebo/Black</material>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- ============ Govde (base_link = chasis center-of-mass) ============ -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car_v2/chasis.stl"/>
+      </geometry>
+      <material name="body_grey">
+        <color rgba="0.4 0.45 0.5 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${chassis_zoff}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_x} ${chassis_y} ${chassis_z}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 ${chassis_zoff}" rpy="0 0 0"/>
+      <mass value="${chassis_mass}"/>
+      <!-- kutu eylemsizligi, m=58, 1.292 x 0.943 x 0.579 -->
+      <inertia ixx="5.918" ixy="0.0" ixz="0.0"
+               iyy="9.688" iyz="0.0"
+               izz="12.367"/>
+    </inertial>
+  </link>
+
+  <gazebo reference="base_link">
+    <material>Gazebo/Grey</material>
+  </gazebo>
+
+  <!-- ============ Tekerlekler (joint = gobek - chasis, Z=-0.1905) ============ -->
+  <xacro:wheel name="wheel_fl" x="0.449991"  y="0.421423"  z="-0.1905"/>
+  <xacro:wheel name="wheel_fr" x="0.448582"  y="-0.421426" z="-0.1905"/>
+  <xacro:wheel name="wheel_rl" x="-0.444317" y="0.421422"  z="-0.1905"/>
+  <xacro:wheel name="wheel_rr" x="-0.440747" y="-0.421427" z="-0.1905"/>
+
+  <!-- ============ Skid-steer surus (2 teker cifti) ============ -->
+  <gazebo>
+    <plugin name="skid_steer_drive" filename="libgazebo_ros_diff_drive.so">
+      <ros>
+        <namespace>/</namespace>
+      </ros>
+
+      <num_wheel_pairs>2</num_wheel_pairs>
+
+      <left_joint>wheel_fl_joint</left_joint>
+      <right_joint>wheel_fr_joint</right_joint>
+      <left_joint>wheel_rl_joint</left_joint>
+      <right_joint>wheel_rr_joint</right_joint>
+
+      <wheel_separation>0.843</wheel_separation>
+      <wheel_separation>0.843</wheel_separation>
+      <wheel_diameter>0.409</wheel_diameter>
+      <wheel_diameter>0.409</wheel_diameter>
+
+      <max_wheel_torque>200.0</max_wheel_torque>
+      <max_wheel_acceleration>10.0</max_wheel_acceleration>
+
+      <command_topic>cmd_vel</command_topic>
+      <publish_odom>true</publish_odom>
+      <publish_odom_tf>true</publish_odom_tf>
+      <publish_wheel_tf>true</publish_wheel_tf>
+      <odometry_topic>odom</odometry_topic>
+      <odometry_frame>odom</odometry_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <update_rate>50.0</update_rate>
+    </plugin>
+  </gazebo>
+
+</robot>
