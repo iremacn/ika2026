@@ -1,0 +1,36 @@
+# Sim lokalizasyon: AMCL (kaydedilen haritada konumlanma) + map_server
+# nav2_params.yaml'de AMCL yok (gercek arac farkli lokalize eder); bu sim icin.
+# base_frame_id=base_link (varsayilan base_footprint DEGIL), scan=/scan.
+
+amcl:
+  ros__parameters:
+    use_sim_time: true
+    base_frame_id: "base_link"
+    odom_frame_id: "odom"
+    global_frame_id: "map"
+    scan_topic: "scan"
+    robot_model_type: "nav2_amcl::DifferentialMotionModel"
+    min_particles: 500
+    max_particles: 2000
+    update_min_d: 0.2
+    update_min_a: 0.2
+    laser_model_type: "likelihood_field"
+    laser_max_range: 12.0
+    laser_min_range: 0.15
+    max_beams: 60
+    alpha1: 0.2
+    alpha2: 0.2
+    alpha3: 0.2
+    alpha4: 0.2
+    alpha5: 0.2
+    resample_interval: 1
+    transform_tolerance: 1.0
+    tf_broadcast: true
+    # set_initial_pose=false -> RViz "2D Pose Estimate" ile baslangic pozu verilir
+    set_initial_pose: false
+
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    # yaml_filename launch'taki 'map' argumaniyla override edilir
+    yaml_filename: ""

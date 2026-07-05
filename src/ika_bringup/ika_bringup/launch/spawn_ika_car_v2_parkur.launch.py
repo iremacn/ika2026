@@ -5,6 +5,7 @@ from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
     SetEnvironmentVariable,
+    TimerAction,
 )
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
@@ -122,6 +123,8 @@ def generate_launch_description():
             disable_model_db,
             gazebo,
             robot_state_publisher,
-            spawn_car,
+            # Gazebo agir mesh'leri yuklemeden spawn edilirse eklentiler
+            # (LIDAR/odom/kamera) bozuk baslar -> 12 sn bekle, sonra spawn et.
+            TimerAction(period=12.0, actions=[spawn_car]),
         ]
     )
