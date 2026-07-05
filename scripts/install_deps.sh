@@ -75,7 +75,6 @@ pip3 install --user \
     pyyaml \
     transforms3d \
     pyserial \
-    smach \
     flake8
 
 # --- Sensör Sürücüleri (kaynak kodu gerektirenler) ---
