@@ -64,7 +64,9 @@ Test komutu önerisi:
 
 ```bash
 git pull
-ros2 launch ika_bringup sim_with_yolo.launch.py
+# (852bd52 sonrası: sim_with_yolo silindi; sim için spawn_ika_car.launch.py +
+#  perception/nav/fsm launch'ları ayrı başlatılır — bkz. ZINCIR_TEST_PLANI.md)
+ros2 launch ika_bringup spawn_ika_car.launch.py
 
 ros2 bag record -o /tmp/zincir_test_60s \
   /camera/front/image_raw /detections /sign/command \

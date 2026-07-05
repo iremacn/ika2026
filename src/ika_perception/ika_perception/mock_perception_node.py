@@ -50,7 +50,9 @@ CLASS_NAMES = {
 OBSTACLE_CLASSES = {"cone", "barrier", "slider"}
 
 
-# ika_parkur_demo.world ile uyumlu varsayilan objeler
+# Dunya-bagimsiz varsayilan test objeleri. Koordinatlar 852bd52 ile silinen
+# ika_parkur_demo.world yerlesiminden geliyor; mevcut sliding_obstacle.world
+# ile eslesmez. Konum-hassas sim testi icin parametreyle override edilmeli.
 # Her obje: type (ADR-004 sinif), x, y, radius (algilama mesafesi)
 DEFAULT_OBJECTS = [
     # ETAP 1: Baslangic tabelasi

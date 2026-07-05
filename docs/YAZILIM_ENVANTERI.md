@@ -453,11 +453,13 @@ async online; odom_frame=odom, map_frame=map, base=base_link, scan=/scan, mode=m
 | Launch | Detay | Konum | Durum |
 |---|---|---|---|
 | `robot.launch.py` (ana) | Tam araç tek komut. Args: autonomous=true, enable_teleop=false, enable_rosbag=false, enable_shooting=true. Sıra: description → sensors(real,static_tf=false) → control → perception → navigation → fsm → shooting → teleop_twist_keyboard (→/cmd_vel/manual) → rosbag ~30 topic | `launch/robot.launch.py:44-192` | saha-bekliyor |
-| `sim_with_mock.launch.py` | Gazebo+mock. spawn + control(motor_bridge=false) + Timer: 5s mock + 5s nav + 8s fsm(startup_checks=false) + 8s shooting + 3s rosbag + 10s start_auto. YOLO yok | `launch/sim_with_mock.launch.py:45-168` | çalışıyor |
-| `sim_with_yolo.launch.py` | Gazebo+gerçek YOLO. 5s yolo (cone/barrier/best-3 .engine, device0) + lane + sign; 5s nav, 8s fsm/shooting, 3s rosbag(detection_image), 12s start_auto (ilk inference uzun) | `launch/sim_with_yolo.launch.py:46-207` | çalışıyor |
-| `gazebo_full_test.launch.py` | 11 etap tam test. use_mock true/false → mock_objects veya gerçek perception. rosbag 3 kamera + ~35 topic | `launch/gazebo_full_test.launch.py:53-234` | çalışıyor |
+| `sim_with_mock.launch.py` | Gazebo+mock zinciri | — | **silindi (852bd52)** |
+| `sim_with_yolo.launch.py` | Gazebo+gerçek YOLO zinciri | — | **silindi (852bd52)** |
+| `gazebo_full_test.launch.py` | 11 etap tam test | — | **silindi (852bd52)** |
 | `data_collection.launch.py` | waypoint sürüşü + dataset. waypoint_follower + image_capture(max4000). FSM yok | `launch/data_collection.launch.py:13-98` | çalışıyor |
-| `spawn_ika_car.launch.py` | Gazebo spawn; GAZEBO_*_PATH set; default world ika_parkur_demo; robot_state_publisher (SIM xacro, diff_drive burada) + spawn_entity | `launch/spawn_ika_car.launch.py:13-120` | çalışıyor |
+| `spawn_ika_car.launch.py` | Gazebo spawn; GAZEBO_*_PATH set; default world **sliding_obstacle.world**; robot_state_publisher (ika_car_v2 xacro) + spawn_entity | `launch/spawn_ika_car.launch.py` | çalışıyor |
+| `spawn_ika_car_v2.launch.py` | ika_car_v2'yi boş dünyada spawn eder; `world:=` arg ile dünya seçilir (f03f6fb, 2026-06-24) | `launch/spawn_ika_car_v2.launch.py` | çalışıyor |
+| `spawn_ika_car_v2_parkur.launch.py` | `spawn_ika_car.launch.py` ile eşdeğer: sliding_obstacle.world + ika_car_v2 (f03f6fb) | `launch/spawn_ika_car_v2_parkur.launch.py` | çalışıyor |
 
 ### 10.2 Node'lar + veri
 
@@ -571,21 +573,18 @@ ALGI (yolo/sign/lane/tracker/mock/target_detector + ham sensör + EKF + sensor_h
 
 | Birim | Detay | Konum | Durum |
 |---|---|---|---|
-| `ika_parkur_demo.world` | SDF 1.6, ODE 1ms, 11-etap basitleştirilmiş x=0..78m: stage_sign 1/5/6/8/9/10/11, bariyer çiftleri, 4 koni zigzag (x8-14), sliding_box (x19), 2 rampa+stop_sign, target (x52 A3), spherical Şanlıurfa GPS | `simulation/gazebo/worlds/ika_parkur_demo.world` | saha-bekliyor |
-| `sliding_obstacle.world` | gazebo_ros_state plugin, teknofest_parkur_u OBJ mesh, sliding_box; araç ROS'tan spawn | `.../plugins/sliding_obstacle/worlds/` | saha-bekliyor |
+| `ika_parkur_demo.world` | 11-etap basitleştirilmiş demo dünyası | — | **silindi (852bd52)** |
+| `sliding_obstacle.world` | gazebo_ros_state plugin, teknofest_parkur_u OBJ mesh, sliding_box; araç ROS'tan spawn. **Tek mevcut world** | `.../plugins/sliding_obstacle/worlds/` | çalışıyor |
 | `sliding_obstacle_plugin.cpp` | C++ ModelPlugin triangle-wave; SDF distance3.0/speed0.2/axis; period=2·dist/speed, SetWorldPose. §6.8 kayar engel | `.../sliding_obstacle/src/sliding_obstacle_plugin.cpp` | saha-bekliyor |
 | sliding_obstacle CMakeLists+launch+package.xml | ament_cmake SHARED lib; launch GAZEBO_*_PATH set + gazebo.launch.py | `.../sliding_obstacle/` | saha-bekliyor |
-| 9 Gazebo SDF model | barrier, cone, ramp, stage_sign, stop_sign, target, sliding_box (OBJ mesh + plugin), ika_car (xacro + 5 STL), teknofest_parkur_u (OBJ 1.1MB) | `simulation/gazebo/models/` | saha-bekliyor |
-| diff_drive plugin (SIM) | `libgazebo_ros_diff_drive.so` 2 plugin: ika_car_diff_drive (/cmd_vel→/odom+tf, odometry_source=world) + front (odom/tf yok); + camera/laser/imu/gps sensör plugin'leri | `.../models/ika_car/ika_car.urdf.xacro:399-453` | çalışıyor |
+| 3 Gazebo modeli | ika_car_v2 (xacro + STL; eski ika_car f03f6fb ile silindi), sliding_box, teknofest_parkur_u (OBJ). Etap modelleri (barrier/cone/ramp/stage_sign/stop_sign/target) 852bd52 ile silindi | `simulation/gazebo/models/` | çalışıyor |
+| ika_car_v2 sürüş + sensör plugin'leri | skid_steer_drive (`libgazebo_ros_diff_drive.so`, 2 teker çifti, /cmd_vel→/odom+tf, 50Hz) + 360° LIDAR ray (`/scan`, 10Hz, 12m) + 3 kamera (`/camera/{front,aim,rear}/image_raw`). IMU/GPS plugin'i YOK | `.../models/ika_car_v2/ika_car_v2.urdf.xacro` | çalışıyor |
 
 ### 12.2 Senaryo testleri (JSON rapor üretir)
 
-| Senaryo | Detay | Konum | Durum |
-|---|---|---|---|
-| `koni_slalom.py` | §6.7 etap5: /odom çarpışma (4 koni r0.25), Nav2 goal x16. Başarı x>15 + 0 çarpışma, 90s | `simulation/scenarios/koni_slalom.py` | saha-bekliyor |
-| `rampa_dur_kalk.py` | §6.10: çift-tetik (stop_sign + pitch>15° + x≈25.5) ≥2 onay DUR. Başarı v<0.05 ≥2s sonra v>0.1, x>35, 120s | `.../rampa_dur_kalk.py` | saha-bekliyor |
-| `atis_sekansi.py` | §6.9: /mock/target_detected + /shoot/status, 3 deneme retry. Başarı 3 deneme içi, 60s | `.../atis_sekansi.py` | saha-bekliyor |
-| `fsm_11_etap.py` | §6.1-6.11 tam parkur (en kapsamlı): /fsm/state + current_stage, 11 etap transition, Nav2 goal x80. Başarı 11 etap + <5dk + x>78, 6dk | `.../fsm_11_etap.py` | saha-bekliyor |
+> **852bd52 notu:** 4 senaryo scripti (`koni_slalom.py`, `rampa_dur_kalk.py`,
+> `atis_sekansi.py`, `fsm_11_etap.py`) simülasyon değişiminde silindi; yeni
+> sim'e port edilene kadar senaryo-bazlı JSON kanıtı üretilemez.
 
 ### 12.3 Veri hattı
 

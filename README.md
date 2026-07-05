@@ -14,13 +14,14 @@ Kod, konfigürasyon ve dokümantasyon tek yerde tutulur.
 - `scripts/`: Kurulum ve yardımcı scriptler
 - `.github/workflows/`: GitHub Actions CI/CD
 
-## Branch Stratejisi (Basitleştirilmiş GitFlow)
+## Branch Stratejisi
 
-- `main`: Stabil. Doğrudan push **yasak**.
-- `develop`: Aktif geliştirme.
-- `feature/*`: Özellik/bugfix/refactor.
-- `hotfix/*`: Main'deki kritik düzeltmeler (main'den açılır, main+develop'a merge).
-- `release/*`: Stabilizasyon (sadece version bump + bugfix).
+- `main`: Stabil entegrasyon branch'i; yarışa yakın dönemde herkes testten
+  önce `git pull` çeker.
+- `feature/*`: Büyük işler için branch + PR + squash merge.
+- Rutin küçük işler yerelde branch'ten squash-merge ile `main`'e iner.
+
+Detay: `CLAUDE.md` → Git Stratejisi.
 
 ## Commit Mesaj Formatı
 
@@ -36,10 +37,19 @@ Kurallar:
 ## Hızlı Başlangıç (ROS 2 Workspace)
 
 ```bash
-cd ika-2026
+cd ika2026
 colcon build
 colcon test
 ```
+
+## Simülasyon
+
+```bash
+# Gazebo: parkur mesh'i + kayar engel + araç modeli
+ros2 launch ika_bringup spawn_ika_car.launch.py
+```
+
+Detay: `simulation/gazebo/README.md`.
 
 > Not: Bu repo Linux/Ubuntu tabanlı akışı hedefler. Windows kullanıcıları için WSL2 önerilir.
 

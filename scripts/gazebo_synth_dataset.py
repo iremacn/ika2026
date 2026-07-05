@@ -7,7 +7,7 @@ saglar. Hicbir fiziksel mock-up gerekmez.
 
 Kullanim:
     1. Gazebo'yu sliding_obstacle worldu ile baslat:
-         ros2 launch ika_bringup gazebo_full_test.launch.py
+         ros2 launch ika_bringup spawn_ika_car.launch.py
     2. Bu scripti calistir:
          python3 scripts/gazebo_synth_dataset.py \\
              --output datasets/synth_moving_obstacle \\

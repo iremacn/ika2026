@@ -644,7 +644,7 @@ add_table(
     [
         ("İlk kurulum (bir kere)", "bash scripts/install_deps.sh"),
         ("Workspace build", "bash scripts/setup_workspace.sh"),
-        ("Gazebo simülasyon testi", "ros2 launch ika_bringup gazebo_full_test.launch.py"),
+        ("Gazebo simülasyonu", "ros2 launch ika_bringup spawn_ika_car.launch.py"),
         ("Gerçek araç - tam otonom", "ros2 launch ika_bringup robot.launch.py"),
         ("Gerçek araç - manuel mod",
          "ros2 launch ika_bringup robot.launch.py autonomous:=false enable_teleop:=true"),

@@ -2,9 +2,9 @@
 
 TEKNOFEST 2026 İnsansız Kara Aracı yarışması için geliştirilen ROS 2 Humble + Teensy 4.1 monorepo.
 
-> Güncel durum (19 Haziran 2026): KTR teslim edildi; kullanıcının bildirdiği
-> sonuç tarihi 29 Haziran. Bundan sonraki ana hedef AKV ve gerçek araç/saha
-> kanıtıdır. Eski planlardaki KTR geri sayımları tarihsel kayıttır.
+> Güncel durum (5 Temmuz 2026): KTR geçildi (sonuç 29 Haziran). Ana hedef
+> AKV (20 Temmuz) ve gerçek araç/saha kanıtıdır. Eski planlardaki KTR geri
+> sayımları tarihsel kayıttır.
 
 ## Projeyi Kim Geliştiriyor
 
@@ -68,11 +68,11 @@ Eski 6 sınıflı ADR-002 notları yalnızca tarihsel bağlamdır; yeni gelişti
 
 ## Yarışma Takvimi (Kritik)
 
-| Teslim | Tarih | Durum (2026-06-19) |
+| Teslim | Tarih | Durum (2026-07-05) |
 |---|---|---|
 | TYF | 31 Mart 2026 | Teslim edildi |
-| **KTR** | **Teslim edildi** | **Sonuç: 29 Haziran (takımın güncel bilgisi)** |
-| AKV (Araç Kanıt Videosu) | 20 Temmuz 2026 | Canlı zincir + saha testi gerekli |
+| KTR | Teslim edildi | Geçildi (sonuç 29 Haziran) |
+| **AKV (Araç Kanıt Videosu)** | **20 Temmuz 2026** | **Ana hedef — canlı zincir + saha testi gerekli** |
 | Yarışma | 30 Eylül - 4 Ekim 2026 | Şanlıurfa |
 
 AKV için en değerli kanıt: `/camera -> /detections -> /sign/command ->
@@ -87,15 +87,27 @@ git clone ... && cd ika2026
 colcon build --symlink-install
 source install/setup.bash
 
-# Jetson Orin Nano (saha)
+# Build/test container'ı (saha bringup imajı DEĞİL; models/ ve simulation/
+# mount edilmez, CMD build+test koşar)
 docker compose -f docker-compose.yml up
 
 # Tam araç bringup
 ros2 launch ika_bringup robot.launch.py autonomous:=true
 
-# Simülasyonda gerçek YOLO zinciri
-ros2 launch ika_bringup sim_with_yolo.launch.py
+# Gazebo simülasyonu (parkur mesh'i + kayar engel + ika_car_v2)
+ros2 launch ika_bringup spawn_ika_car.launch.py
+
+# Simülasyondan eğitim verisi toplama
+ros2 launch ika_bringup data_collection.launch.py
 ```
+
+> Sim notu (852bd52, 2026-06-23): eski sim_with_mock/sim_with_yolo/
+> gazebo_full_test launch'ları, ika_parkur_demo.world ve simulation/scenarios/
+> senaryoları silindi. YOLO'lu sim zincirinin eşdeğeri henüz yeniden yazılmadı.
+> f03f6fb (2026-06-24) ile araç modeli sensörlü ika_car_v2 oldu: 360° LIDAR
+> `/scan`, 3 kamera `/camera/{front,aim,rear}/image_raw` (gerçek araç topic
+> adlandırmasıyla uyumlu) — YOLO'lu zincirin yeniden kurulması için sensör
+> kaynakları artık sim'de mevcut.
 
 Detaylı adımlar: proje planı ve zincir test dokümanları.
 
@@ -110,8 +122,9 @@ Detaylı adımlar: proje planı ve zincir test dokümanları.
 - `/motor_feedback` mevcut firmware'de hız/tick/watchdog yayınlıyor; batarya voltajı henüz firmware payload'ında yok
 - Custom msg'lerin 5/6'sı üretimde kullanılmıyor; KTR'de “tam tip güvenli mesaj mimarisi” iddiası kurulmaz
 - ELRS/CRSF alıcı entegrasyonu firmware'de yok; manuel koşu saha öncesi P0'dır
-- Demo Gazebo dünyası 11 etabın yalnız 1, 5, 6, 8, 9, 10 ve 11'ini
-  basitleştirilmiş olarak içerir; “11/11 geçti” kanıtı henüz yoktur
+- Tek sim dünyası sliding_obstacle.world (teknofest_parkur_u mesh'i + kayar
+  engel + ika_car_v2); etap objeleri ve senaryolar 852bd52 ile kaldırıldı, yeni
+  sim'e taşınmadı — etap-bazlı sim kanıtı şu an üretilemez
 - KTR'deki custom RViz paneli, otomatik kamera çözünürlük düşürme ve dört
   bağımsız encoder iddiaları mevcut kod/donanım sözleşmesiyle doğrulanmamıştır
 

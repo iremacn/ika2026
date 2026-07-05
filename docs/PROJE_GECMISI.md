@@ -1,8 +1,8 @@
 # İKA 2026 — Proje Geçmişi (Sıfırdan Bugüne)
 
-> **Güncellik notu (19 Haziran 2026):** Bu belge ağırlıkla KTR öncesi
-> tarihsel anlık görüntüleri içerir. KTR teslim edilmiştir; sonuç tarihi
-> takımın güncel bilgisine göre 29 Haziran'dır. Güncel teknik gerçek ve AKV
+> **Güncellik notu (5 Temmuz 2026):** Bu belge ağırlıkla KTR öncesi
+> tarihsel anlık görüntüleri içerir. KTR 29 Haziran'da açıklanan sonuçla
+> **geçilmiştir**; sıradaki teslim AKV'dir. Güncel teknik gerçek ve AKV
 > yol haritası için `PROJE_BUTUNCUL_DENETIM_2026-06-19.md` kullanılır. Eski
 > “üç yarış koşusu” ifadeleri, yazılımın ek yarı otonom geliştirme modunu da
 > sayan eski tasarımı anlatır; güncel final formatı iki koşudur.

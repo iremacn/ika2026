@@ -28,16 +28,26 @@ watchdog_ok bayragini bekler. Daha onceki sahte `True` davranisi kaldirildi.
 
 - **Gercek arac:** Teensy bagliysa `/motor_feedback` 50 Hz akar, FSM
   `BEKLEME_IDLE`'a gecer. Akmiyorsa Teensy/USB/firmware sorununa bak.
-- **Simulasyon:** Bringup launch'lari FSM'i
-  `startup_checks_enabled:=false` ile açıkça BEKLEME_IDLE'da başlatır. Sahte
-  `/motor_feedback` yayınlanmaz.
+- **Simulasyon:** Eski sim launch'lari FSM'i `startup_checks_enabled:=false`
+  ile baslatirdi; bu launch'lar silindi (asagidaki nota bak). Sim uzerinden
+  zincir kosarken FSM'i ayni parametreyle elle baslatmak gerekir.
+
+> **Guncellik notu (2026-07-02):** `sim_with_yolo.launch.py` ve
+> `sim_with_mock.launch.py` 852bd52 ile silindi. Simulasyonda zincir kaniti
+> icin YOLO'lu sim launch'i yeniden yazilana kadar asagidaki elle akis
+> kullanilir; asil AKV kaniti zaten gercek arac kosusudur.
 
 ## Terminal 1: Sistemi Baslat
 
-Simulasyon icin:
+Simulasyon icin (elle akis — tek world: sliding_obstacle.world):
 
 ```bash
-ros2 launch ika_bringup sim_with_yolo.launch.py
+# Gazebo + parkur mesh'i + kayar engel + arac modeli
+ros2 launch ika_bringup spawn_ika_car.launch.py
+# Ayri terminallerde: perception + navigation + fsm
+ros2 launch ika_perception perception.launch.py
+ros2 launch ika_navigation navigation.launch.py
+ros2 launch ika_fsm fsm.launch.py startup_checks_enabled:=false
 ```
 
 Gercek Jetson/robot bringup icin:

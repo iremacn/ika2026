@@ -67,8 +67,8 @@ flake8 --max-line-length=120 .
 ## Launch Komutlari
 
 ```bash
-# Gazebo simulasyon (tam otonom)
-ros2 launch ika_bringup gazebo_full_test.launch.py
+# Gazebo simulasyonu (parkur mesh'i + kayar engel + arac)
+ros2 launch ika_bringup spawn_ika_car.launch.py
 
 # Gercek arac (tam otonom)
 ros2 launch ika_bringup robot.launch.py

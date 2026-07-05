@@ -1,5 +1,15 @@
 # IKA 2026 — Simülasyon Test Planı (Gazebo)
 
+> ⚠️ **GÜNCELLİK NOTU (2026-07-05):** Bu plandaki `sim_with_mock.launch.py`,
+> `ika_parkur_demo.world`, `simulation/scenarios/*.py` (koni_slalom,
+> rampa_dur_kalk, atis_sekansi, fsm_11_etap) ve ramp/cone/tabela/hedef modelleri
+> **852bd52 ile silindi**. Mevcut sim: `spawn_ika_car.launch.py` +
+> `sliding_obstacle.world` (parkur mesh'i + kayar engel + `ika_car_v2`).
+> f03f6fb (2026-06-24) ile araç modeli sensörlü v2 oldu: 360° LIDAR `/scan` +
+> 3 kamera `/camera/{front,aim,rear}/image_raw`. Bu doküman, senaryolar yeni
+> sim'e port edilene kadar **tarihsel şablon** olarak okunmalı;
+> checklist'lerdeki silinen dosya adımları koşturulamaz.
+
 > **Hedef kitle:** Yasin (simülasyon sahibi) + ekip.
 > **Amaç:** Gazebo'da neyi, neden, nasıl test edeceğimizi ve hangi makinede
 > koşturacağımızı adım adım netleştirmek; AKV (20 Temmuz) için kanıt üretmek.
