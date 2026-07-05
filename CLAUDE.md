@@ -127,6 +127,12 @@ Detaylı adımlar: proje planı ve zincir test dokümanları.
   sim'e taşınmadı — etap-bazlı sim kanıtı şu an üretilemez
 - KTR'deki custom RViz paneli, otomatik kamera çözünürlük düşürme ve dört
   bağımsız encoder iddiaları mevcut kod/donanım sözleşmesiyle doğrulanmamıştır
+- Gazebo Classic 11 arm64'te hiçbir apt deposunda yok (Ubuntu ve OSRF yalnız
+  amd64 derliyor; Classic Ocak 2025'te EOL). Sonuç: Apple Silicon Mac
+  VM'lerinde ve Jetson'da Classic sim apt ile kurulamaz; sliding_obstacle
+  plugin'i arm64'te derlenmez (`colcon build --packages-skip sliding_obstacle`).
+  Classic sim x86 Linux'ta koşulur; arm64 için gz-sim (Fortress) alternatifi
+  değerlendiriliyor
 
 ## Git Stratejisi
 
