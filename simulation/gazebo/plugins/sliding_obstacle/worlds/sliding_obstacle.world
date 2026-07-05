@@ -2,6 +2,16 @@
 <sdf version="1.6">
   <world name="sliding_obstacle_world">
 
+    <!-- GPS datum: world (0,0,0) -> bu enlem/boylama esler (Sanliurfa placeholder).
+         GPS sensoru ve navsat_transform bu referansi kullanir. -->
+    <spherical_coordinates>
+      <surface_model>EARTH_WGS84</surface_model>
+      <latitude_deg>37.1591</latitude_deg>
+      <longitude_deg>38.7969</longitude_deg>
+      <elevation>500.0</elevation>
+      <heading_deg>0</heading_deg>
+    </spherical_coordinates>
+
     <!-- Fizik motoru ayarları -->
     <physics type="ode">
       <max_step_size>0.001</max_step_size>
