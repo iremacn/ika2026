@@ -1,0 +1,293 @@
+<?xml version="1.0"?>
+<!--
+  IKA 2026 - v2 arac modeli (Gazebo Classic / ROS 2 Humble)
+
+  KTR: uzunluk 1.30 m, genislik 0.95 m, yukseklik ~0.75 m
+  Direksiyon: Skid-steer (tank donusu) - 4 bagimsiz donen tekerlek
+  Maks hiz: 3.0 m/s (KTR)
+
+  Mesh'ler Blender'dan gercek metre olcekte (scale=1) export edildi.
+  Suspansiyon GORSEL olarak chasis mesh'inde (hareketsiz; simule edilmiyor).
+
+  STL bounding-box (yeni/duzeltilmis model, dogrulandi):
+    chasis  : 1.292 x 0.943 x 0.579 m  (merkez z = +0.035, 402k ucgen)
+    tekerlek: cap 0.409 m (yaricap 0.2045), genislik 0.109 m, eksen = Y
+
+  Joint origin'leri kullanici gobek konumlarindan: joint = wheel - chasis.
+  4 teker Z birbirine ~2mm; salinim olmasin diye hepsi -0.1905'e hizalandi.
+-->
+<robot name="ika_car_v2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============ Parametreler ============ -->
+  <xacro:property name="wheel_radius" value="0.2045"/>
+  <xacro:property name="wheel_width"  value="0.109"/>
+  <xacro:property name="wheel_mass"   value="3.0"/>
+
+  <xacro:property name="chassis_mass" value="58.0"/>  <!-- toplam 70 kg: govde 58 + 4x3 -->
+  <xacro:property name="chassis_x"    value="1.292"/>
+  <xacro:property name="chassis_y"    value="0.943"/>
+  <xacro:property name="chassis_z"    value="0.579"/>
+  <xacro:property name="chassis_zoff" value="0.035"/>
+
+  <!-- ============ Tekerlek makrosu ============ -->
+  <xacro:macro name="wheel" params="name x y z">
+    <link name="${name}_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <mesh filename="model://ika_car_v2/${name}.stl"/>
+        </geometry>
+        <material name="tire_black">
+          <color rgba="0.05 0.05 0.05 1.0"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="1.5707963 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <mass value="${wheel_mass}"/>
+        <inertia ixx="0.034336" ixy="0.0" ixz="0.0"
+                 iyy="0.062730" iyz="0.0"
+                 izz="0.034336"/>
+      </inertial>
+    </link>
+
+    <joint name="${name}_joint" type="continuous">
+      <parent link="base_link"/>
+      <child  link="${name}_link"/>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="0.05" friction="0.1"/>
+    </joint>
+
+    <gazebo reference="${name}_link">
+      <!-- fdir1 = 0 1 0. Bu kurulumda fdir1 yonu ILERI/yuvarlanmaya denk
+           geliyor (deneysel): mu1 (fdir1 boyunca) = ILERI tutus -> YUKSEK,
+           patinaj yok. mu2 (dik) = YANAL -> DUSUK, donus serbest. -->
+      <mu1>1.0</mu1>
+      <mu2>0.1</mu2>
+      <fdir1>0 1 0</fdir1>
+      <kp>1000000.0</kp>
+      <kd>100.0</kd>
+      <material>Gazebo/Black</material>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- ============ Govde (base_link = chasis center-of-mass) ============ -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://ika_car_v2/chasis.stl"/>
+      </geometry>
+      <material name="body_grey">
+        <color rgba="0.4 0.45 0.5 1.0"/>
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${chassis_zoff}" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_x} ${chassis_y} ${chassis_z}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 ${chassis_zoff}" rpy="0 0 0"/>
+      <mass value="${chassis_mass}"/>
+      <!-- kutu eylemsizligi, m=58, 1.292 x 0.943 x 0.579 -->
+      <inertia ixx="5.918" ixy="0.0" ixz="0.0"
+               iyy="9.688" iyz="0.0"
+               izz="12.367"/>
+    </inertial>
+  </link>
+
+  <gazebo reference="base_link">
+    <material>Gazebo/Grey</material>
+  </gazebo>
+
+  <!-- ============ Tekerlekler (joint = gobek - chasis, Z=-0.1905) ============ -->
+  <xacro:wheel name="wheel_fl" x="0.449991"  y="0.421423"  z="-0.1905"/>
+  <xacro:wheel name="wheel_fr" x="0.448582"  y="-0.421426" z="-0.1905"/>
+  <xacro:wheel name="wheel_rl" x="-0.444317" y="0.421422"  z="-0.1905"/>
+  <xacro:wheel name="wheel_rr" x="-0.440747" y="-0.421427" z="-0.1905"/>
+
+  <!-- ============ SENSORLER ============ -->
+  <!-- Konumlar base_link'e (govde merkezi) gore. GUI'da dogrulanip ayarlanir. -->
+
+  <!-- LIDAR: ust merkez, en yuksek nokta (kameralar onunu kapatmasin) -->
+  <link name="lidar_link">
+    <visual>
+      <geometry><cylinder radius="0.05" length="0.06"/></geometry>
+      <material name="lidar_dark"><color rgba="0.1 0.1 0.1 1.0"/></material>
+    </visual>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="-0.15 0.0 0.40" rpy="0 0 0"/>  <!-- ust kare delige geri alindi -->
+  </joint>
+  <gazebo reference="lidar_link">
+    <sensor type="ray" name="lidar">
+      <pose>0 0 0 0 0 0</pose>
+      <visualize>true</visualize>
+      <update_rate>10.0</update_rate>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.15</min>
+          <max>12.0</max>
+          <resolution>0.01</resolution>
+        </range>
+      </ray>
+      <plugin name="lidar_controller" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>~/out:=scan</remapping>
+        </ros>
+        <output_type>sensor_msgs/LaserScan</output_type>
+        <frame_name>lidar_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- Kamera makrosu: link + fixed joint + gazebo camera sensor -->
+  <xacro:macro name="camera_sensor" params="name x y z yaw cam_topic">
+    <link name="${name}_link">
+      <visual>
+        <geometry><box size="0.04 0.06 0.04"/></geometry>
+        <material name="cam_blue"><color rgba="0.1 0.2 0.8 1.0"/></material>
+      </visual>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}_link"/>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 ${yaw}"/>
+    </joint>
+    <gazebo reference="${name}_link">
+      <sensor type="camera" name="${name}">
+        <visualize>false</visualize>
+        <update_rate>15.0</update_rate>
+        <camera>
+          <horizontal_fov>1.0472</horizontal_fov> <!-- 60 derece -->
+          <!-- 3 kamera icin dusuk cozunurluk -> sim akici kalsin (gerekirse yukselt) -->
+          <image><width>320</width><height>240</height><format>R8G8B8</format></image>
+          <clip><near>0.05</near><far>50.0</far></clip>
+        </camera>
+        <plugin name="${name}_controller" filename="libgazebo_ros_camera.so">
+          <ros>
+            <namespace>/</namespace>
+          </ros>
+          <camera_name>${cam_topic}</camera_name>
+          <frame_name>${name}_link</frame_name>
+        </plugin>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- On kamera: govde on yuzeyinin disinda, delik hizasina biraz yukari -->
+  <xacro:camera_sensor name="camera_front" x="0.66"  y="0.0" z="0.14" yaw="0"        cam_topic="camera/front"/>
+  <!-- Nisan kamerasi: ust, kendi yuvarlak deliginin uzerine, ileri bakar -->
+  <xacro:camera_sensor name="camera_aim"   x="0.06"  y="0.0" z="0.34" yaw="0"        cam_topic="camera/aim"/>
+  <!-- Arka kamera: govde arka yuzeyinin disinda, delik hizasina yukari (on ile ayni) -->
+  <xacro:camera_sensor name="camera_rear"  x="-0.66" y="0.0" z="0.14" yaw="3.14159"  cam_topic="camera/rear"/>
+
+  <!-- IMU: govde merkezi civari. 100 Hz, /imu/data (FSM + EKF tuketir) -->
+  <link name="imu_link">
+    <visual>
+      <geometry><box size="0.03 0.03 0.02"/></geometry>
+      <material name="imu_green"><color rgba="0.1 0.7 0.2 1.0"/></material>
+    </visual>
+  </link>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0.0 0.0 0.05" rpy="0 0 0"/>
+  </joint>
+  <gazebo reference="imu_link">
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>100.0</update_rate>
+      <visualize>false</visualize>
+      <plugin name="imu_controller" filename="libgazebo_ros_imu_sensor.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>~/out:=imu/data</remapping>
+        </ros>
+        <frame_name>imu_link</frame_name>
+        <initial_orientation_as_reference>false</initial_orientation_as_reference>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- GPS: ust-arka anten. 10 Hz, /gps/fix (NavSatFix).
+       navsat_transform + map-EKF tuketir. Datum world'de tanimli. -->
+  <link name="gps_link">
+    <visual>
+      <geometry><box size="0.04 0.04 0.02"/></geometry>
+      <material name="gps_orange"><color rgba="0.9 0.5 0.1 1.0"/></material>
+    </visual>
+  </link>
+  <joint name="gps_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="gps_link"/>
+    <origin xyz="-0.35 0.0 0.36" rpy="0 0 0"/>
+  </joint>
+  <gazebo reference="gps_link">
+    <sensor name="gps_sensor" type="gps">
+      <always_on>true</always_on>
+      <update_rate>10.0</update_rate>
+      <plugin name="gps_controller" filename="libgazebo_ros_gps_sensor.so">
+        <ros>
+          <namespace>/</namespace>
+          <remapping>~/out:=gps/fix</remapping>
+        </ros>
+        <frame_name>gps_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ============ Skid-steer surus (2 teker cifti) ============ -->
+  <gazebo>
+    <plugin name="skid_steer_drive" filename="libgazebo_ros_diff_drive.so">
+      <ros>
+        <namespace>/</namespace>
+      </ros>
+
+      <num_wheel_pairs>2</num_wheel_pairs>
+
+      <left_joint>wheel_fl_joint</left_joint>
+      <right_joint>wheel_fr_joint</right_joint>
+      <left_joint>wheel_rl_joint</left_joint>
+      <right_joint>wheel_rr_joint</right_joint>
+
+      <wheel_separation>0.843</wheel_separation>
+      <wheel_separation>0.843</wheel_separation>
+      <wheel_diameter>0.409</wheel_diameter>
+      <wheel_diameter>0.409</wheel_diameter>
+
+      <max_wheel_torque>200.0</max_wheel_torque>
+      <max_wheel_acceleration>10.0</max_wheel_acceleration>
+
+      <command_topic>cmd_vel</command_topic>
+      <publish_odom>true</publish_odom>
+      <!-- odom->base_link TF'ini EKF yayinlar (cakismasin diye burada false) -->
+      <publish_odom_tf>false</publish_odom_tf>
+      <publish_wheel_tf>true</publish_wheel_tf>
+      <odometry_topic>odom</odometry_topic>
+      <odometry_frame>odom</odometry_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <update_rate>50.0</update_rate>
+    </plugin>
+  </gazebo>
+
+</robot>

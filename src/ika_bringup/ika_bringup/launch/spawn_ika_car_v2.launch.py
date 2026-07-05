@@ -82,7 +82,7 @@ def generate_launch_description():
         gazebo_models_dir, "ika_car_v2", "ika_car_v2.urdf.xacro"
     )
     robot_description = ParameterValue(
-        Command(["xacro", " ", urdf_xacro]), value_type=str
+        Command(["xacro", " ", urdf_xacro, " enable_cameras:=", LaunchConfiguration("enable_cameras", default="true")]), value_type=str
     )
 
     robot_state_publisher = Node(
