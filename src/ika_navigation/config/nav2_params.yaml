@@ -27,7 +27,10 @@ controller_server:
 
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.5
+      # 0.5 -> 0.25: sürterek yavaslayan arac 30 sn'de 0.5 m gidemeyince Nav2
+      # "ilerlemiyor" deyip iptal ediyordu (arac durup tekrar denemiyordu).
+      # 0.25 m'lik kucuk ilerleme de "ilerleme" sayilir -> iptal gec tetiklenir.
+      required_movement_radius: 0.25
       # 10 -> 30: dik engeli yavas tirmanirken Nav2 "ilerlemiyor" deyip
       # vazgecmesin diye sabir suresi artirildi.
       movement_time_allowance: 30.0
@@ -73,7 +76,11 @@ controller_server:
         - PathAlign
         - PathDist
         - GoalDist
-      BaseObstacle.scale: 0.02
+      # BaseObstacle.scale 0.10 -> 0.20: controller duvardan kacinmayi daha da
+      # onemser. Plan ortadan gecse bile DWB duvara yakin trajektorileri
+      # cezalandirir -> arac duvar dibine sapmaz. (Cok yukseltmek arac'i
+      # engellerden asiri urkutup titretebilir; 0.20 dengeli baslangic.)
+      BaseObstacle.scale: 0.20
       PathAlign.scale: 32.0
       PathAlign.forward_point_distance: 0.1
       GoalAlign.scale: 24.0
@@ -175,10 +182,12 @@ local_costmap:
 
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 3.0
-        # 0.8 -> 0.35: koridor ~3.10 m, footprint yari 0.41; 0.8 inflation
-        # koridoru neredeyse tikiyordu (arac ileri gecemiyordu).
-        inflation_radius: 0.35
+        # 2.0 -> 1.5: global ile ayni; maliyet yavas azalir, controller (DWB)
+        # duvara yakin trajektorileri daha guclu cezalandirir.
+        cost_scaling_factor: 1.5
+        # 0.50 -> 0.65: global (0.65) ile uyumlu. Koridor 3.10-1.30 = 1.80 m
+        # serbest -> footprint 0.82 rahat gecer; DWB ortadan takip eder.
+        inflation_radius: 0.65
 
 global_costmap:
   global_costmap:
@@ -187,7 +196,11 @@ global_costmap:
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
-      robot_radius: 0.55
+      # robot_radius(0.55) daireydi: aracin 1.29 m uzunlugunu gormuyordu, bu
+      # yuzden global plan U donuslerinde duvara yapisik geciyordu (arac donerken
+      # arka kose disari tasar, dairesel model bunu bilmez). Gercek dikdortgen
+      # footprint verildi (local_costmap ile ayni) -> planlayici uzunlugu bilir.
+      footprint: "[[0.70, 0.41], [0.70, -0.41], [-0.70, -0.41], [-0.70, 0.41]]"
       resolution: 0.05
       track_unknown_space: true
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
@@ -209,7 +222,14 @@ global_costmap:
 
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 3.0
-        # 1.0 -> 0.4: robot_radius 0.55 + 1.0 = 1.55 m/duvar = koridorun tamami
-        # (3.10 m) -> ortada bos yer kalmiyordu, global plan gecemiyordu.
-        inflation_radius: 0.4
+        # cost_scaling 2.0 -> 1.5: DUSUK scaling = maliyet inflation bandi
+        # boyunca daha YAVAS azalir, duvardan uzakta bile yuksek kalir. Boylece
+        # NavFn'in "kisa yol" cazibesi (duvar dibi) yenilir; planlayici serbest
+        # dusuk-maliyet koridoruna (orta) itilir. (Yuksek scaling sezgisel gelse
+        # de tersini yapar: maliyet cabuk duser, duvar dibi ucuz gorunur.)
+        cost_scaling_factor: 1.5
+        # 0.55 -> 0.65: koridor 3.10 m. Iki duvardan 0.65 inflation = 1.30 m
+        # "pahali", ortada 3.10-1.30 = 1.80 m dusuk-maliyet koridor kalir
+        # (footprint 0.82 rahat sigar). Genis pahali bant + dusuk scaling =
+        # planlayici net biçimde ORTAYI secer, duvar dibinden gecmez.
+        inflation_radius: 0.65

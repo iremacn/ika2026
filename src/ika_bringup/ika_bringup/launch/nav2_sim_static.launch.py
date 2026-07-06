@@ -1,7 +1,11 @@
 import os
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -32,20 +36,32 @@ def generate_launch_description():
     default_map = os.path.join(ws_root, "maps", "ana_parkur.yaml")
     nav2_bringup = get_package_share_directory("nav2_bringup")
 
-    map_arg = LaunchConfiguration("map")
     use_sim = {"use_sim_time": True}
 
     # --- map_server (harita) + lifecycle ---
-    map_server = Node(
-        package="nav2_map_server", executable="map_server", name="map_server",
-        output="screen",
-        parameters=[{"yaml_filename": map_arg}, use_sim],
-    )
-    lifecycle_map = Node(
-        package="nav2_lifecycle_manager", executable="lifecycle_manager",
-        name="lifecycle_manager_map", output="screen",
-        parameters=[use_sim, {"autostart": True}, {"node_names": ["map_server"]}],
-    )
+    # NOT: nav2 map_server '~' karakterini home'a cevirmez; literal klasor
+    # adi sanar, dosyayi bulamaz ve 'unconfigured' takilir. Bu yuzden map
+    # yolunu OpaqueFunction icinde os.path.expanduser ile tam yola cevir.
+    def make_map_nodes(context):
+        map_path = os.path.expanduser(
+            LaunchConfiguration("map").perform(context)
+        )
+        map_server = Node(
+            package="nav2_map_server", executable="map_server",
+            name="map_server", output="screen",
+            parameters=[{"yaml_filename": map_path}, use_sim],
+        )
+        lifecycle_map = Node(
+            package="nav2_lifecycle_manager", executable="lifecycle_manager",
+            name="lifecycle_manager_map", output="screen",
+            parameters=[
+                use_sim, {"autostart": True},
+                {"node_names": ["map_server"]},
+            ],
+        )
+        return [map_server, lifecycle_map]
+
+    map_nodes = OpaqueFunction(function=make_map_nodes)
 
     # --- STATIK map->odom (AMCL yerine) ---
     static_map_odom = Node(
@@ -79,8 +95,7 @@ def generate_launch_description():
             DeclareLaunchArgument("mo_x", default_value="0.0"),
             DeclareLaunchArgument("mo_y", default_value="0.0"),
             DeclareLaunchArgument("mo_yaw", default_value="0.0"),
-            map_server,
-            lifecycle_map,
+            map_nodes,
             static_map_odom,
             navigation,
         ]
