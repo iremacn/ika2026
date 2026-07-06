@@ -137,7 +137,7 @@
   <joint name="lidar_joint" type="fixed">
     <parent link="base_link"/>
     <child link="lidar_link"/>
-    <origin xyz="-0.15 0.0 0.435" rpy="0 0 0"/>  <!-- yerden 830mm: base_link 0.395 + 0.435 = 0.830 (gercek arac LIDAR yuksekligi) -->
+    <origin xyz="-0.15 0.0 0.40" rpy="0 0 0"/>  <!-- yerden 795mm (base_link 0.395+0.40). 830mm bariyer tepesini (80cm) siyiriyordu; bariyeri gormek icin geri alindi. Ideal ~60-65cm (bkz. makineci notu) -->
   </joint>
   <gazebo reference="lidar_link">
     <sensor type="ray" name="lidar">
