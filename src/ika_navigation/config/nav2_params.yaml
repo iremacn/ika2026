@@ -28,7 +28,9 @@ controller_server:
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
       required_movement_radius: 0.5
-      movement_time_allowance: 10.0
+      # 10 -> 30: dik engeli yavas tirmanirken Nav2 "ilerlemiyor" deyip
+      # vazgecmesin diye sabir suresi artirildi.
+      movement_time_allowance: 30.0
 
     goal_checker:
       plugin: "nav2_controller::SimpleGoalChecker"

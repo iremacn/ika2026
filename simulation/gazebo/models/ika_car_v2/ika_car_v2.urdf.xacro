@@ -71,7 +71,10 @@
            geliyor (deneysel): mu1 (fdir1 boyunca) = ILERI tutus -> YUKSEK,
            patinaj yok. mu2 (dik) = YANAL -> DUSUK, donus serbest. -->
       <mu1>1.0</mu1>
-      <mu2>0.1</mu2>
+      <!-- mu2 0.1 -> 0.6: dik engelde (~24 deg) yanal-yon tutus dusuktu, patinaj
+           yapiyordu. 0.6 -> atan(0.6)=31 deg tirmanabilir. Tork 200 Nm yuksek
+           oldugu icin donus yine calisir. -->
+      <mu2>0.6</mu2>
       <fdir1>0 1 0</fdir1>
       <kp>1000000.0</kp>
       <kd>100.0</kd>
@@ -91,9 +94,14 @@
       </material>
     </visual>
     <collision>
-      <origin xyz="0 0 ${chassis_zoff}" rpy="0 0 0"/>
+      <!-- Kutu tabani yukseltildi: yer acikligi ~0.14 -> ~0.25 m. Onceki kutu
+           undercarriage/suspansiyona kadar iniyordu (taban -0.25) -> kucuk dik
+           engeller kutuya takiliyordu. z=0.09 merkez, 0.46 yukseklik -> taban
+           -0.14, tavan 0.32 (govde ustu; duvar carpismasi korunur). Inertial
+           origin DEGISMEDI -> agirlik merkezi ayni. -->
+      <origin xyz="0 0 0.09" rpy="0 0 0"/>
       <geometry>
-        <box size="${chassis_x} ${chassis_y} ${chassis_z}"/>
+        <box size="${chassis_x} ${chassis_y} 0.46"/>
       </geometry>
     </collision>
     <inertial>
