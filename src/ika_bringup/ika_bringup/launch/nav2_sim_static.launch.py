@@ -3,12 +3,13 @@ import os
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
+    GroupAction,
     IncludeLaunchDescription,
     OpaqueFunction,
 )
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetRemap
 from ament_index_python.packages import get_package_share_directory
 
 
@@ -78,16 +79,60 @@ def generate_launch_description():
         ],
     )
 
-    # --- Navigasyon (controller/planner/bt/...) ---
-    navigation = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(nav2_bringup, "launch", "navigation_launch.py")
-        ),
-        launch_arguments={
-            "params_file": nav2_params,
-            "use_sim_time": "true",
-        }.items(),
-    )
+    # --- Navigasyon + cmd_vel_arbiter (Faz 6) ---
+    # use_arbiter=true (varsayilan): GERCEK MIMARI. Nav2'nin son cikisi
+    # (velocity_smoother -> normalde /cmd_vel) SetRemap ile /cmd_vel/navigation'a
+    # yonlendirilir; cmd_vel_arbiter navigation/manual/safety'yi birlestirip TEK
+    # yetkili /cmd_vel'i yayinlar (diff_drive onu dinler). AKV zinciri:
+    #   Nav2 -> /cmd_vel/navigation -> arbiter -> /cmd_vel -> diff_drive
+    # SetRemap 'cmd_vel_smoothed' (velocity_smoother'in IC cikis adi) hedeflenir;
+    # global remap'ler node remap'lerinden ONCE gelir + ilk eslesen kazanir, bu
+    # yuzden yalniz CIKIS degisir, giris (cmd_vel_nav) etkilenmez.
+    #
+    # use_arbiter=false: eski davranis; Nav2 dogrudan /cmd_vel yayinlar (arbiter
+    # yok). Hata ayiklama/karsilastirma icin.
+    def make_nav_arbiter(context):
+        use_arbiter = (
+            LaunchConfiguration("use_arbiter").perform(context).lower() == "true"
+        )
+        nav_launch = IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(nav2_bringup, "launch", "navigation_launch.py")
+            ),
+            launch_arguments={
+                "params_file": nav2_params,
+                "use_sim_time": "true",
+            }.items(),
+        )
+        if not use_arbiter:
+            return [nav_launch]
+
+        # IKI global SetRemap (global remap'ler node remap'lerinden ONCE gelir,
+        # ILK eslesen kazanir):
+        #  1) cmd_vel -> cmd_vel_nav : controller ZATEN buraya yaziyordu;
+        #     behavior_server (recovery: spin/backup/wait) remap'sizdi ve
+        #     DOGRUDAN /cmd_vel'e yaziyordu (test: /cmd_vel'de 3 behavior_server
+        #     yayincisi). Bu remap ile behavior de cmd_vel_nav'a yazar ->
+        #     velocity_smoother uzerinden gecer, /cmd_vel'i artik KIRLETMEZ.
+        #  2) cmd_vel_smoothed -> /cmd_vel/navigation : smoother'in TEK cikisi.
+        # Sonuc: /cmd_vel/navigation'in tek yayincisi velocity_smoother; /cmd_vel'in
+        # tek yayincisi cmd_vel_arbiter (diyagram: "tek yetkili yayinci").
+        navigation = GroupAction([
+            SetRemap(src="cmd_vel", dst="cmd_vel_nav"),
+            SetRemap(src="cmd_vel_smoothed", dst="/cmd_vel/navigation"),
+            nav_launch,
+        ])
+        # FSM henuz yok -> allow_navigation_without_fsm=True ki arbiter Nav2
+        # komutlarini gecirsin. Faz 4'te FSM gelince bunu False yap; otonomiyi
+        # FSM (/fsm/state + /autonomy_enable) kapilar.
+        arbiter = Node(
+            package="ika_control", executable="cmd_vel_arbiter",
+            name="cmd_vel_arbiter", output="screen",
+            parameters=[use_sim, {"allow_navigation_without_fsm": True}],
+        )
+        return [navigation, arbiter]
+
+    nav_arbiter = OpaqueFunction(function=make_nav_arbiter)
 
     return LaunchDescription(
         [
@@ -95,8 +140,9 @@ def generate_launch_description():
             DeclareLaunchArgument("mo_x", default_value="0.0"),
             DeclareLaunchArgument("mo_y", default_value="0.0"),
             DeclareLaunchArgument("mo_yaw", default_value="0.0"),
+            DeclareLaunchArgument("use_arbiter", default_value="true"),
             map_nodes,
             static_map_odom,
-            navigation,
+            nav_arbiter,
         ]
     )
