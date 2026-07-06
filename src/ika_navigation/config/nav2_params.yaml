@@ -95,11 +95,21 @@ planner_server:
   ros__parameters:
     expected_planner_frequency: 5.0
     planner_plugins: ["GridBased"]
+    # NavFn'den Smac 2D'ye gecildi. NEDEN: NavFn uzun+virajli koridorlarda
+    # "Failed to create a plan from potential when a legal potential was found"
+    # hatasi veriyordu. Costmap'te geometrik yol VAR (BFS ile dogrulandi) ama
+    # NavFn'in potansiyel geri-izlemesi ~40 m'lik U parkurunda kopuyor (bilinen
+    # NavFn zayifligi). Smac 2D ayni grid'de calisir ama arama/geri-izleme cok
+    # daha saglam; uzun yollarda tam plan cikarir.
     GridBased:
-      plugin: "nav2_navfn_planner/NavfnPlanner"
+      plugin: "nav2_smac_planner/SmacPlanner2D"
       tolerance: 0.5
-      use_astar: true
       allow_unknown: true
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 3.5
+      cost_travel_multiplier: 2.0
+      use_final_approach_orientation: false
 
 behavior_server:
   ros__parameters:
@@ -184,10 +194,10 @@ local_costmap:
         plugin: "nav2_costmap_2d::InflationLayer"
         # 2.0 -> 1.5: global ile ayni; maliyet yavas azalir, controller (DWB)
         # duvara yakin trajektorileri daha guclu cezalandirir.
-        cost_scaling_factor: 1.5
-        # 0.65 -> 0.70: global (0.70) ile uyumlu. Koridor 3.10-1.40 = 1.70 m
-        # serbest -> footprint 0.82 rahat gecer; DWB ortadan takip eder.
-        inflation_radius: 0.70
+        cost_scaling_factor: 1.0
+        # 0.70 -> 0.50: global (0.50) ile uyumlu. Kor uclari tikamaz; koridor
+        # 3.10-1.00 = 2.10 m serbest -> footprint 0.82 rahat gecer.
+        inflation_radius: 0.50
 
 global_costmap:
   global_costmap:
@@ -210,7 +220,15 @@ global_costmap:
       # footprint verildi (local_costmap ile ayni) -> planlayici uzunlugu bilir.
       footprint: "[[0.70, 0.41], [0.70, -0.41], [-0.70, -0.41], [-0.70, 0.41]]"
       resolution: 0.05
-      track_unknown_space: true
+      # true -> false: KOK NEDEN. Harita %72 unknown (SLAM koridor ortalarini
+      # taramadi). track_unknown=true iken NavFn potansiyeli unknown boğazda
+      # akiyor ama geri-izleme unknown/free sinirinda kopuyordu:
+      #   "Failed to create a plan from potential when a legal potential was found"
+      # Bu yuzden arac basindayken parkur sonuna hedef verilemiyordu (yol
+      # unknown'dan geciyor). false = unknown alan FREE sayilir -> NavFn tam
+      # yolu cizer. Sim'de guvenli: duvarlar zaten haritada occupied, unknown
+      # sadece taranmamis serbest zemin.
+      track_unknown_space: false
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
 
       static_layer:
@@ -235,9 +253,10 @@ global_costmap:
         # NavFn'in "kisa yol" cazibesi (duvar dibi) yenilir; planlayici serbest
         # dusuk-maliyet koridoruna (orta) itilir. (Yuksek scaling sezgisel gelse
         # de tersini yapar: maliyet cabuk duser, duvar dibi ucuz gorunur.)
-        cost_scaling_factor: 1.5
-        # 0.65 -> 0.70: koridor 3.10 m. Iki duvardan 0.70 inflation = 1.40 m
-        # "pahali", ortada 3.10-1.40 = 1.70 m dusuk-maliyet koridor kalir
-        # (footprint 0.82 rahat sigar). Sinir daraldikca planlayici path'i
-        # daha da ORTAYA ceker (kullanici "biraz daha ortala" istedi).
-        inflation_radius: 0.70
+        cost_scaling_factor: 1.0
+        # 0.70 -> 0.50: 0.70 KOR UCLARI tikiyordu. Baslangic kolu kapali uc;
+        # uc uc duvar -> inflation uc taraftan gelince ucta serbest yer
+        # kalmiyordu, NavFn oraya hedefe plan cikaramiyordu ("Failed to create
+        # plan from potential"). 0.50: koridor 3.10-1.00 = 2.10 m serbest, kor
+        # uclarda da yer kalir. Ortalama isini dusuk cost_scaling(1.5) yapar.
+        inflation_radius: 0.50
