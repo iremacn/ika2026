@@ -133,6 +133,16 @@
       to avoid duplicate / outdated models and missing mesh warnings.
     -->
 
+    <!-- ═══ Kullanici (GUI) kamerasi ═══
+         Gazebo acildiginda kamera ANA PARKUR spawn noktasina (29.6, 21.75)
+         baksin. Onceden default kamera hep hizlanma parkuru tarafinda
+         basliyordu. Kamera aracin arka-ust tarafinda, araca ve parkur
+         ilerisine bakacak sekilde konumlandi. -->
+    <gui fullscreen="0">
+      <camera name="user_camera">
+        <pose>29.6 28.5 7.0 0 0.55 -1.5708</pose>
+      </camera>
+    </gui>
 
   </world>
 </sdf>

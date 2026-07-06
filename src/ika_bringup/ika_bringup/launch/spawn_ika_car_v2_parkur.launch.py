@@ -113,10 +113,10 @@ def generate_launch_description():
     return LaunchDescription(
         [
             DeclareLaunchArgument("world", default_value=parkur_world),
-            # Parkur baslangic noktasi (eski araba ile dogrulanmis konum)
-            DeclareLaunchArgument("spawn_x", default_value="29.429"),
-            DeclareLaunchArgument("spawn_y", default_value="22.049"),
-            DeclareLaunchArgument("spawn_z", default_value="1.55"),
+            # ANA PARKUR baslangic noktasi (kullanici ile dogrulanmis sabit konum)
+            DeclareLaunchArgument("spawn_x", default_value="29.602416"),
+            DeclareLaunchArgument("spawn_y", default_value="21.749291"),
+            DeclareLaunchArgument("spawn_z", default_value="1.494895"),
             DeclareLaunchArgument("spawn_yaw", default_value="-1.577"),
             gazebo_model_path,
             gazebo_plugin_path,

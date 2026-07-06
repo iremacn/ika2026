@@ -185,9 +185,9 @@ local_costmap:
         # 2.0 -> 1.5: global ile ayni; maliyet yavas azalir, controller (DWB)
         # duvara yakin trajektorileri daha guclu cezalandirir.
         cost_scaling_factor: 1.5
-        # 0.50 -> 0.65: global (0.65) ile uyumlu. Koridor 3.10-1.30 = 1.80 m
+        # 0.65 -> 0.70: global (0.70) ile uyumlu. Koridor 3.10-1.40 = 1.70 m
         # serbest -> footprint 0.82 rahat gecer; DWB ortadan takip eder.
-        inflation_radius: 0.65
+        inflation_radius: 0.70
 
 global_costmap:
   global_costmap:
@@ -196,6 +196,14 @@ global_costmap:
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
+      # KRITIK: rolling_window kapali statik global costmap. width/height
+      # verilmezse Nav2 default 5x5 m kullaniyordu -> costmap haritanin minik
+      # bir kosesini kapliyor, parkurun uzagina (2. U'dan ote) hedef verince
+      # "costmap disinda" deyip plan cikmiyordu. Harita ~33x33 m; 40x40 verildi
+      # ki tum parkur costmap'e girsin ve her noktaya hedef verilebilsin.
+      rolling_window: false
+      width: 40
+      height: 40
       # robot_radius(0.55) daireydi: aracin 1.29 m uzunlugunu gormuyordu, bu
       # yuzden global plan U donuslerinde duvara yapisik geciyordu (arac donerken
       # arka kose disari tasar, dairesel model bunu bilmez). Gercek dikdortgen
@@ -228,8 +236,8 @@ global_costmap:
         # dusuk-maliyet koridoruna (orta) itilir. (Yuksek scaling sezgisel gelse
         # de tersini yapar: maliyet cabuk duser, duvar dibi ucuz gorunur.)
         cost_scaling_factor: 1.5
-        # 0.55 -> 0.65: koridor 3.10 m. Iki duvardan 0.65 inflation = 1.30 m
-        # "pahali", ortada 3.10-1.30 = 1.80 m dusuk-maliyet koridor kalir
-        # (footprint 0.82 rahat sigar). Genis pahali bant + dusuk scaling =
-        # planlayici net biçimde ORTAYI secer, duvar dibinden gecmez.
-        inflation_radius: 0.65
+        # 0.65 -> 0.70: koridor 3.10 m. Iki duvardan 0.70 inflation = 1.40 m
+        # "pahali", ortada 3.10-1.40 = 1.70 m dusuk-maliyet koridor kalir
+        # (footprint 0.82 rahat sigar). Sinir daraldikca planlayici path'i
+        # daha da ORTAYA ceker (kullanici "biraz daha ortala" istedi).
+        inflation_radius: 0.70
