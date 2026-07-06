@@ -1,0 +1,6 @@
+frame_id: map
+waypoints:
+- x: -0.024
+  y: -0.113
+- x: -0.013
+  y: 38.406

@@ -28,13 +28,16 @@ class WaypointRecorder(Node):
         super().__init__("waypoint_recorder")
 
         self.declare_parameter("out_file", "")
+        self.declare_parameter("parkur", "")
         self.declare_parameter("frame_id", "map")
 
         out = self.get_parameter("out_file").get_parameter_value().string_value
+        parkur = self.get_parameter("parkur").get_parameter_value().string_value
         if not out:
-            # varsayilan: ~/Desktop/ika2026/maps/waypoints_ana_parkur.yaml
+            # parkur verildiyse maps/waypoints_<parkur>.yaml; yoksa ana_parkur.
+            name = parkur if parkur else "ana"
             out = os.path.expanduser(
-                "~/Desktop/ika2026/maps/waypoints_ana_parkur.yaml"
+                f"~/Desktop/ika2026/maps/waypoints_{name}_parkur.yaml"
             )
         self.out_file = os.path.expanduser(out)
         self.frame_id = (
