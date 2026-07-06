@@ -1,0 +1,180 @@
+"""Kaydedilen waypoint YAML'ini Nav2 FollowWaypoints action'ina gonderir.
+
+Bu, eski ika_bringup/waypoint_follower'dan FARKLIDIR: orada kendi basit
+P-kontrolcusu her noktaya duz gidiyordu (Nav2 yok -> planlama/engelden kacinma
+yok). Burada Nav2'nin `FollowWaypoints` action'i kullanilir; Nav2 her waypoint'e
+TAM planlama + ortalanmis path + engelden kacinma ile surer. Waypoint'ler
+sadece 'nereye' (gorev katmani); 'nasil' Nav2'nin isi.
+
+Yon (yaw): her waypoint icin bir sonrakine bakacak sekilde otomatik hesaplanir
+(son waypoint onceki segmentin yonunu korur). RViz'de gormek icin rota /route
+(nav_msgs/Path) olarak yayinlanir.
+
+On kosul: spawn + ekf + nav2_sim_static calisiyor olmali (Nav2 aktif).
+Kullanim:
+  ros2 run ika_bringup nav2_route_follower --ros-args -p route_file:=<yol>.yaml
+"""
+
+import math
+import os
+
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.node import Node
+
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import Path
+from nav2_msgs.action import FollowWaypoints
+
+import yaml
+
+
+def yaw_to_quat(yaw):
+    return (0.0, 0.0, math.sin(yaw / 2.0), math.cos(yaw / 2.0))
+
+
+class Nav2RouteFollower(Node):
+    def __init__(self):
+        super().__init__("nav2_route_follower")
+
+        self.declare_parameter("route_file", "")
+        self.declare_parameter("frame_id", "map")
+        self.declare_parameter("loop", False)
+
+        rf = self.get_parameter("route_file").get_parameter_value().string_value
+        if not rf:
+            rf = os.path.expanduser(
+                "~/Desktop/ika2026/maps/waypoints_ana_parkur.yaml"
+            )
+        self.route_file = os.path.expanduser(rf)
+        self.loop = self.get_parameter("loop").get_parameter_value().bool_value
+
+        self.frame_id, self.poses = self._load_route(self.route_file)
+        if not self.poses:
+            self.get_logger().error(
+                f"Waypoint bulunamadi: {self.route_file}. Once waypoint_recorder "
+                "ile rota tanimla."
+            )
+            raise SystemExit(1)
+
+        self.get_logger().info(
+            f"{len(self.poses)} waypoint yuklendi ({self.frame_id}): "
+            f"{self.route_file}"
+        )
+
+        # RViz'de rotayi goster
+        self.path_pub = self.create_publisher(Path, "/route", 1)
+        self._publish_path()
+        # path'i birkac kez yayinla (RViz gec baglanabilir)
+        self.create_timer(1.0, self._publish_path)
+
+        self._client = ActionClient(self, FollowWaypoints, "/follow_waypoints")
+        self._send_when_ready()
+
+    # ------------------------------------------------------------------
+    def _load_route(self, path):
+        with open(path) as f:
+            data = yaml.safe_load(f) or {}
+        frame = data.get("frame_id", "map")
+        raw = [(float(wp["x"]), float(wp["y"])) for wp in data.get("waypoints", [])]
+
+        poses = []
+        n = len(raw)
+        for i, (x, y) in enumerate(raw):
+            # yaw: bir sonraki noktaya bak; son nokta onceki segmenti korur
+            if i < n - 1:
+                nx, ny = raw[i + 1]
+                yaw = math.atan2(ny - y, nx - x)
+            elif n >= 2:
+                px, py = raw[i - 1]
+                yaw = math.atan2(y - py, x - px)
+            else:
+                yaw = 0.0
+            ps = PoseStamped()
+            ps.header.frame_id = frame
+            ps.pose.position.x = x
+            ps.pose.position.y = y
+            qx, qy, qz, qw = yaw_to_quat(yaw)
+            ps.pose.orientation.x = qx
+            ps.pose.orientation.y = qy
+            ps.pose.orientation.z = qz
+            ps.pose.orientation.w = qw
+            poses.append(ps)
+        return frame, poses
+
+    def _publish_path(self):
+        path = Path()
+        path.header.frame_id = self.frame_id
+        path.header.stamp = self.get_clock().now().to_msg()
+        for ps in self.poses:
+            ps.header.stamp = path.header.stamp
+            path.poses.append(ps)
+        self.path_pub.publish(path)
+
+    # ------------------------------------------------------------------
+    def _send_when_ready(self):
+        self.get_logger().info("Nav2 /follow_waypoints action server bekleniyor...")
+        if not self._client.wait_for_server(timeout_sec=15.0):
+            self.get_logger().error(
+                "/follow_waypoints action server yok. Nav2 (nav2_sim_static) "
+                "calisiyor ve aktif mi?"
+            )
+            raise SystemExit(1)
+
+        goal = FollowWaypoints.Goal()
+        goal.poses = self.poses
+        self.get_logger().info(
+            f"{len(self.poses)} waypoint Nav2'ye gonderiliyor "
+            "(her biri tam planlama + engelden kacinma ile)."
+        )
+        fut = self._client.send_goal_async(goal, feedback_callback=self._feedback)
+        fut.add_done_callback(self._goal_response)
+
+    def _goal_response(self, future):
+        handle = future.result()
+        if not handle.accepted:
+            self.get_logger().error("Nav2 hedefi reddetti.")
+            raise SystemExit(1)
+        self.get_logger().info("Nav2 rotayi kabul etti, surus basladi.")
+        handle.get_result_async().add_done_callback(self._result)
+
+    def _feedback(self, feedback_msg):
+        cur = feedback_msg.feedback.current_waypoint
+        self.get_logger().info(
+            f"-> WP[{cur}] hedefine gidiliyor "
+            f"({cur + 1}/{len(self.poses)})"
+        )
+
+    def _result(self, future):
+        result = future.result().result
+        missed = list(result.missed_waypoints)
+        if missed:
+            self.get_logger().warn(
+                f"Rota bitti. ULASILAMAYAN waypoint index'leri: {missed}"
+            )
+        else:
+            self.get_logger().info(
+                "✓ Rota tamamlandi — tum waypoint'lere ulasildi."
+            )
+        if self.loop:
+            self.get_logger().info("loop=true: rota bastan gonderiliyor.")
+            self._send_when_ready()
+        else:
+            raise SystemExit(0)
+
+
+def main():
+    rclpy.init()
+    node = Nav2RouteFollower()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, SystemExit):
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
