@@ -108,7 +108,10 @@ planner_server:
       max_iterations: 1000000
       max_on_approach_iterations: 1000
       max_planning_time: 3.5
-      cost_travel_multiplier: 2.0
+      # 2.0 -> 4.0: Smac yuksek-maliyetli (duvara yakin) hucrelerden daha guclu
+      # kacinir -> inflation gradyaninin merkez vadisini daha kararli takip
+      # eder. Genis inflation (1.55) + yuksek travel_multiplier = orta cizgi.
+      cost_travel_multiplier: 4.0
       use_final_approach_orientation: false
 
 behavior_server:
@@ -192,12 +195,18 @@ local_costmap:
 
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        # 2.0 -> 1.5: global ile ayni; maliyet yavas azalir, controller (DWB)
-        # duvara yakin trajektorileri daha guclu cezalandirir.
-        cost_scaling_factor: 1.0
-        # 0.70 -> 0.50: global (0.50) ile uyumlu. Kor uclari tikamaz; koridor
-        # 3.10-1.00 = 2.10 m serbest -> footprint 0.82 rahat gecer.
-        inflation_radius: 0.50
+        # cost_scaling 2.0: maliyet duvardan uzaklastikca yumusak azalir, tum
+        # koridor genisligine yayilan bir gradyan olusur.
+        cost_scaling_factor: 2.0
+        # 0.50 -> 1.55: KOK COZUM (kenara yapisma). Koridor 3.10 m, yari 1.55.
+        # 0.50'de ortada 2.10 m DUMDUZ sifir-maliyet vardi -> planner en kisa
+        # yolu (kenar) seciyordu. 1.55'te iki duvarin gradyani TAM ORTADA
+        # bulusur; en dusuk maliyet merkez olur -> planner ORTADAN gider.
+        # NOT: inflation_radius LETHAL alan yaratmaz (lethal = footprint 0.41 m,
+        # sabit). Sadece tercih gradyanini uzatir; koridoru daraltmaz, kor
+        # uclari tikamaz. Araç lethal banttan uzak kalir -> sahte "carpma
+        # duruşu" da biter.
+        inflation_radius: 1.55
 
 global_costmap:
   global_costmap:
@@ -248,15 +257,12 @@ global_costmap:
 
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        # cost_scaling 2.0 -> 1.5: DUSUK scaling = maliyet inflation bandi
-        # boyunca daha YAVAS azalir, duvardan uzakta bile yuksek kalir. Boylece
-        # NavFn'in "kisa yol" cazibesi (duvar dibi) yenilir; planlayici serbest
-        # dusuk-maliyet koridoruna (orta) itilir. (Yuksek scaling sezgisel gelse
-        # de tersini yapar: maliyet cabuk duser, duvar dibi ucuz gorunur.)
-        cost_scaling_factor: 1.0
-        # 0.70 -> 0.50: 0.70 KOR UCLARI tikiyordu. Baslangic kolu kapali uc;
-        # uc uc duvar -> inflation uc taraftan gelince ucta serbest yer
-        # kalmiyordu, NavFn oraya hedefe plan cikaramiyordu ("Failed to create
-        # plan from potential"). 0.50: koridor 3.10-1.00 = 2.10 m serbest, kor
-        # uclarda da yer kalir. Ortalama isini dusuk cost_scaling(1.5) yapar.
-        inflation_radius: 0.50
+        # cost_scaling 2.0: maliyet duvardan uzaklastikca yumusak azalir; tum
+        # koridor genisligine yayilan bir gradyan olusturur.
+        cost_scaling_factor: 2.0
+        # 0.50 -> 1.55: KOK COZUM (kenara yapisma). Koridor yarisi 1.55; iki
+        # duvarin gradyani tam ORTADA bulusur -> en dusuk maliyet merkez ->
+        # Smac planner ORTADAN plan cikarir. inflation_radius LETHAL alan
+        # yaratmaz (lethal=footprint 0.41m sabit), koridoru daraltmaz, kor
+        # uclari tikamaz -> onceki "plan cikmiyor" sorunu Smac + bu gradyanla yok.
+        inflation_radius: 1.55
