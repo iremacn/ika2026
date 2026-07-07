@@ -106,7 +106,7 @@ class SignReaderNode(Node):
         if class_id == "sign_stop":
             return "stop"
         if class_id == "sign_11_end":
-            return "parkur_sign:end"
+            return "parkur_sign:11_end"
         m = SIGN_RE.match(class_id)
         if m:
             n = int(m.group(1))

@@ -629,7 +629,9 @@ class FSMNode(Node):
 
         elif sign_type == "parkur_sign":
             # Parkur asama tabelasi (sartname 6.2)
-            if sign_value == "end":
+            # "11_end" = sign_11_end (etap 11 bitis, uzeri kirmizi). Eski
+            # "end" degeri de kabul (backward-compat).
+            if sign_value in ("end", "11_end"):
                 # Etap 11 bitisi (uzeri kirmizi cizgili) = yaris sonu
                 self.get_logger().info(
                     "Etap 11 bitis tabelasi algilandi — YARIS TAMAMLANDI"

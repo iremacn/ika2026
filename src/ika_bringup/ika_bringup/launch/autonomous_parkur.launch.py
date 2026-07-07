@@ -21,7 +21,11 @@ PARKUR_CONFIG = {
         "route": "waypoints_ana_parkur.yaml",
     },
     "hizlanma": {
-        "spawn": ("29.429", "22.049", "1.55", "-1.577"),
+        # Lane girisine (dibi) spawn; arac +Y yonunde (yukari) surer -> yaw=+pi/2.
+        # Onceki staging noktasi (29.429,22.049) uzaktaydi; arac elle tasininca
+        # statik lokalizasyon (map->odom identity) bozuluyordu ve hareket
+        # etmiyordu. Dogrudan lane girisine spawn = elle tasima gerekmez.
+        "spawn": ("-0.21", "-3.08", "1.49", "1.5708"),
         "map": "hizlanma_parkur.yaml",
         "route": "waypoints_hizlanma_parkur.yaml",
     },

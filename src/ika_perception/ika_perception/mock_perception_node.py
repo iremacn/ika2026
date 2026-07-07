@@ -276,7 +276,7 @@ class MockPerceptionNode(Node):
         if cls_name == "sign_stop":
             return "stop"
         if cls_name == "sign_11_end":
-            return "parkur_sign:end"
+            return "parkur_sign:11_end"
         if cls_name in SIGN_CLASSES:
             return f"parkur_sign:{int(cls_name.split('_')[1])}"
         return None

@@ -1,0 +1,23 @@
+# Mock Perception - HIZLANMA PARKURU objeleri
+#
+# Koordinatlar DUNYA (world/map) frame'inde (arac /odometry/filtered ile olculdu).
+# Hizlanma parkuru duz ~40m koridor; arac lane dibinden (y~-3) YUKARI (+Y) gider.
+#
+# Mantik: sign_11 gorulunce yuksek hiza cikilir, sign_11_end ile yavaslanir.
+# (Bu hiz-degisimi FSM+perception isidir; mock sadece tetikleyici topic'i verir.)
+#
+# sign_11     -> /sign/command "parkur_sign:11"  (hizlan)
+# sign_11_end -> /sign/command "parkur_sign:end" (yavasla / etap sonu)
+#
+# sign_11 lane girisinde (y~-2.2, hizlan); sign_11_end ~30m sonra (y~28.6,
+# yavasla). Sprint mesafesi ~30m -> FSM sprint_distance_m=30 ile uyumlu.
+# radius 2.0: tabelalar ~31m arali, cakisma yok.
+#
+# NOT (gercek YOLO icin uyari): hizlanma lane'i y~0-3 civarinda ANA PARKUR'a
+# yakin geciyor. Gercek front-kamera YOLO orada ana parkur tabelalarini yanlis
+# gorebilir -> Faz 3'te uzamsal/mesafe filtresi gerekebilir. Mock'ta bu sorun
+# yok (sadece bu YAML'daki objeler tetikler); dogru konumlandirma yeterli.
+
+objects:
+  - {type: sign_11,     x: -0.30, y: -2.21, radius: 2.0}
+  - {type: sign_11_end, x: -0.09, y: 28.64, radius: 2.0}
