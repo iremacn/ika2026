@@ -41,6 +41,7 @@ def _setup(context, *args, **kwargs):
     parkur = LaunchConfiguration("parkur").perform(context)
     run_route = LaunchConfiguration("run_route").perform(context).lower() == "true"
     run_rviz = LaunchConfiguration("run_rviz").perform(context).lower() == "true"
+    run_fsm = LaunchConfiguration("run_fsm").perform(context).lower() == "true"
 
     if parkur not in PARKUR_CONFIG:
         raise RuntimeError(
@@ -69,11 +70,16 @@ def _setup(context, *args, **kwargs):
     )
 
     # --- Nav2 (statik lokalizasyon, parkura gore harita) ---
+    # run_fsm=true -> arbiter allow_navigation_without_fsm=false; otonomiyi FSM
+    # (/fsm/state) yetkilendirir. run_fsm=false -> arbiter Nav2'yi dogrudan gecirir.
     nav2 = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(launch_dir, "nav2_sim_static.launch.py")
         ),
-        launch_arguments={"map": map_path}.items(),
+        launch_arguments={
+            "map": map_path,
+            "allow_nav_without_fsm": "false" if run_fsm else "true",
+        }.items(),
     )
 
     actions = [spawn, ekf, nav2]
@@ -102,6 +108,50 @@ def _setup(context, *args, **kwargs):
         )
         actions.append(TimerAction(period=25.0, actions=[route]))
 
+    if run_fsm:
+        # mock_perception: FSM /sign/command + /detections + /mock/target_detected
+        # tuketir. Parkura gore obje dosyasi.
+        mock_path = os.path.join(
+            ws_root, "src", "ika_perception", "config",
+            f"mock_objects_{parkur}_parkur.yaml",
+        )
+        mock = Node(
+            package="ika_perception", executable="mock_perception",
+            name="mock_perception", output="screen",
+            parameters=[{"objects_yaml": mock_path, "use_sim_time": True}],
+        )
+        # FSM + otonom mod tetigi (startup_checks_enabled=false icerde).
+        fsm = IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(launch_dir, "fsm_sim.launch.py")
+            ),
+        )
+        # Hareketli engel (kayar kutu) LIDAR tracker -> /perception/moving_
+        # obstacle/detected -> FSM ENGEL_ALGILAMA (dur/bekle). Kutu LIDAR
+        # yuksekliginde + genislik ~0.8-1.2m + hiz 0.1-0.5 m/s olmali.
+        # max_range_m 12 -> 2.0: tracker engeli sadece YAKINDA (2.0m) rapor
+        # etsin. Boylece arac engele yaklasabildigi kadar yaklasip (Nav2 surer)
+        # ancak yakininda durur; engel gecince hemen ilerler ("engelin dibinde
+        # bekle"). base_link'ten 2.0m -> aracin onu ~1.3m'de durur (yakin+guvenli).
+        # 12m'de cok uzakta, 2.5m'de biraz uzakta duruyordu.
+        tracker = Node(
+            package="ika_perception", executable="moving_obstacle_tracker",
+            name="moving_obstacle_tracker", output="screen",
+            parameters=[{"use_sim_time": True}, {"max_range_m": 2.0}],
+        )
+        # Sahte atis yaniti: FSM ATIS_MODU'da /shoot/status COMPLETED bekler;
+        # sim'de gercek shooting node yok -> 2sn sonra COMPLETED (30sn timeout
+        # beklemeden devam).
+        mock_shoot = Node(
+            package="ika_bringup", executable="mock_shoot", name="mock_shoot",
+            output="screen", parameters=[{"use_sim_time": True}],
+        )
+        # Odom/sim hazir olsun diye 15 sn gecikme (spawn 12 sn + ekf sonrasi).
+        # FSM SERIT_TAKIP'e girip arbiter'i yetkilendirsin, sonra route (25 sn).
+        actions.append(
+            TimerAction(period=15.0, actions=[mock, fsm, tracker, mock_shoot])
+        )
+
     return actions
 
 
@@ -115,12 +165,15 @@ def generate_launch_description():
       # Tam otonom rota surusu (kaydedilmis waypoint'lerle):
       ros2 launch ika_bringup autonomous_parkur.launch.py parkur:=ana run_route:=true
 
-      # Hiz parkuru:
-      ros2 launch ika_bringup autonomous_parkur.launch.py parkur:=hizlanma run_route:=true
+      # TAM otonom + FSM (mock perception + arbiter FSM-gated):
+      ros2 launch ika_bringup autonomous_parkur.launch.py parkur:=ana run_route:=true run_fsm:=true
 
     parkur     : ana | hizlanma  (spawn + harita + rota otomatik secilir)
     run_route  : true ise kaydedilmis rotayi Nav2 FollowWaypoints ile surer
     run_rviz   : rviz2'yi ika_nav.rviz config'i ile acar (varsayilan true)
+    run_fsm    : true ise FSM + mock_perception calisir; arbiter otonomiyi FSM'e
+                 baglar (allow_navigation_without_fsm=false). FSM SERIT_TAKIP'e
+                 girince Nav2 gecer; tabela/atis/rampa/yaris-sonu FSM'de islenir.
 
     Rota dosyasi yoksa once waypoint_recorder ile kaydet:
       ros2 run ika_bringup waypoint_recorder -p out_file:=<maps>/waypoints_<parkur>.yaml
@@ -130,6 +183,7 @@ def generate_launch_description():
             DeclareLaunchArgument("parkur", default_value="ana"),
             DeclareLaunchArgument("run_route", default_value="false"),
             DeclareLaunchArgument("run_rviz", default_value="true"),
+            DeclareLaunchArgument("run_fsm", default_value="false"),
             OpaqueFunction(function=_setup),
         ]
     )

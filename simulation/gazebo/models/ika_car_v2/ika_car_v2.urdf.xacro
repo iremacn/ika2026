@@ -162,7 +162,10 @@
       <plugin name="lidar_controller" filename="libgazebo_ros_ray_sensor.so">
         <ros>
           <namespace>/</namespace>
-          <remapping>~/out:=scan</remapping>
+          <!-- LIDAR ham cikisi /scan_raw; scan_pitch_gate node'u IMU pitch'e
+               gore filtreleyip /scan yayinlar (egik LIDAR zemin-halka
+               artefaktini bastirir). Nav2/SLAM/tracker /scan kullanir. -->
+          <remapping>~/out:=scan_raw</remapping>
         </ros>
         <output_type>sensor_msgs/LaserScan</output_type>
         <frame_name>lidar_link</frame_name>

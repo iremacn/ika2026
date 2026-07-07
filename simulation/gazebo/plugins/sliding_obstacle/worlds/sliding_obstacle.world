@@ -123,7 +123,10 @@
     <include>
       <uri>model://sliding_box</uri>
       <name>kayar_engel</name>
-      <pose>17.727724 19.181866 1.450044 0 0 -1.580955</pose>
+      <!-- z 1.450044 -> 1.500874: kutu LIDAR duzlemine (yerden 795mm, dunya
+           z~1.895) ulassin diye biraz yukari. collision boyu 0.8m ile birlikte
+           kutu zemin (1.10) ile 1.90 arasi -> LIDAR keser, tracker gorur. -->
+      <pose>17.727724 19.181866 1.500874 0 0 -1.580955</pose>
     </include>
 
     <!-- ═══ IKA Car ═══ -->

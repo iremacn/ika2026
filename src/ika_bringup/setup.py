@@ -25,6 +25,8 @@ setup(
             "waypoint_follower = ika_bringup.waypoint_follower:main",
             "waypoint_recorder = ika_bringup.waypoint_recorder:main",
             "nav2_route_follower = ika_bringup.nav2_route_follower:main",
+            "mock_shoot = ika_bringup.mock_shoot:main",
+            "scan_pitch_gate = ika_bringup.scan_pitch_gate:main",
             "image_capture = ika_bringup.image_capture:main",
         ],
     },

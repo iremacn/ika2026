@@ -13,13 +13,20 @@ setup(
         ("share/" + package_name + "/launch", glob("launch/*.py")),
         ("share/" + package_name + "/config", glob("config/*.yaml")),
     ],
+    # NOT: ultralytics + opencv-python install_requires'tan CIKARILDI (runtime
+    # import ediliyor, sistemde kurulu). Sebebi: kurulu opencv-python kendi
+    # metadata'sinda numpy>=2 istiyor; sistemde numpy 1.26.4 var. pkg_resources
+    # entry-point yuklerken (ros2 run) TUM ika_perception baglantilarini dogrular
+    # ve bu transitif catisma HER node'u (opencv kullanmayan tracker dahil)
+    # ContextualVersionConflict ile cokertiyordu. Bunlari listeden cikarmak
+    # dogrulamayi atlatir; cv2/ultralytics yine calisma aninda import edilir.
     install_requires=[
         "setuptools",
-        "ultralytics>=8.0.0",     # YOLOv8 - yolo_detector_node
-        "opencv-python>=4.5.0",   # cv2 - lane_detector, sign_reader
         "numpy>=1.21.0",
         "PyYAML>=5.4",
-        "scikit-learn>=1.0.0",    # DBSCAN - moving_obstacle_tracker (ADR-003)
+        # DBSCAN - moving_obstacle_tracker (ADR-003). 0.23+ yeterli; sistemde
+        # 0.23.2 kurulu, >=1.0.0 sarti da ayni sekilde cokertiyordu.
+        "scikit-learn>=0.23",
     ],
     zip_safe=True,
     maintainer="hikmet",

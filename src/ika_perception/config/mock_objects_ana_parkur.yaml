@@ -36,12 +36,14 @@ objects:
   - {type: sign_10,   x: 9.97,  y: 7.28,  radius: 1.2}
   - {type: sign_stop, x: 9.98,  y: 5.79,  radius: 1.2}
 
-  # ===== Atis hedefi — MOCK TETIGI sign_09/sign_10 ARASINA =====
-  # Arac atisi 9-10 arasindaki duzlukte DURARAK yapacak. Mock oldugu icin
-  # tetigi tam o noktaya koyuyoruz (konum: 9-10 arasi arac pozu 10.09, 7.88),
-  # radius KUCUK (1.2, komsu tabelalar gibi) -> /mock/target_detected TAM o
-  # duzlukte, kisa/lokalize bir pulse olarak duser (erken+surekli DEGIL).
-  # NOT: Gercek hedef TAHTASI (10.13, -2.73)'te (4 kutu ile olculdu). Gercek
-  # YOLO onu uzaktan gorur; mock ise atis davranisini dogru yerde tetiklemek
-  # icin tetigi atis noktasina koyar. Sinyaller: /mock/target_detected + /detections.
-  - {type: target,    x: 10.09, y: 7.88,  radius: 1.2}
+  # ===== Atis hedefi — MOCK TETIGI sign_09/sign_10 duzlugune =====
+  # Arac atisi 9-10 arasi DUZLUKTE DURARAK yapar. Konum 4-kutu isaretinden
+  # (10.38, 7.82). RADIUS 0.6 (kucuk, bilincli): radius 1.2 iken tetik front
+  # y~8.96'da (sign_09'dan ONCE) geliyordu -> arac duzluge cikmadan, arka
+  # tekerlekler yukarda atis moduna giriyordu. r=0.6 -> tetik front y~8.28
+  # (sign_09'u GECMIS, duzlukte); arac frenleyip biraz daha ilerledigi icin
+  # tam duzluge oturur. Cok kucuk yapmak (r<0.5) tespit penceresini daraltip
+  # hizli gecen araci kacirabilir. Sinyaller: /mock/target_detected + /detections.
+  # NOT: gercek hedef TAHTASI (10.13, -2.73); YOLO onu uzaktan gorur, mock ise
+  # atis davranisini dogru yere tetiklemek icin tetigi atis noktasina koyar.
+  - {type: target,    x: 10.38, y: 7.82,  radius: 0.6}

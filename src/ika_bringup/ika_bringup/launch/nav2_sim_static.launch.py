@@ -122,13 +122,18 @@ def generate_launch_description():
             SetRemap(src="cmd_vel_smoothed", dst="/cmd_vel/navigation"),
             nav_launch,
         ])
-        # FSM henuz yok -> allow_navigation_without_fsm=True ki arbiter Nav2
-        # komutlarini gecirsin. Faz 4'te FSM gelince bunu False yap; otonomiyi
-        # FSM (/fsm/state + /autonomy_enable) kapilar.
+        # allow_navigation_without_fsm: FSM YOKSA True (arbiter Nav2'yi gecirir).
+        # FSM VARSA False -> otonomiyi FSM (/fsm/state) yetkilendirir. Deger
+        # 'allow_nav_without_fsm' argumaniyla disaridan ayarlanir (autonomous_
+        # parkur run_fsm:=true -> false gonderir).
+        allow_nav = (
+            LaunchConfiguration("allow_nav_without_fsm").perform(context).lower()
+            == "true"
+        )
         arbiter = Node(
             package="ika_control", executable="cmd_vel_arbiter",
             name="cmd_vel_arbiter", output="screen",
-            parameters=[use_sim, {"allow_navigation_without_fsm": True}],
+            parameters=[use_sim, {"allow_navigation_without_fsm": allow_nav}],
         )
         return [navigation, arbiter]
 
@@ -141,6 +146,7 @@ def generate_launch_description():
             DeclareLaunchArgument("mo_y", default_value="0.0"),
             DeclareLaunchArgument("mo_yaw", default_value="0.0"),
             DeclareLaunchArgument("use_arbiter", default_value="true"),
+            DeclareLaunchArgument("allow_nav_without_fsm", default_value="true"),
             map_nodes,
             static_map_odom,
             nav_arbiter,

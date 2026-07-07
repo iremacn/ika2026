@@ -110,6 +110,15 @@ def generate_launch_description():
         ],
     )
 
+    # LIDAR ham cikisi /scan_raw -> IMU pitch filtresi -> /scan. Arac egilince
+    # (dik engel/rampa) zemin-halka artefaktini bastirir. /scan'i BU node urettigi
+    # icin daima calismali; spawn ile birlikte baslar.
+    scan_gate = Node(
+        package="ika_bringup", executable="scan_pitch_gate",
+        name="scan_pitch_gate", output="screen",
+        parameters=[{"use_sim_time": True}, {"pitch_threshold_deg": 7.0}],
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument("world", default_value=parkur_world),
@@ -125,6 +134,6 @@ def generate_launch_description():
             robot_state_publisher,
             # Gazebo agir mesh'leri yuklemeden spawn edilirse eklentiler
             # (LIDAR/odom/kamera) bozuk baslar -> 12 sn bekle, sonra spawn et.
-            TimerAction(period=12.0, actions=[spawn_car]),
+            TimerAction(period=12.0, actions=[spawn_car, scan_gate]),
         ]
     )
