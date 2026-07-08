@@ -176,6 +176,29 @@ def test_yolo_detector():
     check("OBSTACLE_CLASSES = {cone, barrier, slider}",
           yd.OBSTACLE_CLASSES == {"cone", "barrier", "slider"})
 
+    # Ensemble hakemligi: tabela kutusuyla ortusen cone/barrier elenir
+    # (gercek foto testi 2026-07-08: tabela -> Cone 0.88 + barrier 0.79 FP).
+    sign = ("sign_08", 0.97, 100.0, 100.0, 300.0, 300.0)
+    cone_on_sign = ("cone", 0.88, 110.0, 110.0, 290.0, 290.0)
+    barrier_on_sign = ("barrier", 0.79, 90.0, 95.0, 310.0, 305.0)
+    cone_far = ("cone", 0.85, 500.0, 100.0, 600.0, 250.0)
+    slider_on_sign = ("slider", 0.8, 110.0, 110.0, 290.0, 290.0)
+    out = yd._suppress_sign_overlaps(
+        [sign, cone_on_sign, barrier_on_sign, cone_far, slider_on_sign])
+    check("tabela üstü cone/barrier FP elenir",
+          cone_on_sign not in out and barrier_on_sign not in out)
+    check("tabela tespiti korunur", sign in out)
+    check("uzaktaki gerçek cone korunur", cone_far in out)
+    check("slider tabelayla örtüşse de elenmez (fiziksel engel)",
+          slider_on_sign in out)
+    check("tabela yoksa hiçbir şey elenmez",
+          yd._suppress_sign_overlaps([cone_on_sign, cone_far])
+          == [cone_on_sign, cone_far])
+    check("_overlap_ratio tam kapsama = 1.0",
+          yd._overlap_ratio((110, 110, 290, 290), (100, 100, 300, 300)) == 1.0)
+    check("_overlap_ratio ayrık = 0.0",
+          yd._overlap_ratio((500, 100, 600, 250), (100, 100, 300, 300)) == 0.0)
+
 
 # ---------------------------------------------------------------------------
 def test_sign_reader():

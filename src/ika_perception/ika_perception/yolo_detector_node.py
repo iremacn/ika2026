@@ -95,6 +95,52 @@ def _normalize_class_name(name: str) -> str:
     return name.strip().lower()
 
 
+# Ensemble hakemligi: tek-sinif uzman modeller (cone/barrier) kirmizi
+# cerceveli etap tabelalarinda YUKSEK guvenli sahte pozitif uretiyor
+# (2026-07-08 gercek foto testi: etap tabelasi -> 'Cone' 0.88-0.90 +
+# 'barrier' 0.79-0.82; best-3 ayni kutuda tabelayi 0.94-0.99 ile gordu).
+# Tabela fiziksel engel degildir: ortusme varsa tabela/hedef kazanir,
+# engel tespiti costmap'e ve FSM'e gitmez. Gercek duba/bariyer tabela
+# kutusuyla ortusmeyecegi icin etkilenmez.
+SUPPRESSOR_CLASSES = frozenset(
+    c for c in CLASS_NAMES if c.startswith("sign_")
+) | {"target"}
+SUPPRESSIBLE_CLASSES = frozenset({"cone", "barrier"})
+
+
+def _overlap_ratio(box, ref_box):
+    """box'un ref_box ile kesisen alaninin box alanina orani (0..1)."""
+    ix1 = max(box[0], ref_box[0])
+    iy1 = max(box[1], ref_box[1])
+    ix2 = min(box[2], ref_box[2])
+    iy2 = min(box[3], ref_box[3])
+    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+    area = max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+    if area <= 0.0:
+        return 0.0
+    return inter / area
+
+
+def _suppress_sign_overlaps(detections, overlap_thresh=0.5):
+    """Tabela/hedef kutusuyla ortusen cone/barrier tespitlerini ele.
+
+    detections: [(cls_name, conf, x1, y1, x2, y2), ...]
+    Kural: cone/barrier kutusunun alaninin >= overlap_thresh'i bir
+    tabela/target kutusunun icindeyse sahte pozitif sayilir ve elenir.
+    """
+    suppressors = [d for d in detections if d[0] in SUPPRESSOR_CLASSES]
+    if not suppressors:
+        return detections
+    kept = []
+    for det in detections:
+        if det[0] in SUPPRESSIBLE_CLASSES and any(
+                _overlap_ratio(det[2:6], s[2:6]) >= overlap_thresh
+                for s in suppressors):
+            continue
+        kept.append(det)
+    return kept
+
+
 class YoloDetectorNode(Node):
     def __init__(self):
         super().__init__("yolo_detector")
@@ -273,6 +319,9 @@ class YoloDetectorNode(Node):
 
         last_result = None  # gorsellestirme icin son modelin plot()'u
 
+        # 1. faz: tum modellerin tespitlerini topla (yayinlamadan once
+        # ensemble hakemligi uygulanacak).
+        raw_detections = []
         for model, id_map, _path in self._models:
             results = model.predict(
                 cv_image, conf=self.conf_thresh, verbose=False, imgsz=640
@@ -291,30 +340,40 @@ class YoloDetectorNode(Node):
                     continue
                 cls_name = id_map[local_cls_id]
                 conf = float(box.conf[0])
-                x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
+                x1, y1, x2, y2 = (float(v) for v in box.xyxy[0].cpu().numpy())
+                raw_detections.append((cls_name, conf, x1, y1, x2, y2))
 
-                if detections_array is not None:
-                    det = Detection2D()
-                    det.header = msg.header
-                    det.bbox.center.position.x = float((x1 + x2) / 2.0)
-                    det.bbox.center.position.y = float((y1 + y2) / 2.0)
-                    det.bbox.size_x = float(x2 - x1)
-                    det.bbox.size_y = float(y2 - y1)
-                    hyp = ObjectHypothesisWithPose()
-                    hyp.hypothesis.class_id = cls_name
-                    hyp.hypothesis.score = conf
-                    det.results.append(hyp)
-                    detections_array.detections.append(det)
+        # 2. faz: tabela/hedef kutusuyla ortusen cone/barrier sahte
+        # pozitiflerini ele (bkz. _suppress_sign_overlaps docstring'i).
+        filtered = _suppress_sign_overlaps(raw_detections)
+        dropped = len(raw_detections) - len(filtered)
+        if dropped:
+            self.get_logger().debug(
+                f"Tabela ortusmesi: {dropped} cone/barrier tespiti elendi")
 
-                if cls_name in OBSTACLE_CLASSES:
-                    cx = (x1 + x2) / 2.0
-                    cy = (y1 + y2) / 2.0
-                    bbox_w = x2 - x1
-                    depth = max(1.0, self.obstacle_depth * (100.0 / max(bbox_w, 1.0)))
-                    depth = min(depth, 15.0)
-                    px = (cx - w / 2.0) / fx * depth
-                    py = (cy - h / 2.0) / fx * depth
-                    obstacle_points.append((depth, -px, -py))
+        for cls_name, conf, x1, y1, x2, y2 in filtered:
+            if detections_array is not None:
+                det = Detection2D()
+                det.header = msg.header
+                det.bbox.center.position.x = float((x1 + x2) / 2.0)
+                det.bbox.center.position.y = float((y1 + y2) / 2.0)
+                det.bbox.size_x = float(x2 - x1)
+                det.bbox.size_y = float(y2 - y1)
+                hyp = ObjectHypothesisWithPose()
+                hyp.hypothesis.class_id = cls_name
+                hyp.hypothesis.score = conf
+                det.results.append(hyp)
+                detections_array.detections.append(det)
+
+            if cls_name in OBSTACLE_CLASSES:
+                cx = (x1 + x2) / 2.0
+                cy = (y1 + y2) / 2.0
+                bbox_w = x2 - x1
+                depth = max(1.0, self.obstacle_depth * (100.0 / max(bbox_w, 1.0)))
+                depth = min(depth, 15.0)
+                px = (cx - w / 2.0) / fx * depth
+                py = (cy - h / 2.0) / fx * depth
+                obstacle_points.append((depth, -px, -py))
 
         if detections_array is not None:
             self.detections_pub.publish(detections_array)
