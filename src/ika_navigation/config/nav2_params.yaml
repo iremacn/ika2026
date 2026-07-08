@@ -154,6 +154,11 @@ local_costmap:
           clearing: true
           marking: true
           data_type: "LaserScan"
+          # scan_pitch_gate egik-arac bastirmasi tum menzilleri +inf yapar;
+          # inf_is_valid olmadan bu isinlar YOK SAYILIR ve zemin-halka
+          # artefakti costmap'te asili kalirdi. true -> inf, raytrace_max_range
+          # boyunca temizleyen "bos" olcum sayilir.
+          inf_is_valid: true
           raytrace_max_range: 10.0
           raytrace_min_range: 0.3
           obstacle_max_range: 8.0
@@ -254,6 +259,9 @@ global_costmap:
           clearing: true
           marking: true
           data_type: "LaserScan"
+          # local_costmap ile ayni gerekce: scan_pitch_gate inf bastirmasi
+          # temizleyen olcum sayilsin.
+          inf_is_valid: true
 
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
