@@ -67,6 +67,11 @@ jobs:
             ros-humble-rplidar-ros \
             ros-humble-gazebo-ros-pkgs
           pip3 install pyyaml transforms3d ultralytics
+          # ultralytics bagimliliklari setuptools'u en gunceline yukseltiyor;
+          # container'daki eski 'packaging' ile cakisip TUM ament_python
+          # build'lerini kiriyor (canonicalize_version TypeError, run 28968540806).
+          # Humble'in onerilen pini en son kurulur ki hicbir sey ezmesin:
+          pip3 install "setuptools==58.2.0"
 
       - name: Source ROS 2 & rosdep install
         shell: bash
