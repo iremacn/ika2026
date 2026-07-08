@@ -42,6 +42,7 @@ def _setup(context, *args, **kwargs):
     run_route = LaunchConfiguration("run_route").perform(context).lower() == "true"
     run_rviz = LaunchConfiguration("run_rviz").perform(context).lower() == "true"
     run_fsm = LaunchConfiguration("run_fsm").perform(context).lower() == "true"
+    run_yolo = LaunchConfiguration("run_yolo").perform(context).lower() == "true"
 
     if parkur not in PARKUR_CONFIG:
         raise RuntimeError(
@@ -152,6 +153,43 @@ def _setup(context, *args, **kwargs):
             TimerAction(period=15.0, actions=[mock, fsm, tracker, mock_shoot])
         )
 
+    if run_yolo:
+        # YOLO PIPELINE SMOKE (gozlem kanali): gercek yolo_detector sim
+        # kamerasinda kosar. Amac DOGRULUK degil ENTEGRASYON kaniti: model
+        # yukleme (SINIF UYUMSUZLUGU logu), /detections_yolo Hz, kare yuku.
+        # Ciktilar '_yolo' son ekine remap edilir ki mock'un FSM'e giden
+        # /detections'i ve costmap'in obstacle_cloud'u KIRLENMESIN (sim
+        # goruntusunde yanlis pozitif riski). device=cpu: sim makinesinde
+        # CUDA sarti olmasin.
+        yolo_models = [
+            os.path.join(ws_root, "models", "cone_best.pt") + ":cone",
+            os.path.join(ws_root, "models", "barrier_best.pt") + ":barrier",
+            os.path.join(ws_root, "models", "best-3.pt")
+            + ":sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,sign_07,"
+            + "sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,"
+            + "slider,target",
+        ]
+        yolo_smoke = Node(
+            package="ika_perception", executable="yolo_detector",
+            name="yolo_pipeline_smoke", output="screen",
+            parameters=[{
+                "use_sim_time": True,
+                "models": yolo_models,
+                "device": "cpu",
+                "input_topic": "/camera/front/image_raw",
+            }],
+            remappings=[
+                ("/detections", "/detections_yolo"),
+                ("/perception/obstacle_cloud",
+                 "/perception/obstacle_cloud_yolo"),
+                ("/perception/obstacle_points",
+                 "/perception/obstacle_points_yolo"),
+                ("/perception/detection_image",
+                 "/perception/detection_image_yolo"),
+            ],
+        )
+        actions.append(TimerAction(period=15.0, actions=[yolo_smoke]))
+
     return actions
 
 
@@ -174,6 +212,9 @@ def generate_launch_description():
     run_fsm    : true ise FSM + mock_perception calisir; arbiter otonomiyi FSM'e
                  baglar (allow_navigation_without_fsm=false). FSM SERIT_TAKIP'e
                  girince Nav2 gecer; tabela/atis/rampa/yaris-sonu FSM'de islenir.
+    run_yolo   : true ise GERCEK yolo_detector sim kamerasinda gozlem kanali
+                 olarak kosar (/detections_yolo, cpu). Dogruluk degil pipeline
+                 entegrasyonu kaniti: 'ros2 topic hz /detections_yolo' + log.
 
     Rota dosyasi yoksa once waypoint_recorder ile kaydet:
       ros2 run ika_bringup waypoint_recorder -p out_file:=<maps>/waypoints_<parkur>.yaml
@@ -184,6 +225,7 @@ def generate_launch_description():
             DeclareLaunchArgument("run_route", default_value="false"),
             DeclareLaunchArgument("run_rviz", default_value="true"),
             DeclareLaunchArgument("run_fsm", default_value="false"),
+            DeclareLaunchArgument("run_yolo", default_value="false"),
             OpaqueFunction(function=_setup),
         ]
     )
