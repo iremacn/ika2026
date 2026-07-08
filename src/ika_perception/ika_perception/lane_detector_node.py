@@ -115,9 +115,12 @@ class LaneDetectorNode(Node):
         wall_depth = self.get_parameter("wall_depth_m").value
 
         if lines is not None:
-            for line in lines:
-                x1, y1, x2, y2 = line[0]
-
+            # OpenCV surumune gore cikti (N,1,4) ya da (N,4) gelir; tek
+            # bicime indirge. Eski kod `line[0]` unpack'liyordu — (N,4)
+            # donen surumlerde scalar gelir ve TypeError ile node cokerdi
+            # (CI run 28969296873'te test yakaladi).
+            lines = lines.reshape(-1, 4)
+            for x1, y1, x2, y2 in lines:
                 # Cizgi noktalarini 3D'ye donustur (sanal duvar)
                 for px, py in [(x1, y1), (x2, y2)]:
                     # Normalize piksel -> kamera frame'de x offset
@@ -130,8 +133,7 @@ class LaneDetectorNode(Node):
             # Debug goruntu
             if self.publish_debug:
                 debug = roi.copy()
-                for line in lines:
-                    x1, y1, x2, y2 = line[0]
+                for x1, y1, x2, y2 in lines:
                     cv2.line(debug, (x1, y1), (x2, y2), (0, 255, 0), 2)
                 debug_msg = self.bridge.cv2_to_imgmsg(debug, "bgr8")
                 debug_msg.header = msg.header

@@ -138,9 +138,11 @@ class TestHoughLinesP:
             edges, rho=1, theta=np.pi / 180,
             threshold=50, minLineLength=50, maxLineGap=100,
         )
-        # Each line is [[x1, y1, x2, y2]]
-        assert lines.shape[1] == 1
-        assert lines.shape[2] == 4
+        # OpenCV surumune gore (N,1,4) veya (N,4) doner; node reshape(-1,4)
+        # ile normalize eder. Sozlesme: satir basina 4 deger (x1,y1,x2,y2).
+        flat = lines.reshape(-1, 4)
+        assert flat.shape[1] == 4
+        assert len(flat) >= 1
 
     def test_detects_vertical_line(self):
         img = np.zeros((400, 200), dtype=np.uint8)
