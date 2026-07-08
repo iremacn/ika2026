@@ -5,7 +5,9 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop]
+    # main dahil: ekip dogrudan main'e push ediyor; yalniz develop
+    # tetiklenince CI fiilen hic kosmuyordu.
+    branches: [develop, main]
 
 jobs:
   lint:
@@ -29,6 +31,12 @@ jobs:
         run: |
           flake8 --max-line-length=120 --extend-ignore=E501,W503 \
             --exclude=build,install,log,__pycache__ .
+
+      - name: Offline smoke test
+        run: |
+          pip install pyyaml
+          python3 scripts/smoke_test_offline.py
+          python3 -m compileall -q src scripts datasets
 
   build-test:
     name: ROS 2 Build & Test

@@ -60,6 +60,10 @@ datasets/raw/
 .DS_Store
 Thumbs.db
 
+# Gecici calisma dosyalari (repo kokune yanlislikla commit'lenmesin)
+nohup.out
+*.bak
+
 # Yerel kaynak/referans arşivi - asla commit edilmez (PDF, foto, dataset ham veri)
 dökümanlar/
 dokumanlar/

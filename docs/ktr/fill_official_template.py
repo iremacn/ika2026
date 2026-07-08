@@ -222,10 +222,9 @@ def _cleanup_mekanik_elektronik_placeholders(doc):
     if mech_idx is None or yaz_idx is None:
         return
 
-    # Aralıkları bul: §3.1 sonrası → §3.2 öncesi (mekanik placeholder),
-    #                 §3.2 sonrası → §3.3 öncesi (elektronik placeholder)
-    mech_end = elek_idx if elek_idx is not None else yaz_idx
-    elek_end = yaz_idx
+    # Aralıklar: §3.1 sonrası → §3.2 öncesi (mekanik placeholder),
+    #            §3.2 sonrası → §3.3 öncesi (elektronik placeholder).
+    # Temizlik asagida dogrudan indekslerle yapiliyor.
 
     # Mekanik bölümü temizle (§3.1 ile §3.2 arası): paragraflar + tablolar
     def _clear_range(start_idx, stop_idx):

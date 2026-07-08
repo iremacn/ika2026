@@ -97,6 +97,9 @@ ros2 launch ika_bringup robot.launch.py autonomous:=true
 # Gazebo simülasyonu (parkur mesh'i + kayar engel + ika_car_v2)
 ros2 launch ika_bringup spawn_ika_car.launch.py
 
+# Tam otonom parkur sim'i (spawn + EKF + Nav2 + rota + FSM + mock perception)
+ros2 launch ika_bringup autonomous_parkur.launch.py parkur:=ana run_route:=true run_fsm:=true
+
 # Simülasyondan eğitim verisi toplama
 ros2 launch ika_bringup data_collection.launch.py
 ```
@@ -105,9 +108,13 @@ ros2 launch ika_bringup data_collection.launch.py
 > gazebo_full_test launch'ları, ika_parkur_demo.world ve simulation/scenarios/
 > senaryoları silindi. YOLO'lu sim zincirinin eşdeğeri henüz yeniden yazılmadı.
 > f03f6fb (2026-06-24) ile araç modeli sensörlü ika_car_v2 oldu: 360° LIDAR
-> `/scan`, 3 kamera `/camera/{front,aim,rear}/image_raw` (gerçek araç topic
-> adlandırmasıyla uyumlu) — YOLO'lu zincirin yeniden kurulması için sensör
-> kaynakları artık sim'de mevcut.
+> ve 3 kamera `/camera/{front,aim,rear}/image_raw` (gerçek araç topic
+> adlandırmasıyla uyumlu). Temmuz başında (c5d832b..aae5797) mock tabanlı FSM
+> zinciri kuruldu: `autonomous_parkur.launch.py run_fsm:=true` →
+> mock_perception (koordinat bazlı etap tabelaları) + FSM + Nav2 + arbiter +
+> mock_shoot + moving_obstacle_tracker; dünyaya su geçişi + çakıl yol fiziği
+> eklendi (f503d41). LIDAR sim'de `/scan_raw` yayınlar; `/scan`'i
+> scan_pitch_gate üretir (IMU pitch filtresi, spawn launch'ları başlatır).
 
 Detaylı adımlar: proje planı ve zincir test dokümanları.
 
@@ -123,8 +130,12 @@ Detaylı adımlar: proje planı ve zincir test dokümanları.
 - Custom msg'lerin 5/6'sı üretimde kullanılmıyor; KTR'de “tam tip güvenli mesaj mimarisi” iddiası kurulmaz
 - ELRS/CRSF alıcı entegrasyonu firmware'de yok; manuel koşu saha öncesi P0'dır
 - Tek sim dünyası sliding_obstacle.world (teknofest_parkur_u mesh'i + kayar
-  engel + ika_car_v2); etap objeleri ve senaryolar 852bd52 ile kaldırıldı, yeni
-  sim'e taşınmadı — etap-bazlı sim kanıtı şu an üretilemez
+  engel + su geçişi + çakıl yol + ika_car_v2). Etap tabelaları fiziksel obje
+  değil; mock_perception koordinat bazlı tetikler (mock_objects_ana_parkur:
+  sign_01..11 + sign_11_end + 2 STOP + atış tetiği — sign_11/sign_11_end
+  konumları rota waypoint'lerinden TAHMİN, sim'de ölçülüp doğrulanmalı).
+  YOLO'lu (görüntü tabanlı) etap kanıtı hâlâ üretilemez; `run_yolo:=true`
+  yalnız pipeline entegrasyon smoke'u sağlar (/detections_yolo gözlem kanalı)
 - KTR'deki custom RViz paneli, otomatik kamera çözünürlük düşürme ve dört
   bağımsız encoder iddiaları mevcut kod/donanım sözleşmesiyle doğrulanmamıştır
 - Gazebo Classic 11 arm64'te hiçbir apt deposunda yok (Ubuntu ve OSRF yalnız
@@ -180,3 +191,4 @@ CI: `.github/workflows/build.yml` PR'da fail-fast çalışır; test maskeleme (`
 - `docs/diagrams/` — sistem diyagramları
 - `docs/ktr/` — KTR taslakları ve şablonlar
 - `docs/ZINCIR_TEST_PLANI.md` — canlı entegrasyon kanıt akışı
+- `docs/SIM_YOLO_ZINCIR_PLANI.md` — sim'de YOLO: 3 seviyeli entegrasyon planı
