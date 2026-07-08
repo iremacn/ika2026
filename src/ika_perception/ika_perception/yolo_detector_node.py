@@ -85,6 +85,16 @@ def _fallback_model_path(path: str):
     return fallback if os.path.exists(fallback) else None
 
 
+def _normalize_class_name(name: str) -> str:
+    """Model ic sinif adini ADR-004 kanonik adina indirger.
+
+    cone_best.pt ic adi 'Cone' (buyuk C) — normalizasyon olmadan
+    'Cone' CLASS_NAMES'te bulunamaz, id_map bos kalir ve koni modeli
+    KOMPLE atlanirdi (koni slalom = pas gecilemez 50 puanlik etap).
+    """
+    return name.strip().lower()
+
+
 class YoloDetectorNode(Node):
     def __init__(self):
         super().__init__("yolo_detector")
@@ -205,14 +215,17 @@ class YoloDetectorNode(Node):
             model_names = getattr(model, "names", None)
             if model_names:
                 for native_id, mname in model_names.items():
-                    if mname in CLASS_NAMES:
-                        id_map[int(native_id)] = mname
+                    normalized = _normalize_class_name(mname)
+                    if normalized in CLASS_NAMES:
+                        id_map[int(native_id)] = normalized
                     else:
                         self.get_logger().warn(
                             f"Model '{model_path}' sinifi '{mname}' CLASS_NAMES'te "
                             "yok — atlandi")
-                declared = set(class_names)
-                actual = set(model_names.values())
+                declared = {_normalize_class_name(c) for c in class_names}
+                actual = {
+                    _normalize_class_name(m) for m in model_names.values()
+                }
                 if declared != actual:
                     self.get_logger().error(
                         f"SINIF UYUMSUZLUGU {model_path}: config={sorted(declared)} "
@@ -225,8 +238,9 @@ class YoloDetectorNode(Node):
                     "guveniliyor (dogrulanamadi)."
                 )
                 for local_id, cname in enumerate(class_names):
-                    if cname in CLASS_NAMES:
-                        id_map[local_id] = cname
+                    normalized = _normalize_class_name(cname)
+                    if normalized in CLASS_NAMES:
+                        id_map[local_id] = normalized
                     else:
                         self.get_logger().warn(
                             f"Bilinmeyen sinif '{cname}' ({model_path}) — atlandi"

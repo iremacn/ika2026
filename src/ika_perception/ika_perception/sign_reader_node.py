@@ -14,9 +14,10 @@ Subscriber:
 
 Yayin:
   /sign/command (String):
-    "parkur_sign:N"   N = 1..11 (etap girisi)
-    "parkur_sign:end" (etap 11 bitisi = yaris sonu)
-    "stop"            (rampa stop)
+    "parkur_sign:N"      N = 1..11 (etap girisi)
+    "parkur_sign:11_end" (etap 11 bitisi = yaris sonu; FSM eski
+                          "parkur_sign:end" degerini de kabul eder)
+    "stop"               (rampa stop)
 """
 
 import re

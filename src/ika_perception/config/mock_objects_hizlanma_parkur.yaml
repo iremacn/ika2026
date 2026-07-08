@@ -6,8 +6,8 @@
 # Mantik: sign_11 gorulunce yuksek hiza cikilir, sign_11_end ile yavaslanir.
 # (Bu hiz-degisimi FSM+perception isidir; mock sadece tetikleyici topic'i verir.)
 #
-# sign_11     -> /sign/command "parkur_sign:11"  (hizlan)
-# sign_11_end -> /sign/command "parkur_sign:end" (yavasla / etap sonu)
+# sign_11     -> /sign/command "parkur_sign:11"     (hizlan)
+# sign_11_end -> /sign/command "parkur_sign:11_end" (yavasla / etap sonu)
 #
 # sign_11 lane girisinde (y~-2.2, hizlan); sign_11_end ~30m sonra (y~28.6,
 # yavasla). Sprint mesafesi ~30m -> FSM sprint_distance_m=30 ile uyumlu.

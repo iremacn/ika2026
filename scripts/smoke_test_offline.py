@@ -154,8 +154,12 @@ def test_yolo_detector():
 
     engine_path = os.path.join(REPO_ROOT, "models", "best-3.engine")
     fallback_path = os.path.join(REPO_ROOT, "models", "best-3.pt")
-    check("engine yoksa .pt fallback bulunur",
-          yd._fallback_model_path(engine_path) == fallback_path)
+    if os.path.exists(fallback_path):
+        check("engine yoksa .pt fallback bulunur",
+              yd._fallback_model_path(engine_path) == fallback_path)
+    else:
+        # Model agirliklari gitignore'lu; CI gibi ortamlarda yoklar.
+        print("  SKIP best-3.pt yerel yok, fallback kontrolu atlandı")
 
     # CLASS_NAMES
     expected_17 = {
@@ -187,7 +191,7 @@ def test_sign_reader():
         ("sign_05", "parkur_sign:5"),
         ("sign_10", "parkur_sign:10"),
         ("sign_11", "parkur_sign:11"),
-        ("sign_11_end", "parkur_sign:end"),
+        ("sign_11_end", "parkur_sign:11_end"),
         ("sign_stop", "stop"),
         ("cone", None),
         ("barrier", None),
@@ -338,6 +342,34 @@ def test_config_model_consistency():
                 for i in range(len(expected)) if real_names[i] != expected[i]]
     check("best-3.pt names ↔ config birebir", not mismatch,
           f"mismatch={mismatch}")
+
+    # Uzman modeller (cone/barrier): ic ad buyuk/kucuk harf farkli olabilir
+    # (orn. cone_best.pt -> 'Cone'). yolo_detector _normalize_class_name ile
+    # esler; burada normalize edilmis adin CLASS_NAMES'e dustugunu dogrula.
+    yd = load_module(
+        "yolo_detector_node",
+        os.path.join(REPO_ROOT,
+                     "src/ika_perception/ika_perception/yolo_detector_node.py"),
+    )
+    check("_normalize_class_name('Cone') == 'cone'",
+          yd._normalize_class_name("Cone") == "cone")
+    for spec_idx, mdl_file in ((0, "models/cone_best.pt"),
+                               (1, "models/barrier_best.pt")):
+        mdl_path = os.path.join(REPO_ROOT, mdl_file)
+        if not os.path.exists(mdl_path):
+            print(f"  SKIP {mdl_file} yerel yok, isim kontrolu atlandı")
+            continue
+        ck_m = torch.load(mdl_path, map_location="cpu", weights_only=False)
+        names_m = list(ck_m["model"].names.values())
+        normalized = {yd._normalize_class_name(n) for n in names_m}
+        declared = {c.strip().lower()
+                    for c in specs[spec_idx].split(":", 1)[1].split(",")}
+        check(f"{os.path.basename(mdl_file)} names (normalize) ↔ config",
+              normalized == declared,
+              f"model={sorted(normalized)} config={sorted(declared)}")
+        unknown = normalized - set(yd.CLASS_NAMES)
+        check(f"{os.path.basename(mdl_file)} siniflari CLASS_NAMES'te",
+              not unknown, f"bilinmeyen={sorted(unknown)}")
 
 
 # ---------------------------------------------------------------------------
