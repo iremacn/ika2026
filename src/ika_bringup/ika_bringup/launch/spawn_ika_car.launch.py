@@ -106,6 +106,16 @@ def generate_launch_description():
         ],
     )
 
+    # URDF LIDAR'i /scan_raw yayinlar (f503d41+); /scan'i BU node uretir.
+    # Gate olmadan Nav2/SLAM/tracker /scan'i hic goremez.
+    scan_gate = Node(
+        package="ika_bringup",
+        executable="scan_pitch_gate",
+        name="scan_pitch_gate",
+        output="screen",
+        parameters=[{"use_sim_time": True}, {"pitch_threshold_deg": 7.0}],
+    )
+
     return LaunchDescription(
         [
             gazebo_model_path,
@@ -114,5 +124,6 @@ def generate_launch_description():
             gazebo,
             robot_state_publisher,
             spawn_car,
+            scan_gate,
         ]
     )

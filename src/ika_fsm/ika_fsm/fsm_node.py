@@ -107,6 +107,12 @@ STOPPED_STATES = {
 #   etap 1 = su gecisi   -> momentum (islak zemin + cukurdan cikis)
 #   etap 2 = cakilli yol -> dikkatli (kaymayi azalt)
 #   etap 4 = dik engel   -> momentum (engeli asmak icin)
+#
+# !!! SAHA ONCESI DOGRULA (2026-07-08 denetimi): resmi sartname etap
+# listesinde (docs/YARISMA_ISABET_RAPORU.md tablo 1) etap 4 = TUMSEK,
+# dik engel = etap 7. Bu harita sim dunyasindaki dizilime gore tune edildi.
+# Gercek parkurda tumsege 2.5 m/s momentumla girmek -5 ceza riskidir;
+# tabela numaralari sahada teyit edilip gerekirse {4} -> {7} tasinmali.
 STAGE_SPEED_KMH = {
     1: 9.0,   # ~2.5 m/s momentum
     2: 5.0,   # ~1.4 m/s dikkatli
@@ -529,6 +535,10 @@ class FSMNode(Node):
             self.ramp_restart_start = None
         elif new_state == State.ATIS_MODU:
             self.shoot_count = 0
+            # Bayat COMPLETED bayragi temizlenmeli: shooting/mock node status'u
+            # birden fazla yayinlarsa onceki atistan kalan bayrak yeni atisi
+            # tetiklemeden aninda "tamamlandi" saydirabilirdi.
+            self.shoot_completed = False
             self._stop_vehicle()  # atis sirasinda arac sabit (sartname §6.4)
         elif new_state == State.HIZLANMA:
             self.sprint_start_position = self.odom_position

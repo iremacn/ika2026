@@ -13,7 +13,7 @@ Başlatılan node'lar:
 import os
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -30,6 +30,7 @@ def generate_launch_description():
 
     use_sim = LaunchConfiguration("use_sim_time")
     publish_static_tf = LaunchConfiguration("publish_static_tf")
+    use_gate = LaunchConfiguration("use_scan_pitch_gate")
 
     return LaunchDescription([
         DeclareLaunchArgument("use_sim_time", default_value="false"),
@@ -41,14 +42,48 @@ def generate_launch_description():
                 "robot.launch.py ika_description kullandigi icin false gecer."
             ),
         ),
+        DeclareLaunchArgument(
+            "use_scan_pitch_gate",
+            default_value="false",
+            description=(
+                "true: RPLIDAR /scan_raw'a remap edilir ve scan_pitch_gate "
+                "(ika_bringup) /scan'i uretir — %45 rampada egik LIDAR'in "
+                "zemin-halka artefaktini bastirir (sim'de dogrulandi, gercek "
+                "aracta SAHA TESTIYLE acilmali). false: mevcut davranis, "
+                "RPLIDAR dogrudan /scan yayinlar."
+            ),
+        ),
 
-        # --- RPLIDAR S2 ---
+        # --- RPLIDAR S2 (dogrudan /scan; gate kapaliyken) ---
         Node(
             package="rplidar_ros",
             executable="rplidar_node",
             name="rplidar_node",
             output="screen",
             parameters=[rplidar_config, {"use_sim_time": use_sim}],
+            condition=UnlessCondition(use_gate),
+        ),
+
+        # --- RPLIDAR S2 -> /scan_raw + IMU pitch gate -> /scan ---
+        Node(
+            package="rplidar_ros",
+            executable="rplidar_node",
+            name="rplidar_node",
+            output="screen",
+            parameters=[rplidar_config, {"use_sim_time": use_sim}],
+            remappings=[("scan", "scan_raw")],
+            condition=IfCondition(use_gate),
+        ),
+        Node(
+            package="ika_bringup",
+            executable="scan_pitch_gate",
+            name="scan_pitch_gate",
+            output="screen",
+            parameters=[
+                {"use_sim_time": use_sim},
+                {"pitch_threshold_deg": 7.0},
+            ],
+            condition=IfCondition(use_gate),
         ),
 
         # --- 3 Kamera (front/aim/rear) - TYF sec.3.1 sensor tablosu ---

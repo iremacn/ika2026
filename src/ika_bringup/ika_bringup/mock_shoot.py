@@ -32,20 +32,26 @@ class MockShoot(Node):
 
     def _trigger_cb(self, msg: Bool):
         if not msg.data:
-            # abort/disarm
+            # abort/disarm: bekleyen timer da iptal edilmeli; yoksa abort
+            # sonrasi yeni tetikte eski timer erken COMPLETED uretebilir.
             self._shooting = False
+            self._cancel_timer()
             return
         if self._shooting:
             return
         self._shooting = True
+        self._cancel_timer()
         self.get_logger().info(
             f"Atis tetiklendi -> {self.duration:.1f}s atis simule ediliyor")
         self._timer = self.create_timer(self.duration, self._finish)
 
-    def _finish(self):
+    def _cancel_timer(self):
         if self._timer is not None:
             self._timer.cancel()
             self._timer = None
+
+    def _finish(self):
+        self._cancel_timer()
         if not self._shooting:
             return
         self._shooting = False
