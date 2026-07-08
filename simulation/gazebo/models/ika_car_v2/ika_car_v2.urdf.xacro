@@ -291,7 +291,13 @@
       <wheel_diameter>0.409</wheel_diameter>
 
       <max_wheel_torque>200.0</max_wheel_torque>
-      <max_wheel_acceleration>10.0</max_wheel_acceleration>
+      <!-- 10 -> 25 rad/s^2 (~2 -> ~5 m/s^2 lineer, surtunme limiti ~9.8'in
+           altinda). Dusuk ivme araci U donusten cikip dik engele kadar
+           hizlandiramiyordu -> momentum yetersiz -> engele yavas carpip
+           kayarak yavas tirmanma (30sn bekleme). Yuksek ivme = hizli momentum
+           buildup -> engeli momentumla asar. Tork (200) zaten surtunme
+           limitinin uzerinde, artirmak ise yaramaz. -->
+      <max_wheel_acceleration>25.0</max_wheel_acceleration>
 
       <command_topic>cmd_vel</command_topic>
       <publish_odom>true</publish_odom>

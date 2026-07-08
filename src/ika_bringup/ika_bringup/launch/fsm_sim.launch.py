@@ -43,4 +43,13 @@ def generate_launch_description():
         output="log",
     )
 
-    return LaunchDescription([fsm, run_mode, autonomy_enable])
+    # FSM /fsm/speed_limit_kmh -> Nav2 controller_server max_vel_x. Etap-bazli
+    # "hazirlikli surus" hizi (su/cakil/dik engel) bu adapter olmadan Nav2'ye
+    # ulasmaz. default 2.0 m/s (Nav2 tuned degeri) - limit yokken bu kullanilir.
+    speed_adapter = Node(
+        package="ika_navigation", executable="speed_limit_adapter",
+        name="speed_limit_adapter", output="screen",
+        parameters=[use_sim, {"default_max_vel_mps": 2.0}],
+    )
+
+    return LaunchDescription([fsm, run_mode, autonomy_enable, speed_adapter])

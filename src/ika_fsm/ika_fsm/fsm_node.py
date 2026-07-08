@@ -101,6 +101,19 @@ STOPPED_STATES = {
     State.ATIS_MODU,
 }
 
+# Etap-bazli "hazirlikli surus" hizi (km/h). Zorlu zemin etaplarinda arac
+# uygun hizla girsin. /fsm/speed_limit_kmh -> speed_limit_adapter -> Nav2
+# max_vel_x. Etap tabelasi (sign_N) gelince yayinlanir.
+#   etap 1 = su gecisi   -> momentum (islak zemin + cukurdan cikis)
+#   etap 2 = cakilli yol -> dikkatli (kaymayi azalt)
+#   etap 4 = dik engel   -> momentum (engeli asmak icin)
+STAGE_SPEED_KMH = {
+    1: 9.0,   # ~2.5 m/s momentum
+    2: 5.0,   # ~1.4 m/s dikkatli
+    4: 9.0,   # ~2.5 m/s momentum
+}
+DEFAULT_STAGE_SPEED_KMH = 7.2   # ~2.0 m/s (normal surus)
+
 
 class StartupCheck(Enum):
     """BASLANGIC_KONTROL alt akis - ardisik kontroller."""
@@ -310,6 +323,11 @@ class FSMNode(Node):
             stage_msg = Int32()
             stage_msg.data = stage
             self.stage_pub.publish(stage_msg)
+            # Etap-bazli "hazirlikli surus" hizini yayinla (su/cakil/dik engel).
+            speed_kmh = STAGE_SPEED_KMH.get(stage, DEFAULT_STAGE_SPEED_KMH)
+            self.speed_limit_pub.publish(Float32(data=float(speed_kmh)))
+            self.get_logger().info(
+                f"Etap {stage}: hazirlikli surus hizi {speed_kmh:.1f} km/h")
 
     def _emergency_cb(self, msg: Bool):
         if msg.data:
