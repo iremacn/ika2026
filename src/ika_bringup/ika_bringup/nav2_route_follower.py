@@ -17,6 +17,7 @@ Kullanim:
 
 import math
 import os
+import time
 
 import rclpy
 from rclpy.action import ActionClient
@@ -69,6 +70,9 @@ class Nav2RouteFollower(Node):
         self.create_timer(1.0, self._publish_path)
 
         self._client = ActionClient(self, FollowWaypoints, "/follow_waypoints")
+        self._goal_handle = None
+        self._send_attempts = 0
+        self._response_watchdog = None
         self._send_when_ready()
 
     # ------------------------------------------------------------------
@@ -120,21 +124,57 @@ class Nav2RouteFollower(Node):
                 "calisiyor ve aktif mi?"
             )
             raise SystemExit(1)
+        # DDS ters-kanal eslesmesi icin kisa nefes: server KESFEDILMIS olsa
+        # da goal-yanit okuyucusu heniz eslesmemis olabiliyor. Hemen
+        # gonderilen goal'un YANITI kayboluyordu (waypoint_follower log'u:
+        # 'Failed to send goal response ... (timeout)') ve client sonsuza
+        # dek bekliyordu -> arac hic harekete baslamiyordu (aralikli hata).
+        time.sleep(1.0)
+        self._send_goal()
 
+    def _send_goal(self):
+        self._send_attempts += 1
         goal = FollowWaypoints.Goal()
         goal.poses = self.poses
         self.get_logger().info(
             f"{len(self.poses)} waypoint Nav2'ye gonderiliyor "
-            "(her biri tam planlama + engelden kacinma ile)."
+            f"(deneme {self._send_attempts}; tam planlama + engelden kacinma)."
         )
         fut = self._client.send_goal_async(goal, feedback_callback=self._feedback)
         fut.add_done_callback(self._goal_response)
+        # Yanit bekcisi: yanit DDS'te kaybolursa yeniden gonder. Ayni goal'un
+        # tekrari zararsizdir (Nav2 yeni goal'u kabul edip eskisini iptal
+        # eder; waypoint listesi ayni).
+        self._arm_watchdog()
+
+    def _arm_watchdog(self):
+        if self._response_watchdog is not None:
+            self.destroy_timer(self._response_watchdog)
+        self._response_watchdog = self.create_timer(8.0, self._watchdog_cb)
+
+    def _watchdog_cb(self):
+        self.destroy_timer(self._response_watchdog)
+        self._response_watchdog = None
+        if self._goal_handle is not None:
+            return
+        if self._send_attempts >= 5:
+            self.get_logger().error(
+                "Nav2 goal yaniti 5 denemede de gelmedi — rota baslatilamadi.")
+            raise SystemExit(1)
+        self.get_logger().warn(
+            "Nav2 goal YANITI gelmedi (DDS yanit kaybi olasi) — goal "
+            "yeniden gonderiliyor...")
+        self._send_goal()
 
     def _goal_response(self, future):
+        if self._response_watchdog is not None:
+            self.destroy_timer(self._response_watchdog)
+            self._response_watchdog = None
         handle = future.result()
         if not handle.accepted:
             self.get_logger().error("Nav2 hedefi reddetti.")
             raise SystemExit(1)
+        self._goal_handle = handle
         self.get_logger().info("Nav2 rotayi kabul etti, surus basladi.")
         handle.get_result_async().add_done_callback(self._result)
 
@@ -158,6 +198,8 @@ class Nav2RouteFollower(Node):
             )
         if self.loop:
             self.get_logger().info("loop=true: rota bastan gonderiliyor.")
+            self._goal_handle = None
+            self._send_attempts = 0
             self._send_when_ready()
         else:
             raise SystemExit(0)
