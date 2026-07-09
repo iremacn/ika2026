@@ -176,10 +176,11 @@ def _setup(context, *args, **kwargs):
         yolo_models = [
             os.path.join(ws_root, "models", "cone_best.pt") + ":cone",
             os.path.join(ws_root, "models", "barrier_best.pt") + ":barrier",
+            # NOT: mevcut best-3 egitiminde 'slider' sinifi YOK (14 sinif);
+            # perception_params.yaml ile ayni liste tutulmali.
             os.path.join(ws_root, "models", "best-3.pt")
             + ":sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,sign_07,"
-            + "sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,"
-            + "slider,target",
+            + "sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,target",
         ]
         yolo_smoke = Node(
             package="ika_perception", executable="yolo_detector",

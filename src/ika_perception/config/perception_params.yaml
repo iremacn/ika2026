@@ -14,14 +14,18 @@ yolo_detector:
     # "bitis" tabelasi (uzeri kirmizi cizgili numara) var (Sekil 1'de teyit).
     # Hikmet sadece sign_11_end icin ayri sinif egitmis (etap 11 bitis =
     # yaris sonu, en kritik FSM tetikleyici).
-    # 'slider' = §6.8 kayar engel (moving_obstacle). LIDAR tracker + kamera
-    # füzyonu ile kullanilir (ADR-003 revizyonu bekliyor).
-    # Format: "<path>:<class1>,<class2>,..." sira modelin local id'leri.
+    # NOT (2026-07-10): mevcut best-3 egitimi (YOLOv11s, 134 epoch,
+    # mAP50~0.93) 'slider' SINIFI ICERMIYOR — 14 sinif. Kayar engel algisi
+    # zaten LIDAR tracker birincil (ADR-003); slider'li yeni egitim
+    # gelirse listeye geri eklenir. Sinif adlari .pt icinde ADR-004
+    # kanonuna cevrildi ('1'->'sign_01', 'Stop'->'sign_stop', vb.).
+    # Format: "<path>:<class1>,<class2>,..." — detector model.names'i
+    # otorite alir, bu liste beyan/karsilastirma icindir.
     # Eksik dosyalar baslangicta WARN ile atlanir.
     models:
       - "models/cone_best.engine:cone"
       - "models/barrier_best.engine:barrier"
-      - "models/best-3.engine:sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,sign_07,sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,slider,target"
+      - "models/best-3.engine:sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,sign_07,sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,target"
     confidence_threshold: 0.5
     device: "0"                                 # GPU
     input_topic: "/camera/front/image_raw"

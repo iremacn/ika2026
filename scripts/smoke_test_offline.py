@@ -361,12 +361,15 @@ def test_config_model_consistency():
         return
 
     ck = torch.load(best3, map_location="cpu", weights_only=False)
-    real_names = ck["model"].names
+    # Ultralytics checkpoint'lerinde agirliklar 'ema'da olabilir ('model'
+    # None). YOLO() yuklerken ema'yi tercih eder; ayni sirayla bak.
+    mdl = ck.get("ema") if ck.get("ema") is not None else ck.get("model")
+    real_names = mdl.names
     expected = [c.strip() for c in specs[2].split(":", 1)[1].split(",")]
-    mismatch = [(i, real_names[i], expected[i])
-                for i in range(len(expected)) if real_names[i] != expected[i]]
-    check("best-3.pt names ↔ config birebir", not mismatch,
-          f"mismatch={mismatch}")
+    # KUME karsilastir (sira degil): yolo_detector id_map'i model.names'ten
+    # kurar (P1-3), config listesi yalniz beyan/karsilastirma icindir.
+    diff = set(real_names.values()).symmetric_difference(set(expected))
+    check("best-3.pt names ↔ config (kume)", not diff, f"diff={diff}")
 
     # Uzman modeller (cone/barrier): ic ad buyuk/kucuk harf farkli olabilir
     # (orn. cone_best.pt -> 'Cone'). yolo_detector _normalize_class_name ile
@@ -385,7 +388,9 @@ def test_config_model_consistency():
             print(f"  SKIP {mdl_file} yerel yok, isim kontrolu atlandı")
             continue
         ck_m = torch.load(mdl_path, map_location="cpu", weights_only=False)
-        names_m = list(ck_m["model"].names.values())
+        mdl_m = (ck_m.get("ema") if ck_m.get("ema") is not None
+                 else ck_m.get("model"))
+        names_m = list(mdl_m.names.values())
         normalized = {yd._normalize_class_name(n) for n in names_m}
         declared = {c.strip().lower()
                     for c in specs[spec_idx].split(":", 1)[1].split(",")}
