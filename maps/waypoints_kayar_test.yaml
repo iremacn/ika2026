@@ -6,6 +6,11 @@
 #   parkur:=kayar run_route:=true run_fsm:=true
 frame_id: map
 waypoints:
+# Kutu ONCESI ara nokta: /route yayini koridor eksenini bekleme bolgesinde
+# de kapsasin — FSM kayar engel hizalamasini rota segmentinden alir
+# (yamuk gelen araci gercek koridor eksenine duzeltir).
+- x: 19.70
+  y: 10.00
 - x: 19.486902
   y: 22.167021
 - x: 17.526

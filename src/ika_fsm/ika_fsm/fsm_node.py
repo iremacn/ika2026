@@ -30,7 +30,7 @@ from rclpy.node import Node
 from std_msgs.msg import String, Bool, Float32, Float32MultiArray, Int32
 from geometry_msgs.msg import PoseArray, PoseStamped, Twist
 from sensor_msgs.msg import Imu
-from nav_msgs.msg import Odometry
+from nav_msgs.msg import Odometry, Path
 
 import math
 from collections import deque
@@ -232,17 +232,20 @@ class FSMNode(Node):
         #           Uzun teyit: geri donuyorsa bu surede yeniden gorunur ve
         #           arac beklemeye doner; gercekten ciktiysa guvenle gecilir.
         #           (0.6s kisa teyitle commit -> donen kutu araca carpiyordu.)
-        self.declare_parameter("mo_clear_confirm_sec", 0.8)
+        # confirm 0.8 -> 0.4: kesinligi artik hat-doluluk (occ) kapisi
+        # sagliyor; teyit yalniz flicker debounce. Kutu 'tamamen cikti'
+        # ANLASILDIGI anda gecilsin (kullanici istegi: fazladan bekleme yok).
+        self.declare_parameter("mo_clear_confirm_sec", 0.4)
         self.declare_parameter("mo_clear_long_sec", 3.0)
         # cross hizi 2.6 -> 2.3: normal (~2.0) ile eski boost arasi; donuse
         # tasma sikayetine karsi daha kontrollu gecis.
         self.declare_parameter("mo_cross_speed_mps", 2.3)
-        # Gecis mesafesi kisaltildi (2.5/3.0/7.0 -> 1.5/2.0/4.0): uzun dash
-        # koridor sonundaki donuse tasip duvara tosluyordu. Hedef, kutu
-        # cizgisini ~1.5 m gecince Nav2'ye donmek.
-        self.declare_parameter("mo_cross_past_m", 1.5)
-        self.declare_parameter("mo_cross_dist_min_m", 2.0)
-        self.declare_parameter("mo_cross_dist_max_m", 4.0)
+        # Gecis mesafesi: kutu cizgisini ~1 m gecince Nav2'ye don (saha geri
+        # bildirimi 'fazla ileri gidiyor' -> 1.5/2.0/4.0 -> 1.0/1.5/3.0).
+        # Uzun duz dash donuse tasip duvara yaklasiyordu.
+        self.declare_parameter("mo_cross_past_m", 1.0)
+        self.declare_parameter("mo_cross_dist_min_m", 1.5)
+        self.declare_parameter("mo_cross_dist_max_m", 3.0)
         self.declare_parameter("mo_cross_timeout_sec", 4.0)
         self.declare_parameter("mo_align_tol_deg", 5.0)
         self.declare_parameter("mo_align_kp", 1.8)
@@ -390,6 +393,7 @@ class FSMNode(Node):
         self.mo_cands_world = []           # ham kumeler (dunya) — hat doluluk
         self.mo_cands_seen = None          # son aday yayini zamani
         self.mo_at_line = False            # bekleme cizgisine oturuldu mandali
+        self.route_points = []             # /route rotasi (koridor ekseni kaynagi)
         self.mo_clear_since = None         # 'yol bos' teyit penceresi
         self.mo_crossing = False           # True: gecise commit edildi
         self.mo_cross_start_pos = None
@@ -419,6 +423,10 @@ class FSMNode(Node):
         self.create_subscription(
             PoseArray, "/perception/moving_obstacle/candidates",
             self._mo_cands_cb, 10)
+        # Rota (nav2_route_follower /route): kayar engel gecisinde koridor
+        # EKSENI buradan alinir. Aracin kendi yaw'i referans alinirsa yamuk
+        # gelen arac yamuk 'hizali' sanilir -> dash duvara gider.
+        self.create_subscription(Path, "/route", self._route_cb, 10)
         # Teensy /motor_feedback Float32MultiArray[5]: [4] = watchdog_ok flag
         self.create_subscription(
             Float32MultiArray, "/motor_feedback", self._motor_feedback_cb, 10)
@@ -592,6 +600,43 @@ class FSMNode(Node):
                 f"{self.mo_stage}: kayar engel gecis mantigi DEVRE DISI "
                 "(mock sign_06 tetik konumunu kontrol et)",
                 throttle_duration_sec=10.0)
+
+    def _route_cb(self, msg: Path):
+        self.route_points = [
+            (float(p.pose.position.x), float(p.pose.position.y))
+            for p in msg.poses
+        ]
+
+    def _mo_ref_from_route(self) -> bool:
+        """Koridor referansini ROTADAN al (araca en yakin segmentin yonu).
+
+        Aracin kendi duz-surus yaw'ini referans almak, koridora YAMUK girmis
+        araci yamuk 'hizali' sayiyordu (referans da yamuk) -> dash duvara
+        gidiyordu. Rota segmenti koridorun gercek eksenidir; anchor da rota
+        uzerinde oldugundan lat olcumu gercek merkez cizgiye gore olur.
+        Arac rotaya 3 m'den uzaksa (sapmis/eslesme suphesi) False doner ve
+        eski duz-surus yakalama devrede kalir.
+        """
+        if len(self.route_points) < 2 or self.odom_position is None:
+            return False
+        px, py = self.odom_position
+        best = None
+        for (x1, y1), (x2, y2) in zip(self.route_points,
+                                      self.route_points[1:]):
+            dx, dy = x2 - x1, y2 - y1
+            seg2 = dx * dx + dy * dy
+            if seg2 < 1e-6:
+                continue
+            t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / seg2))
+            cx, cy = x1 + t * dx, y1 + t * dy
+            d = math.hypot(px - cx, py - cy)
+            if best is None or d < best[0]:
+                best = (d, math.atan2(dy, dx), (x1, y1))
+        if best is None or best[0] > 3.0:
+            return False
+        self.mo_reference_yaw = best[1]
+        self.mo_reference_pos = best[2]
+        return True
 
     def _mo_cands_cb(self, msg: PoseArray):
         """Ham kume adaylarini dunya koordinatina cevirip sakla.
@@ -964,16 +1009,16 @@ class FSMNode(Node):
         # ve ONUMUZDE ise gecis mantigina gir. Yanimizdaki/arkadaki kutu
         # tetiklemez (yanindan gecerken durmak = carpilmak).
         if self.current_stage == self.mo_stage:
-            # Koridor merkez cizgisi referansi: kutu HENUZ gorunmuyorken,
-            # duz suruste yakala (Nav2 rota merkezini surer). Kutu gorununce
-            # DONDURULUR: Nav2 kacinmak icin kivrilabilir, o anki poz koridor
-            # merkezi sanilmamali.
-            if (not self._mo_box_fresh()
-                    and self.odom_yaw is not None
-                    and self.odom_position is not None
-                    and abs(self.odom_wz) < 0.15):
-                self.mo_reference_yaw = self.odom_yaw
-                self.mo_reference_pos = self.odom_position
+            # Koridor referansi: ONCELIK ROTADA (gercek eksen — yamuk giren
+            # arac gercekten duzelir). Rota yoksa eski davranis: kutu henuz
+            # gorunmuyorken duz suruste yakala.
+            if not self._mo_ref_from_route():
+                if (not self._mo_box_fresh()
+                        and self.odom_yaw is not None
+                        and self.odom_position is not None
+                        and abs(self.odom_wz) < 0.15):
+                    self.mo_reference_yaw = self.odom_yaw
+                    self.mo_reference_pos = self.odom_position
             # Tetik kutunun HATIRLANAN cizgisine dayanir (fwd stale dunya
             # konumundan da hesaplanir): kutu su an DUVARDA GIZLI olsa bile
             # arac cizgiye yaklasirken ENGEL mantigina girer -> 1 m'de durur,
@@ -1066,6 +1111,9 @@ class FSMNode(Node):
           kutu yol disi/gorunmez -> mo_clear_confirm teyit + hizalan + gec
         """
         now = self.get_clock().now()
+        # Koridor eksenini her dongude rotadan tazele (varsa): hizalama ve
+        # dash heading-hold'u yamuk gelinen yone degil GERCEK eksene kilitle.
+        self._mo_ref_from_route()
 
         # ---- GEC fazi: commit edildi, tamamla ----
         if self.mo_crossing:

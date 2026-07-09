@@ -106,7 +106,7 @@ def stub_ros_modules():
         "vision_msgs.msg": [
             "Detection2DArray", "Detection2D", "ObjectHypothesisWithPose"
         ],
-        "nav_msgs.msg": ["Odometry"],
+        "nav_msgs.msg": ["Odometry", "Path"],
     }
     for mod_name, cls_names in msg_classes.items():
         for cls_name in cls_names:
