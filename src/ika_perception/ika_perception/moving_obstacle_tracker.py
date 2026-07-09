@@ -68,6 +68,12 @@ class MovingObstacleTracker(Node):
         self.declare_parameter("kalman_alpha", 0.6)
         self.declare_parameter("publish_marker", True)
         self.declare_parameter("frame_id", "base_link")
+        # LIDAR'in base_link'e gore X (ileri) montaj ofseti. Cluster
+        # koordinatlari ham taramadan (LIDAR ekseni) hesaplanip base_link
+        # etiketiyle yayinlaniyor; lidar merkezde degilse tum mesafeler
+        # ofset kadar sasar (on guverte montajinda +0.30m -> FSM bekleme
+        # cizgisi 30cm yanlis olurdu). URDF lidar_joint x'i ile ayni tutun.
+        self.declare_parameter("lidar_offset_x_m", 0.0)
 
         self.scan_topic = self.get_parameter("scan_topic").value
         self.min_range = self.get_parameter("min_range_m").value
@@ -83,6 +89,8 @@ class MovingObstacleTracker(Node):
         self.alpha = self.get_parameter("kalman_alpha").value
         self.publish_marker = self.get_parameter("publish_marker").value
         self.frame_id = self.get_parameter("frame_id").value
+        self.lidar_offset_x = float(
+            self.get_parameter("lidar_offset_x_m").value)
 
         # --- Durum ----------------------------------------------------------
         self.tracks: dict[int, Track] = {}
@@ -188,7 +196,9 @@ class MovingObstacleTracker(Node):
             & (ranges >= self.min_range)
             & (ranges <= self.max_range)
         )
-        x = ranges[valid] * np.cos(angles[valid])
+        # LIDAR ekseninden base_link eksenine: montaj ofsetini ekle (lidar
+        # yaw=0 varsayimi; URDF lidar_joint ile tutarli).
+        x = ranges[valid] * np.cos(angles[valid]) + self.lidar_offset_x
         y = ranges[valid] * np.sin(angles[valid])
         return np.column_stack([x, y])
 

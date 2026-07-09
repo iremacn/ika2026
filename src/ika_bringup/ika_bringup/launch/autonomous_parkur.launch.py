@@ -144,10 +144,13 @@ def _setup(context, *args, **kwargs):
         # menzil DEGIL, FSM parametresidir (mo_wait_x_m ~1.6 m: arac kutunun
         # dibinde bekler; onceki denemede menzil=durma sanilip cok uzakta
         # bekleniyordu).
+        # lidar_offset_x_m: URDF lidar_joint x'i ile AYNI tutulmali (on
+        # egim merkezi +0.38). Tracker koordinatlari base_link'e tasir.
         tracker = Node(
             package="ika_perception", executable="moving_obstacle_tracker",
             name="moving_obstacle_tracker", output="screen",
-            parameters=[{"use_sim_time": True}, {"max_range_m": 6.0}],
+            parameters=[{"use_sim_time": True}, {"max_range_m": 6.0},
+                        {"lidar_offset_x_m": 0.38}],
         )
         # Sahte atis yaniti: FSM ATIS_MODU'da /shoot/status COMPLETED bekler;
         # sim'de gercek shooting node yok -> 2sn sonra COMPLETED (30sn timeout

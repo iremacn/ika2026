@@ -93,15 +93,25 @@
         <color rgba="0.4 0.45 0.5 1.0"/>
       </material>
     </visual>
+    <!-- Carpisma IKI kutuya bolundu: ARKA yuksek govde + ON alcak kaput
+         (on egimin yaklasigi). Tek duz kutu (ust 0.32) on egim ortasina
+         tasinan LIDAR'in (z=0.205) ICINDE kaliyordu -> isinlar kendi
+         govdesine takilirdi. On kutu ustu 0.13 (yerden 0.525) egimin orta
+         yuksekligini temsil eder; LIDAR duzlemi 7.5 cm ustunde kalir.
+         Tabanlar -0.14 (yer acikligi ~0.25 m korunur; kucuk dik engel
+         gecisi ayni). Inertial DEGISMEDI -> agirlik merkezi ayni. -->
     <collision>
-      <!-- Kutu tabani yukseltildi: yer acikligi ~0.14 -> ~0.25 m. Onceki kutu
-           undercarriage/suspansiyona kadar iniyordu (taban -0.25) -> kucuk dik
-           engeller kutuya takiliyordu. z=0.09 merkez, 0.46 yukseklik -> taban
-           -0.14, tavan 0.32 (govde ustu; duvar carpismasi korunur). Inertial
-           origin DEGISMEDI -> agirlik merkezi ayni. -->
-      <origin xyz="0 0 0.09" rpy="0 0 0"/>
+      <!-- arka govde: x -0.646..+0.10, z -0.14..0.32 (eskiyle ayni) -->
+      <origin xyz="-0.273 0 0.09" rpy="0 0 0"/>
       <geometry>
-        <box size="${chassis_x} ${chassis_y} 0.46"/>
+        <box size="0.746 ${chassis_y} 0.46"/>
+      </geometry>
+    </collision>
+    <collision>
+      <!-- on kaput: x +0.10..+0.646, z -0.14..0.13 (alcak) -->
+      <origin xyz="0.373 0 -0.005" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.546 ${chassis_y} 0.27"/>
       </geometry>
     </collision>
     <inertial>
@@ -137,7 +147,20 @@
   <joint name="lidar_joint" type="fixed">
     <parent link="base_link"/>
     <child link="lidar_link"/>
-    <origin xyz="-0.15 0.0 0.40" rpy="0 0 0"/>  <!-- yerden 795mm (base_link 0.395+0.40). 830mm bariyer tepesini (80cm) siyiriyordu; bariyeri gormek icin geri alindi. Ideal ~60-65cm (bkz. makineci notu) -->
+    <!-- ON EGIMIN MERKEZINE TASINDI (Blender isaretlemesi): eğim orta
+         noktasi x=+0.38, sensor duzlemi yerden 0.395+0.205=0.60 m —
+         makineci notundaki ideal 60-65 cm bandinda. Sensor DUZ monte
+         edilmeli (rpy 0): egimle birlikte yatirilirsa 2B tarama duzlemi
+         one/asagi bakar, harita ve engel algisi bozulur (gercek montajda
+         braket sensoru teraziye alsin). Kayar engel kutusu (dunya z
+         1.10-1.95) yeni duzlemde de (1.10+0.60=1.70) kesilir; 80cm bariyer
+         gorunur -> HARITA YENIDEN CIKARILMAZ. Arkadaki yuksek govde arka
+         yariyi kapatir -> FOV on 180 (asagida). Gercek montaj olculunce
+         degerler guncellenir. Eski: -0.15,0,0.40 (yerden 795mm, direk). -->
+    <!-- z 0.205 -> 0.24: silindir kaputa gomulu kaliyordu; yarisi yuzey
+         ustunde olacak sekilde yukseltildi (GUI kontrolu). Duzlem yerden
+         0.395+0.24=0.635 m. -->
+    <origin xyz="0.38 0.0 0.24" rpy="0 0 0"/>
   </joint>
   <gazebo reference="lidar_link">
     <sensor type="ray" name="lidar">
@@ -149,8 +172,14 @@
           <horizontal>
             <samples>360</samples>
             <resolution>1</resolution>
-            <min_angle>-3.14159</min_angle>
-            <max_angle>3.14159</max_angle>
+            <!-- 360 -> ON 180 derece: fiziksel lidar 360 taramaya devam
+                 eder ama on guverte montajinda ARKADAKI yuksek govde
+                 kesimi arka yariyi kapatir (oz-goruntu). Gercek aracta
+                 arka acilar surucu/filtre ile maskelenecek; sim bu nihai
+                 etkin FOV'u modeller ki testler gercekci olsun. Cozunurluk
+                 0.5 dereceye iner (360 ornek / 180 derece). -->
+            <min_angle>-1.5708</min_angle>
+            <max_angle>1.5708</max_angle>
           </horizontal>
         </scan>
         <range>
