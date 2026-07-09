@@ -1,0 +1,8 @@
+# Mock Perception - KAYAR ENGEL TEST objeleri
+#
+# autonomous_parkur.launch.py parkur:=kayar icin: koridor 2'de kutudan
+# ~11 m once spawn edilen kisa test kosusu. Yalniz sign_06 gerekir (FSM'in
+# etap-6 kayar engel mantigini tetikler). Konum ana parkur dosyasiyla ayni
+# (y=12.0: kutu 6 m LIDAR menziline girmeden etap 6 baslamis olmali).
+objects:
+  - {type: sign_06, x: 19.64, y: 12.00, radius: 1.2}

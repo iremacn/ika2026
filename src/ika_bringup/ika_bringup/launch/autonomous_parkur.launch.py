@@ -29,6 +29,15 @@ PARKUR_CONFIG = {
         "map": "hizlanma_parkur.yaml",
         "route": "waypoints_hizlanma_parkur.yaml",
     },
+    "kayar": {
+        # KAYAR ENGEL hizli test dongusu: koridor 2'de kutudan (y~19.18)
+        # ~11 m once spawn, +Y yonune bakar. sign_06 tetigi (y=12.0) yolda;
+        # rota kutuyu gecip koridor-3 donusune girer. Tam parkuru surmeden
+        # ~30 sn'de kayar engel senaryosu test edilir.
+        "spawn": ("19.70", "8.50", "1.494895", "1.5708"),
+        "map": "ana_parkur.yaml",
+        "route": "waypoints_kayar_test.yaml",
+    },
 }
 
 
@@ -127,18 +136,18 @@ def _setup(context, *args, **kwargs):
                 os.path.join(launch_dir, "fsm_sim.launch.py")
             ),
         )
-        # Hareketli engel (kayar kutu) LIDAR tracker -> /perception/moving_
-        # obstacle/detected -> FSM ENGEL_ALGILAMA (dur/bekle). Kutu LIDAR
-        # yuksekliginde + genislik ~0.8-1.2m + hiz 0.1-0.5 m/s olmali.
-        # max_range_m 12 -> 2.0: tracker engeli sadece YAKINDA (2.0m) rapor
-        # etsin. Boylece arac engele yaklasabildigi kadar yaklasip (Nav2 surer)
-        # ancak yakininda durur; engel gecince hemen ilerler ("engelin dibinde
-        # bekle"). base_link'ten 2.0m -> aracin onu ~1.3m'de durur (yakin+guvenli).
-        # 12m'de cok uzakta, 2.5m'de biraz uzakta duruyordu.
+        # Hareketli engel (kayar kutu) LIDAR tracker. FSM etap-6 karari
+        # /perception/moving_obstacle/box (hiz-filtresiz, konum) kanaliyla
+        # verilir; hiz-filtreli Bool kanali diger etaplarda ayni kalir.
+        # max_range_m 6.0 = GORUS menzili (kutuyu tum kayma bandi boyunca
+        # izleyebilsin: yolda mi / yol disina mi cikti). BEKLEME mesafesi
+        # menzil DEGIL, FSM parametresidir (mo_wait_x_m ~1.6 m: arac kutunun
+        # dibinde bekler; onceki denemede menzil=durma sanilip cok uzakta
+        # bekleniyordu).
         tracker = Node(
             package="ika_perception", executable="moving_obstacle_tracker",
             name="moving_obstacle_tracker", output="screen",
-            parameters=[{"use_sim_time": True}, {"max_range_m": 2.0}],
+            parameters=[{"use_sim_time": True}, {"max_range_m": 6.0}],
         )
         # Sahte atis yaniti: FSM ATIS_MODU'da /shoot/status COMPLETED bekler;
         # sim'de gercek shooting node yok -> 2sn sonra COMPLETED (30sn timeout
@@ -206,7 +215,9 @@ def generate_launch_description():
       # TAM otonom + FSM (mock perception + arbiter FSM-gated):
       ros2 launch ika_bringup autonomous_parkur.launch.py parkur:=ana run_route:=true run_fsm:=true
 
-    parkur     : ana | hizlanma  (spawn + harita + rota otomatik secilir)
+    parkur     : ana | hizlanma | kayar  (spawn + harita + rota otomatik secilir)
+                 kayar = kayar engel hizli test dongusu (kutudan ~11 m once
+                 spawn; sadece sign_06 mock'u + kutu gecisi + donus)
     run_route  : true ise kaydedilmis rotayi Nav2 FollowWaypoints ile surer
     run_rviz   : rviz2'yi ika_nav.rviz config'i ile acar (varsayilan true)
     run_fsm    : true ise FSM + mock_perception calisir; arbiter otonomiyi FSM'e

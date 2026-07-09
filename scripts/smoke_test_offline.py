@@ -100,7 +100,9 @@ def stub_ros_modules():
             "String", "Bool", "Float32", "Float32MultiArray", "Header", "Int32"
         ],
         "sensor_msgs.msg": ["Imu", "Image", "PointCloud2", "PointField"],
-        "geometry_msgs.msg": ["Twist", "Quaternion"],
+        "geometry_msgs.msg": [
+            "Twist", "Quaternion", "PoseStamped", "PoseArray"
+        ],
         "vision_msgs.msg": [
             "Detection2DArray", "Detection2D", "ObjectHypothesisWithPose"
         ],

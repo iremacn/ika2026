@@ -28,11 +28,12 @@ Gecis tetikleyicileri:
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String, Bool, Float32, Float32MultiArray, Int32
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import PoseArray, PoseStamped, Twist
 from sensor_msgs.msg import Imu
 from nav_msgs.msg import Odometry
 
 import math
+from collections import deque
 from enum import Enum, auto
 
 try:
@@ -117,6 +118,8 @@ STAGE_SPEED_KMH = {
     1: 9.0,   # ~2.5 m/s momentum
     2: 5.0,   # ~1.4 m/s dikkatli
     4: 9.0,   # ~2.5 m/s momentum
+    6: 5.0,   # ~1.4 m/s kayar engel: kutu DUVARDA GIZLIYKEN bile temkinli
+              # gir — kutu hic gorulmeden etaba girilirse tepki payi kalsin
 }
 DEFAULT_STAGE_SPEED_KMH = 7.2   # ~2.0 m/s (normal surus)
 
@@ -164,6 +167,93 @@ class FSMNode(Node):
         # P1-8: atis kamerasi olurse shooting node COMPLETED yayinlamaz;
         # FSM ATIS_MODU'da sonsuz kalmasin (3 deneme x 8s + marj).
         self.declare_parameter("atis_timeout_sec", 30.0)
+        # --- Kayar engel (sartname §6.8, etap mo_stage) pozisyon-tabanli ----
+        # Tracker'in hiz-filtreli Bool'u bu etapta TERS calisir (ego-hiz
+        # baglasimi): arac kutuya suruste kutunun gorunur hizi ~arac hizi
+        # (pencere disi) -> ONDE kutu varken durmaz/carpar; arac yavasken
+        # yandan cikan kutu gercek hiziyla gorunur -> gecis bolgesinde
+        # gereksiz durur ve carpilir. Bu yuzden FSM etap mo_stage'de yalniz
+        # hiz-FILTRESIZ konum kanalini kullanir (/perception/moving_obstacle/
+        # box) ve karari kutunun POZISYONUYLA verir:
+        #   yolda + onumuzde  -> mo_wait_x_m'e kadar sokul, orada DUR
+        #   yolda + YANIMIZDA -> ASLA durma, derhal kacinarak gec
+        #   yol disi/gorunmez -> kisa teyit + koridor yonune hizalan + gec
+        # Gecis: boost hizi + kutunun ciktigi tarafin TERSINE hafif S-manevra.
+        self.declare_parameter("moving_obstacle_stage", 6)
+        self.declare_parameter("mo_road_half_width_m", 2.0)
+        # Kutunun kayma ekseni boyunca yari boyu (1.0m kutu -> 0.5). 'Tamamen
+        # yol disi' karari kutu MERKEZI degil kutu UCU ile verilir: merkez
+        # yol_yarim + yari_boy'dan uzak olmali. Kenarinda gorunen kutu 'yolda'
+        # sayilir -> arac bekler (erken commit + geri donen kutuya carpma fixi).
+        self.declare_parameter("mo_box_half_len_m", 0.5)
+        self.declare_parameter("mo_engage_x_m", 6.0)
+        # Bekleme cizgisi: kutuya ~1 m kala DUZ dur, kutuyu LIDAR'la izle.
+        self.declare_parameter("mo_wait_x_m", 1.0)
+        # ONGORULU GECIS (gozlem stratejisi): yarismada kutunun sag mi sol mu
+        # duvardan cikacagi BILINMIYOR. Arac bekleme cizgisinde kutuyu izler;
+        # kutu yol disina cikarken kaybolursa cikis TARAFI ve cikis |lat|
+        # esigi OGRENILIR (mo_exit_lat). Sonraki cevrimde kutu o cikisa dogru
+        # ilerleyip esige go_margin kala geldiginde arac kutunun TAM cikmasini
+        # beklemeden gecer: kutu disari yonelirken pencere en genistir (donmek
+        # icin once cikisa varip geri gelmesi gerekir). lat_vel_min: 'disari
+        # yoneldi' saymak icin gereken min yanal hiz (gurultu esigi).
+        self.declare_parameter("mo_go_margin_m", 0.6)
+        self.declare_parameter("mo_lat_vel_min_mps", 0.05)
+        # Ongorulu GO icin MUTLAK taban: ogrenilen cikis esigi (exit_lat)
+        # kutunun kayboldugu |lat| oldugu icin yolun ICINDE kalabilir (duvar
+        # birlesmesi erken koparir); esik-margin tek basina kutu yolun
+        # ortasindayken tetikleyebiliyordu. Kutu merkez cizgiden en az bu
+        # kadar uzaklasmadan (ic ucu arac seridini bosaltmadan) ongorulu
+        # gecis ASLA baslamaz.
+        self.declare_parameter("mo_go_min_lat_m", 1.3)
+        # CIKIS GOZLEMI mantiklilik filtresi: kutu ancak merkez cizgiden en
+        # az bu kadar uzakta kaybolursa 'yol disina cikti' sayilir. Saha
+        # gozlemi (log |lat|~1.12): kutu YOLUN ICINDEYKEN algi bir anligina
+        # dusebiliyor (frenleme sonrasi pitch -> scan_pitch_gate kare atlar
+        # / cluster bozulur); bu 'cikis' sanilip 0.8s kisa teyitle gecilince
+        # geri donen kutu araca carpti. Ic kaybolmalar artik SUPHELI sayilir
+        # -> 3s uzun teyit (algi dusmesiyse kutu 1sn'de geri gorunur).
+        self.declare_parameter("mo_exit_min_lat_m", 1.5)
+        self.declare_parameter("mo_creep_speed_mps", 0.9)
+        # Kutu cizgisine yaklasma hizi — creep ile AYNI (0.9). Kutu gorunse
+        # de (creep) bir an gorunmese de (approach) arac ayni sakin hizla
+        # sokulur; farkli hizlar 'engele dogru aniden hizlandi' gorunumu
+        # veriyordu. Hizli olan TEK sey kutuya mo_commit_x_m kala verilen
+        # gercek gecis dash'idir. Commit'in yakindan verilmesi uzaktan kor
+        # dash'in (duvara tasma / kutuya varamama) yapisal cozumudur.
+        self.declare_parameter("mo_approach_speed_mps", 0.9)
+        self.declare_parameter("mo_commit_x_m", 2.0)
+        self.declare_parameter("mo_box_fresh_sec", 0.6)
+        # Iki kademeli 'yol bos' teyidi:
+        #  confirm: kutu son gorusunde TAMAMEN yol disindaydi -> kisa teyit.
+        #  long   : kutu YOLDAYKEN gorunmez oldu -> buyuk ihtimal duvara
+        #           yaklasip LIDAR cluster'i duvarla birlesti (genislik
+        #           filtresi eledi), kutu FIZIKSEL olarak hala yolda olabilir.
+        #           Uzun teyit: geri donuyorsa bu surede yeniden gorunur ve
+        #           arac beklemeye doner; gercekten ciktiysa guvenle gecilir.
+        #           (0.6s kisa teyitle commit -> donen kutu araca carpiyordu.)
+        self.declare_parameter("mo_clear_confirm_sec", 0.8)
+        self.declare_parameter("mo_clear_long_sec", 3.0)
+        # cross hizi 2.6 -> 2.3: normal (~2.0) ile eski boost arasi; donuse
+        # tasma sikayetine karsi daha kontrollu gecis.
+        self.declare_parameter("mo_cross_speed_mps", 2.3)
+        # Gecis mesafesi kisaltildi (2.5/3.0/7.0 -> 1.5/2.0/4.0): uzun dash
+        # koridor sonundaki donuse tasip duvara tosluyordu. Hedef, kutu
+        # cizgisini ~1.5 m gecince Nav2'ye donmek.
+        self.declare_parameter("mo_cross_past_m", 1.5)
+        self.declare_parameter("mo_cross_dist_min_m", 2.0)
+        self.declare_parameter("mo_cross_dist_max_m", 4.0)
+        self.declare_parameter("mo_cross_timeout_sec", 4.0)
+        self.declare_parameter("mo_align_tol_deg", 5.0)
+        self.declare_parameter("mo_align_kp", 1.8)
+        self.declare_parameter("mo_align_max_omega", 0.9)
+        self.declare_parameter("mo_evade_deg", 10.0)
+        self.declare_parameter("mo_evade_dist_m", 1.5)
+        self.declare_parameter("mo_heading_kp", 1.2)
+        self.declare_parameter("mo_heading_max_omega", 0.6)
+        # Diskalifiye supabi: kutu hic 'yol disi' olmuyorsa sonsuz bekleme
+        # yerine bu sure sonunda kutu uzak yandayken gecise izin ver.
+        self.declare_parameter("mo_max_wait_sec", 40.0)
 
         self.ramp_pitch_thresh = math.radians(
             self.get_parameter("ramp_pitch_threshold_deg").value
@@ -192,6 +282,52 @@ class FSMNode(Node):
             self.get_parameter("atis_timeout_sec").value)
         self.sprint_stop_hold_sec = float(
             self.get_parameter("sprint_stop_hold_sec").value)
+        self.mo_stage = int(self.get_parameter("moving_obstacle_stage").value)
+        self.mo_road_half = float(
+            self.get_parameter("mo_road_half_width_m").value)
+        self.mo_box_half_len = float(
+            self.get_parameter("mo_box_half_len_m").value)
+        self.mo_engage_x = float(self.get_parameter("mo_engage_x_m").value)
+        self.mo_wait_x = float(self.get_parameter("mo_wait_x_m").value)
+        self.mo_go_margin = float(self.get_parameter("mo_go_margin_m").value)
+        self.mo_lat_vel_min = float(
+            self.get_parameter("mo_lat_vel_min_mps").value)
+        self.mo_go_min_lat = float(
+            self.get_parameter("mo_go_min_lat_m").value)
+        self.mo_exit_min_lat = float(
+            self.get_parameter("mo_exit_min_lat_m").value)
+        self.mo_creep_speed = float(
+            self.get_parameter("mo_creep_speed_mps").value)
+        self.mo_approach_speed = float(
+            self.get_parameter("mo_approach_speed_mps").value)
+        self.mo_commit_x = float(self.get_parameter("mo_commit_x_m").value)
+        self.mo_box_fresh_sec = float(
+            self.get_parameter("mo_box_fresh_sec").value)
+        self.mo_clear_confirm = float(
+            self.get_parameter("mo_clear_confirm_sec").value)
+        self.mo_clear_long = float(
+            self.get_parameter("mo_clear_long_sec").value)
+        self.mo_cross_speed = float(
+            self.get_parameter("mo_cross_speed_mps").value)
+        self.mo_cross_past = float(self.get_parameter("mo_cross_past_m").value)
+        self.mo_cross_dist_min = float(
+            self.get_parameter("mo_cross_dist_min_m").value)
+        self.mo_cross_dist_max = float(
+            self.get_parameter("mo_cross_dist_max_m").value)
+        self.mo_cross_timeout = float(
+            self.get_parameter("mo_cross_timeout_sec").value)
+        self.mo_align_tol = math.radians(
+            float(self.get_parameter("mo_align_tol_deg").value))
+        self.mo_align_kp = float(self.get_parameter("mo_align_kp").value)
+        self.mo_align_max_omega = float(
+            self.get_parameter("mo_align_max_omega").value)
+        self.mo_evade_rad = math.radians(
+            float(self.get_parameter("mo_evade_deg").value))
+        self.mo_evade_dist = float(self.get_parameter("mo_evade_dist_m").value)
+        self.mo_heading_kp = float(self.get_parameter("mo_heading_kp").value)
+        self.mo_heading_max_omega = float(
+            self.get_parameter("mo_heading_max_omega").value)
+        self.mo_max_wait = float(self.get_parameter("mo_max_wait_sec").value)
 
         # Durum
         self.startup_checks_enabled = bool(
@@ -237,8 +373,30 @@ class FSMNode(Node):
         self.ramp_restart_start = None   # nazik kalkis rampasi baslangici
         self.current_stage = 0
         self.odom_position = None
+        self.odom_yaw = None
+        self.odom_wz = 0.0
         self.sprint_start_position = None
         self.sprint_stop_start = None
+
+        # Kayar engel gecis durumu (etap mo_stage)
+        self.mo_box_pos = None             # kutunun son konumu (x,y base_link)
+        self.mo_box_seen = None            # son gorulme zamani
+        self.mo_box_world = None           # kutunun DUNYA (odom) konumu
+        self.mo_reference_yaw = None       # koridor yonu (kutu gorunmeden once)
+        self.mo_reference_pos = None       # koridor merkez cizgisi ankraji
+        self.mo_lat_hist = deque(maxlen=20)  # (t, lat) kutu gorunurken izleme
+        self.mo_exit_lat = {}              # ogrenilen cikis esigi {taraf: |lat|}
+        self.mo_vanish_exit = False        # son kaybolma bir CIKIS gozlemi mi
+        self.mo_cands_world = []           # ham kumeler (dunya) — hat doluluk
+        self.mo_cands_seen = None          # son aday yayini zamani
+        self.mo_at_line = False            # bekleme cizgisine oturuldu mandali
+        self.mo_clear_since = None         # 'yol bos' teyit penceresi
+        self.mo_crossing = False           # True: gecise commit edildi
+        self.mo_cross_start_pos = None
+        self.mo_cross_start_time = None
+        self.mo_cross_target = 0.0         # gecis mesafe hedefi (m)
+        self.mo_evade_sign = 0.0           # kacinma yonu (+sol / -sag / 0 duz)
+        self.mo_cross_done_stage = None    # tamamlanan etap (re-trigger engeli)
 
         # --- Subscribers ---
         self.create_subscription(Imu, "/imu/data", self._imu_cb, 10)
@@ -251,6 +409,16 @@ class FSMNode(Node):
         self.create_subscription(Bool, "/autonomy_enable", self._autonomy_cb, 10)
         self.create_subscription(Bool, "/perception/moving_obstacle/detected",
                                  self._moving_obstacle_cb, 10)
+        # Hiz-filtresiz kutu konumu (etap mo_stage kararlarinin tek kaynagi)
+        self.create_subscription(
+            PoseStamped, "/perception/moving_obstacle/box",
+            self._mo_box_cb, 10)
+        # Ham kume adaylari (gevsek genislik): 'kutu hatti dolu mu' guvenlik
+        # kontrolu. Kutu ince plaka; capraz bakista dar kenari strict
+        # filtreden kacar — bu kanal kacirmaz.
+        self.create_subscription(
+            PoseArray, "/perception/moving_obstacle/candidates",
+            self._mo_cands_cb, 10)
         # Teensy /motor_feedback Float32MultiArray[5]: [4] = watchdog_ok flag
         self.create_subscription(
             Float32MultiArray, "/motor_feedback", self._motor_feedback_cb, 10)
@@ -332,6 +500,13 @@ class FSMNode(Node):
             float(msg.pose.pose.position.x),
             float(msg.pose.pose.position.y),
         )
+        # Yaw (EKF fuzyonu): kayar engel gecisinde koridor yonune hizalanma
+        # ve heading-hold icin. wz: donus sirasinda referans yakalamamak icin.
+        q = msg.pose.pose.orientation
+        siny = 2.0 * (q.w * q.z + q.x * q.y)
+        cosy = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
+        self.odom_yaw = math.atan2(siny, cosy)
+        self.odom_wz = float(msg.twist.twist.angular.z)
 
     def _sign_cb(self, msg: String):
         self.sign_command = msg.data
@@ -366,6 +541,157 @@ class FSMNode(Node):
     def _moving_obstacle_cb(self, msg: Bool):
         self.moving_obstacle_detected = bool(msg.data)
         self._refresh_obstacle_flag()
+
+    def _mo_box_cb(self, msg: PoseStamped):
+        if self.odom_position is None or self.odom_yaw is None:
+            return
+        now = self.get_clock().now()
+        bx = float(msg.pose.position.x)
+        by = float(msg.pose.position.y)
+        # Kutuyu gorulme ANINDAKI arac pozuyla dunya (odom) koordinatina
+        # cevir: tum mesafe/yanal kararlar bu sabit noktadan, ARACTAN
+        # BAGIMSIZ hesaplanir.
+        cos_y = math.cos(self.odom_yaw)
+        sin_y = math.sin(self.odom_yaw)
+        new_world = (
+            self.odom_position[0] + bx * cos_y - by * sin_y,
+            self.odom_position[1] + bx * sin_y + by * cos_y,
+        )
+        # KIMLIK SICRAMASI REDDI (2. savunma katmani): kutu 0.2 m/s kayar;
+        # taze takip varken 'kutu' bir anda uzaga isinamaz. Sicrayan olcum
+        # buyuk ihtimal baska bir kumedir (duvar kirigi) — kabul edilirse
+        # bekleme cizgisi kayar ve arac gercek kutunun hattina sokulur
+        # (saha telemetrisi: (1.23,-1.01)->(1.48,+1.32) -> carpma).
+        if self.mo_box_world is not None and self.mo_box_seen is not None:
+            age = (now - self.mo_box_seen).nanoseconds / 1e9
+            if age < 3.0:
+                jump = math.hypot(new_world[0] - self.mo_box_world[0],
+                                  new_world[1] - self.mo_box_world[1])
+                if jump > 0.5 + 0.3 * age:
+                    self.get_logger().warn(
+                        f"[MO] kutu kimlik sicramasi REDDEDILDI "
+                        f"(jump={jump:.2f} m, age={age:.1f}s)",
+                        throttle_duration_sec=2.0)
+                    return
+        self.mo_box_pos = (bx, by)
+        self.mo_box_world = new_world
+        self.mo_box_seen = now
+        # Izleme gecmisi: kutunun yanal konumunu kaydet (cikis tarafi
+        # ogrenme + 'disari yoneldi' hiz kestirimi icin).
+        if self.current_stage == self.mo_stage:
+            _fwd, lat = self._mo_box_axes()
+            if lat is not None:
+                self.mo_lat_hist.append(
+                    (self.mo_box_seen.nanoseconds / 1e9, lat))
+        # Tani: kutu goruluyor ama FSM etabi farkliysa gecis mantigi devrede
+        # degildir (mock sign_06 tetik konumu kutudan ONCE olmali).
+        if (self.state in TAM_OTONOM_SUBSTATES
+                and self.current_stage != self.mo_stage):
+            self.get_logger().warn(
+                f"kutu goruldu ama etap={self.current_stage} != "
+                f"{self.mo_stage}: kayar engel gecis mantigi DEVRE DISI "
+                "(mock sign_06 tetik konumunu kontrol et)",
+                throttle_duration_sec=10.0)
+
+    def _mo_cands_cb(self, msg: PoseArray):
+        """Ham kume adaylarini dunya koordinatina cevirip sakla.
+
+        Bos PoseArray da gecerli veridir: 'scan islendi, hic kume yok'.
+        """
+        if self.odom_position is None or self.odom_yaw is None:
+            return
+        cos_y = math.cos(self.odom_yaw)
+        sin_y = math.sin(self.odom_yaw)
+        cx, cy = self.odom_position
+        self.mo_cands_world = [
+            (cx + p.position.x * cos_y - p.position.y * sin_y,
+             cy + p.position.x * sin_y + p.position.y * cos_y)
+            for p in msg.poses
+        ]
+        self.mo_cands_seen = self.get_clock().now()
+
+    def _mo_box_fresh(self) -> bool:
+        """Kutu su an gorunuyor sayilir mi (son yayin taze mi)?"""
+        return (
+            self.mo_box_seen is not None
+            and (self.get_clock().now() - self.mo_box_seen).nanoseconds / 1e9
+            < self.mo_box_fresh_sec
+        )
+
+    def _mo_axes_of(self, world_xy):
+        """Verilen DUNYA noktasinin koridor eksen koordinatlari (fwd, lat).
+
+        fwd: koridor yonunde aracin onune kalan mesafe (arac ilerledikce
+             canli azalir). lat: koridor MERKEZ cizgisine gore yanal ofset
+             (+sol) — ARACTAN bagimsiz; base_link |y| araca goreli oldugundan
+             arac yol ortasinda degilken yaniltiyordu.
+        """
+        if world_xy is None or self.odom_position is None:
+            return None, None
+        yaw = (self.mo_reference_yaw if self.mo_reference_yaw is not None
+               else self.odom_yaw)
+        if yaw is None:
+            return None, None
+        ux, uy = math.cos(yaw), math.sin(yaw)
+        dx = world_xy[0] - self.odom_position[0]
+        dy = world_xy[1] - self.odom_position[1]
+        fwd = ux * dx + uy * dy
+        ax, ay = (self.mo_reference_pos if self.mo_reference_pos is not None
+                  else self.odom_position)
+        rx = world_xy[0] - ax
+        ry = world_xy[1] - ay
+        lat = ux * ry - uy * rx
+        return fwd, lat
+
+    def _mo_box_axes(self):
+        """Kutunun (son gorulen dunya konumu) koridor eksen koordinatlari."""
+        return self._mo_axes_of(self.mo_box_world)
+
+    def _mo_line_occupied(self) -> bool:
+        """Kutu HATTI bolgesinde HERHANGI bir LIDAR kumesi var mi?
+
+        Genislik/hiz/kimlik filtresi YOK — saf doluluk sorusu. Kutu ince
+        plaka (0.2x1.0m): arac capraz bakinca dar kenari strict genislik
+        filtresinden kacar ve kutu YOLDAYKEN 'gorunmez' olur; eski surumde
+        bu 'yol bos' yanilgisiyla gecis basliyor / Nav2 etrafindan dolasip
+        carpiyordu. Ham kume kanali fiziksel dolulugu olcer. Aday verisi
+        yok/bayat ise GUVENLI taraf secilir: DOLU say (scan kesintisi
+        sirasinda gecise izin verme).
+        """
+        line_fwd, _ = self._mo_box_axes()
+        if line_fwd is None:
+            return False   # hat bilinmiyor (kutu bu etapta hic gorulmedi)
+        if self.mo_cands_seen is None:
+            return True    # aday verisi hic gelmedi -> korumaci
+        age = (self.get_clock().now() - self.mo_cands_seen).nanoseconds / 1e9
+        if age > 0.5:
+            return True    # bayat (scan kesildi?) -> korumaci
+        for wxy in self.mo_cands_world:
+            f, lt = self._mo_axes_of(wxy)
+            if f is None:
+                continue
+            if abs(f - line_fwd) < 0.8 and abs(lt) < 1.6:
+                return True
+        return False
+
+    def _mo_box_fully_out(self, lat) -> bool:
+        """Kutu TAMAMEN yol disinda mi? Kutu UCU bile yolu terk etmis olmali."""
+        return (lat is not None
+                and abs(lat) - self.mo_box_half_len >= self.mo_road_half)
+
+    def _mo_lat_velocity(self):
+        """Kutunun yanal hizi (m/s, koridor ekseni; None = veri yetersiz).
+
+        Izleme gecmisinden ~0.5s'lik pencereyle sonlu fark; kutu 0.2 m/s
+        kaydigi icin sinyal gurultuden rahat ayrilir.
+        """
+        if len(self.mo_lat_hist) < 3:
+            return None
+        t1, l1 = self.mo_lat_hist[-1]
+        for t0, l0 in reversed(self.mo_lat_hist):
+            if t1 - t0 >= 0.5:
+                return (l1 - l0) / (t1 - t0)
+        return None
 
     def _motor_feedback_cb(self, msg: Float32MultiArray):
         """Teensy /motor_feedback: watchdog_ok flag'i (index 4) ile motor saglik."""
@@ -555,6 +881,21 @@ class FSMNode(Node):
         """Mevcut state'te gecen sure (saniye)."""
         return (self.get_clock().now() - self.state_start_time).nanoseconds / 1e9
 
+    @staticmethod
+    def _normalize_angle(a: float) -> float:
+        """Aciyi [-pi, pi] araligina indirger."""
+        return math.atan2(math.sin(a), math.cos(a))
+
+    def _heading_cmd(self, linear: float, desired_yaw,
+                     kp: float, max_omega: float) -> Twist:
+        """desired_yaw'a P-kontrollu heading-hold komutu (None -> duz)."""
+        cmd = Twist()
+        cmd.linear.x = linear
+        if desired_yaw is not None and self.odom_yaw is not None:
+            err = self._normalize_angle(desired_yaw - self.odom_yaw)
+            cmd.angular.z = max(-max_omega, min(max_omega, kp * err))
+        return cmd
+
     # ============================================================
     # Ana FSM dongusu
     # ============================================================
@@ -619,6 +960,49 @@ class FSMNode(Node):
 
     def _handle_serit_takip(self):
         """Varsayilan otonom surusu. Nav2 calisir, FSM tetikleyicileri izler."""
+        # Kayar engel etabi: koridor yonunu DUZ suruste yakala + kutu yolda
+        # ve ONUMUZDE ise gecis mantigina gir. Yanimizdaki/arkadaki kutu
+        # tetiklemez (yanindan gecerken durmak = carpilmak).
+        if self.current_stage == self.mo_stage:
+            # Koridor merkez cizgisi referansi: kutu HENUZ gorunmuyorken,
+            # duz suruste yakala (Nav2 rota merkezini surer). Kutu gorununce
+            # DONDURULUR: Nav2 kacinmak icin kivrilabilir, o anki poz koridor
+            # merkezi sanilmamali.
+            if (not self._mo_box_fresh()
+                    and self.odom_yaw is not None
+                    and self.odom_position is not None
+                    and abs(self.odom_wz) < 0.15):
+                self.mo_reference_yaw = self.odom_yaw
+                self.mo_reference_pos = self.odom_position
+            # Tetik kutunun HATIRLANAN cizgisine dayanir (fwd stale dunya
+            # konumundan da hesaplanir): kutu su an DUVARDA GIZLI olsa bile
+            # arac cizgiye yaklasirken ENGEL mantigina girer -> 1 m'de durur,
+            # gozlem pencerelerini isletir ("kutu parkurda degilken
+            # degerlendirmeden gecme" acigi kapatildi). Kutu HIC gorulmediyse
+            # dunya konumu yoktur; o durumda tek koruma etap hiz siniridir.
+            fwd, lat = self._mo_box_axes()
+            # Alt sinir 0.2: kutu burnumuzun dibinde bile olsa (yolda +
+            # onde) FSM devralip DURDURMALI; yoksa Nav2 kutuyu statik engel
+            # sanip yanindan sizmaya calisir (geri donen kutu -> carpma).
+            # Gercek gecis SONRASI kutu ARKADA kalir (fwd < 0) -> yanlis
+            # tetiklemez.
+            if fwd is not None and 0.2 <= fwd <= self.mo_engage_x:
+                # 'Gecildi' isaretliyken kutu hala ONDE ve yoldaysa gecis
+                # erken bitmis demektir: bayragi sifirla, yeniden devral.
+                # Ham kume kontrolu de sayilir (strict kanal kutuyu dar
+                # kenardan kaybetmis olabilir).
+                if (self.mo_cross_done_stage == self.current_stage
+                        and ((self._mo_box_fresh()
+                              and not self._mo_box_fully_out(lat))
+                             or self._mo_line_occupied())):
+                    self.get_logger().warn(
+                        "Kutu 'gecildi' isaretliydi ama hala onde "
+                        f"(fwd={fwd:.1f} m): gecis yeniden devralindi")
+                    self.mo_cross_done_stage = None
+                if self.mo_cross_done_stage != self.current_stage:
+                    self._change_state(State.ENGEL_ALGILAMA)
+                    return
+
         # Rampa tespiti
         if abs(self.current_pitch) > self.ramp_pitch_thresh:
             self._change_state(State.RAMPA_MODU)
@@ -632,8 +1016,17 @@ class FSMNode(Node):
             self._change_state(State.ATIS_MODU)
             return
         if self.obstacle_detected:
-            self._change_state(State.ENGEL_ALGILAMA)
-            return
+            # Etap mo_stage'de hiz-filtreli Bool GUVENILMEZ (ego-hiz
+            # baglasimi TERS calistirir); kutu tetigi yukarida konumla
+            # verildi. Yalniz-moving Bool'u bu etapta yok say.
+            ignore_moving_only = (
+                self.current_stage == self.mo_stage
+                and self.moving_obstacle_detected
+                and not self.yolo_obstacle_detected
+            )
+            if not ignore_moving_only:
+                self._change_state(State.ENGEL_ALGILAMA)
+                return
 
     def _handle_engel(self):
         """Engel algilandi.
@@ -645,13 +1038,275 @@ class FSMNode(Node):
         Statik engelde (cone/barrier) Nav2 costmap kacinmasi yolu yeniden
         planlar; FSM durmaz, navigasyona birakir.
         """
+        # Kayar engel etabi (gecis heniz tamamlanmadiysa): konum-tabanli
+        # gecis alt-FSM'i. Tamamlandiysa standart mantik (arkada kalan kutu
+        # yeniden bekleme dongusune sokmasin).
+        if (self.current_stage == self.mo_stage
+                and self.mo_cross_done_stage != self.current_stage):
+            self._handle_moving_obstacle_crossing()
+            return
+
         if not self.obstacle_detected:
             self._change_state(State.SERIT_TAKIP)
             return
 
         # Hareketli engel yolda: FSM-side guvenli durus (Nav2'ye birakma).
+        # (Etap mo_stage disinda gecerli; etap mo_stage yukarida ayrildi.)
         if self.moving_obstacle_detected:
             self._stop_vehicle()
+
+    def _handle_moving_obstacle_crossing(self):
+        """Kayar engel konum-tabanli gecis (etap mo_stage).
+
+        Karar tablosu (kutu = /perception/moving_obstacle/box):
+          GEC fazi (commit)      -> boost + S-kacinma, TUM algilar yok sayilir
+          kutu yolda + YANDA     -> ASLA durma, derhal kacinarak gec
+          kutu yolda + onde uzak -> mo_wait_x'e kadar yavas sokul
+          kutu yolda + onde yakin-> koridor yonune hizalan + DUR
+          kutu yol disi/gorunmez -> mo_clear_confirm teyit + hizalan + gec
+        """
+        now = self.get_clock().now()
+
+        # ---- GEC fazi: commit edildi, tamamla ----
+        if self.mo_crossing:
+            traveled = 0.0
+            if self.mo_cross_start_pos and self.odom_position:
+                traveled = math.hypot(
+                    self.odom_position[0] - self.mo_cross_start_pos[0],
+                    self.odom_position[1] - self.mo_cross_start_pos[1],
+                )
+            elapsed = 0.0
+            if self.mo_cross_start_time is not None:
+                elapsed = (now - self.mo_cross_start_time).nanoseconds / 1e9
+            if traveled >= self.mo_cross_target:
+                self.get_logger().info(
+                    f"Kayar engel gecisi TAMAM (yol={traveled:.2f} m, "
+                    f"sure={elapsed:.1f} s) - SERIT_TAKIP")
+                self.mo_crossing = False
+                self.mo_cross_done_stage = self.current_stage
+                self._change_state(State.SERIT_TAKIP)
+                return
+            if elapsed >= self.mo_cross_timeout:
+                # Hedef mesafeye ULASAMADAN zaman doldu: gecis BASARISIZ
+                # (blokaj/carpisma olasi). 'Gecildi' isaretlenMEZ — aksi
+                # halde FSM cekilir ve Nav2 yoldaki kutunun yanindan sizmaya
+                # calisir (kutunun geri donecegini bilmez -> carpma; saha
+                # gozlemi). Bekleme durumuna don, durumu yeniden degerlendir.
+                self.get_logger().warn(
+                    f"Gecis ZAMAN ASIMI (yol={traveled:.2f}/"
+                    f"{self.mo_cross_target:.2f} m): 'gecildi' sayilmadi, "
+                    "bekleme durumuna donuluyor")
+                self.mo_crossing = False
+                self.mo_clear_since = None
+                self._stop_vehicle()
+                return
+            # S-kacinma: ilk mo_evade_dist metrede kutunun ters tarafina,
+            # sonra koridor yonune. Kutu geri gelirse ariyi acmis oluruz.
+            desired = self.mo_reference_yaw
+            if desired is not None and traveled < self.mo_evade_dist:
+                desired = desired + self.mo_evade_sign * self.mo_evade_rad
+            self.cmd_pub.publish(self._heading_cmd(
+                self.mo_cross_speed, desired,
+                self.mo_heading_kp, self.mo_heading_max_omega))
+            return
+
+        # Kutu bu etapta hic gorulmediyse tetik yolo statik engeldir:
+        # standart davranis (Nav2 costmap kacinmasi), FSM sessiz kalir.
+        if self.mo_box_seen is None:
+            if not self.obstacle_detected:
+                self._change_state(State.SERIT_TAKIP)
+            return
+
+        fresh = self._mo_box_fresh()
+        fwd, lat = self._mo_box_axes()
+        # 'Yolda': kutu TAMAMEN cikmadikca yolda sayilir (kenarinda GORUNEN
+        # kutu dahil — geri donebilir, kullanici gozlemi: erken commit ->
+        # donen kutuya carpma). Karar koridor merkez cizgisine gore, aracin
+        # kendi konumundan BAGIMSIZ.
+        on_road = fresh and not self._mo_box_fully_out(lat)
+
+        # Hizalanma hatasi (koridor yonu)
+        yaw_err = None
+        if self.mo_reference_yaw is not None and self.odom_yaw is not None:
+            yaw_err = self._normalize_angle(self.mo_reference_yaw - self.odom_yaw)
+
+        # --- Tani telemetrisi (1 Hz): FSM'in kutu hakkindaki TUM inanci.
+        # Sessiz dallarda (sokul/bekle) davranisi disaridan okunabilir kilar;
+        # 'arac neden boyle yapti' sorusu log'dan cozulur. ---
+        occ = self._mo_line_occupied()
+        win = ((now - self.mo_clear_since).nanoseconds / 1e9
+               if self.mo_clear_since is not None else -1.0)
+        self.get_logger().info(
+            "[MO] fresh=%d on_road=%d fwd=%s lat=%s occ=%d win=%.1f "
+            "cands=%d exit=%s" % (
+                int(fresh), int(on_road),
+                f"{fwd:.2f}" if fwd is not None else "None",
+                f"{lat:.2f}" if lat is not None else "None",
+                int(occ), win, len(self.mo_cands_world),
+                {int(k): round(v, 2) for k, v in self.mo_exit_lat.items()}),
+            throttle_duration_sec=1.0)
+
+        # NOT: eski 'kutu yanda -> kacis commit'i dali KALDIRILDI (saha
+        # gozlemi: kutu ondeyken fwd<0.5'e dusunce arac kutunun seridinden
+        # zorla gecmeye kalkip carpiyordu). Bekleme cizgisindeki duragan
+        # araca kutu zaten ulasamaz (kendi hattinda kayar, arac hattin
+        # gerisindedir) -> kutu yoldaysa MESAFE NE OLURSA OLSUN bekle.
+
+        # ---- Kutu yolda ve ONUMUZDE: sokul veya bekle ----
+        if on_road:
+            self.mo_clear_since = None
+            # Diskalifiye supabi: kutu hic tamamen cikmiyorsa, uzun bekleme
+            # sonrasi kutu merkez cizgiden uzak yandayken gec.
+            if (self._state_duration() > self.mo_max_wait
+                    and lat is not None and abs(lat) > 1.0):
+                self._mo_commit(now, fwd, lat, reason="max bekleme supabi")
+                return
+            if (fwd is not None and fwd > self.mo_wait_x + 0.5
+                    and not self.mo_at_line):
+                # Bekleme cizgisine kontrollu sokul (Nav2'ye birakma:
+                # costmap kutu onunde belirsiz freeze yapabiliyor).
+                # mo_at_line MANDALI: cizgiye bir kez oturulduysa sokulma
+                # bir daha ACILMAZ — kimlik sicramasiyla fwd'nin buyumesi
+                # (hayalet kutu) araci gercek kutunun hattina surukluyordu.
+                self.cmd_pub.publish(self._heading_cmd(
+                    self.mo_creep_speed, self.mo_reference_yaw,
+                    self.mo_heading_kp, self.mo_heading_max_omega))
+                return
+            self.mo_at_line = True
+            # Bekleme cizgisi: once durusu koridor yonune duzelt (yamuk
+            # durup yamuk yone firlamayi onler), sonra DUR ve IZLE.
+            if yaw_err is not None and abs(yaw_err) > self.mo_align_tol:
+                self.cmd_pub.publish(self._heading_cmd(
+                    0.0, self.mo_reference_yaw,
+                    self.mo_align_kp, self.mo_align_max_omega))
+                return
+            # ONGORULU GECIS: kutunun bu taraftan CIKTIGI daha once
+            # gozlemlendiyse ve kutu su an o cikisa dogru ilerleyip esige
+            # go_margin kala geldiyse, tam cikmasini BEKLEMEDEN gec. Kutu
+            # disari yonelirken pencere en genis: donmek icin once cikisa
+            # varip geri gelmesi gerekir (>=4-5 sn), gecis ~1.5 sn surer.
+            lat_vel = self._mo_lat_velocity()
+            if (fresh and lat is not None and lat_vel is not None
+                    and fwd is not None and fwd <= self.mo_commit_x):
+                side = 1.0 if lat > 0 else -1.0
+                exit_lat = self.mo_exit_lat.get(side)
+                outward = lat_vel * side > self.mo_lat_vel_min
+                # Iki esik birden: ogrenilen cikisa yaklasmis OLMALI ve
+                # mutlak taban (go_min_lat) asilmis OLMALI — kutu yolun
+                # ortasindayken ongorulu gecis asla baslamaz.
+                go_lat = max(exit_lat - self.mo_go_margin,
+                             self.mo_go_min_lat) if exit_lat else None
+                if (exit_lat is not None and outward
+                        and abs(lat) >= go_lat):
+                    self._mo_commit(
+                        now, fwd, lat,
+                        reason="ongorulu: kutu ogrenilen cikisa yoneldi")
+                    return
+            self._stop_vehicle()
+            return
+
+        # ---- Kutu TAMAMEN yol disinda (gorunmuyor ya da ucu bile disari) ----
+        if self.mo_clear_since is None:
+            self.mo_clear_since = now
+            # Kaybolma anini siniflandir + OGREN: kutu DISARI yonelirken
+            # kayboldu ise bu bir CIKIS gozlemidir -> cikis tarafi ve esigi
+            # kaydet (sonraki cevrimde ongorulu gecis bunu kullanir).
+            lat_vel = self._mo_lat_velocity()
+            self.mo_vanish_exit = False
+            if lat is not None and lat_vel is not None:
+                side = 1.0 if lat > 0 else -1.0
+                outward = lat_vel * side > self.mo_lat_vel_min
+                # Mantiklilik: yol ICINDE kaybolan kutu 'cikti' sayilMAZ
+                # (algi dusmesi olabilir) -> ogrenme yok, uzun teyit.
+                if outward and abs(lat) >= self.mo_exit_min_lat:
+                    self.mo_exit_lat[side] = max(
+                        abs(lat), self.mo_exit_lat.get(side, 0.0))
+                    self.mo_vanish_exit = True
+                    self.get_logger().info(
+                        "Kutu CIKISI ogrenildi: taraf="
+                        f"{'sol' if side > 0 else 'sag'}, "
+                        f"cikis |lat|~{abs(lat):.2f} m")
+                elif outward:
+                    self.get_logger().warn(
+                        f"Kutu yol ICINDE kayboldu (|lat|~{abs(lat):.2f} m "
+                        f"< {self.mo_exit_min_lat:.1f}): cikis SAYILMADI, "
+                        "uzun teyit uygulanacak (algi dusmesi suphesi)")
+        cleared = (now - self.mo_clear_since).nanoseconds / 1e9
+
+        # Kutu cizgisine henuz UZAKSAK commit ETME: temiz yolda kontrollu
+        # yaklas. (Uzaktan kor dash ya donuse tasiyordu ya da kutuya
+        # varamadan bitip 'gecildi' sanilarak Nav2 freeze'ine yol aciyordu.)
+        # Kutu geri yola girerse on_road dali devralir (bekleme cizgisi).
+        if (fwd is not None and fwd > self.mo_commit_x
+                and not self.mo_at_line):
+            # mo_at_line mandali burada da gecerli: cizgiye oturulduysa
+            # hayalet fwd buyumesi yaklasmayi yeniden ACAMAZ.
+            self.cmd_pub.publish(self._heading_cmd(
+                self.mo_approach_speed, self.mo_reference_yaw,
+                self.mo_heading_kp, self.mo_heading_max_omega))
+            return
+
+        # Yakiniz: teyit -> hizalan -> gec. Teyit suresi iki kademeli:
+        # kutu tamamen DISARIDAYSA veya DISARI YONELIRKEN kaybolduysa (cikis
+        # gozlemi) kisa; yoldayken belirsiz kaybolduysa (duvar birlesmesi
+        # suphesi) uzun — geri donuyorsa bu surede yeniden gorunur ve
+        # on_road dali beklemeye dondurur.
+        need = (self.mo_clear_confirm
+                if (self._mo_box_fully_out(lat) or self.mo_vanish_exit)
+                else self.mo_clear_long)
+        if cleared < need:
+            self._stop_vehicle()
+            return
+        if yaw_err is not None and abs(yaw_err) > self.mo_align_tol:
+            self.cmd_pub.publish(self._heading_cmd(
+                0.0, self.mo_reference_yaw,
+                self.mo_align_kp, self.mo_align_max_omega))
+            return
+        self._mo_commit(
+            now, fwd, lat,
+            reason=("tamamen yol disinda gorunuyor" if fresh
+                    else f"gorunmuyor ({cleared:.1f}s)"))
+
+    def _mo_commit(self, now, fwd, lat, reason: str):
+        """Gecise commit: kacinma yonu + mesafe hedefi belirle, GEC fazina gec.
+
+        fwd: kutu cizgisine kalan ileri mesafe; lat: kutunun koridor merkez
+        cizgisine gore yanal ofseti (kacinma yonu bunun tersine kurulur).
+        """
+        # SON KAPI: hat bolgesi fiziksel olarak doluysa gecis BASLAMAZ.
+        # Strict kanal kutuyu kaybetmis olabilir (dar kenar gorunumu, duvar
+        # birlesmesi, scan kesintisi) — ham kume kontrolu son sozu soyler.
+        if self._mo_line_occupied():
+            self.get_logger().warn(
+                f"COMMIT ENGELLENDI ({reason}): kutu hatti bolgesi DOLU "
+                "(ham kume kontrolu) — beklemeye devam",
+                throttle_duration_sec=2.0)
+            self._stop_vehicle()
+            return
+        # Kacinma: kutunun oldugu/ciktigi tarafin TERSI.
+        if lat is not None and abs(lat) > 0.2:
+            self.mo_evade_sign = -math.copysign(1.0, lat)
+        else:
+            self.mo_evade_sign = 0.0
+        # Hedef: kutu cizgisine kalan mesafe + gecis payi (sinirli).
+        x_ref = fwd
+        if x_ref is None or not math.isfinite(x_ref):
+            x_ref = self.mo_wait_x
+        self.mo_cross_target = max(
+            self.mo_cross_dist_min,
+            min(self.mo_cross_dist_max, x_ref + self.mo_cross_past))
+        self.mo_crossing = True
+        self.mo_cross_start_pos = self.odom_position
+        self.mo_cross_start_time = now
+        self.mo_clear_since = None
+        self.mo_at_line = False   # mandal: gecis basladi, sokulma serbest
+        side_txt = ("sol" if self.mo_evade_sign < 0
+                    else "sag" if self.mo_evade_sign > 0 else "orta")
+        self.get_logger().info(
+            f"Kayar engel gecisine COMMIT ({reason}); kutu={side_txt}, "
+            f"kacinma={math.degrees(self.mo_evade_sign * self.mo_evade_rad):+.0f}"
+            f" deg, hedef={self.mo_cross_target:.1f} m, "
+            f"hiz={self.mo_cross_speed:.1f} m/s")
 
     def _handle_tabela(self):
         """Tabela okundu - komutu isle."""

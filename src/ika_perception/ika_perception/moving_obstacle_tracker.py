@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import PoseStamped, TwistStamped, Vector3
+from geometry_msgs.msg import Pose, PoseArray, PoseStamped, TwistStamped, Vector3
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import LaserScan
@@ -101,6 +101,29 @@ class MovingObstacleTracker(Node):
         self.pub_detected = self.create_publisher(
             Bool, "/perception/moving_obstacle/detected", 10
         )
+        # HIZ-FILTRESIZ geometrik kanal: genislik-eslesen EN YAKIN cluster'in
+        # konumu. Hiz penceresi (0.1-0.5) ego-hiz baglasimi yuzunden FSM'in
+        # etap-6 kararlari icin guvenilmez: arac kutuya dogru suruste kutunun
+        # GORUNUR hizi ~arac hizidir (pencere DISI -> onde kutu gorunmez),
+        # arac yavas/dururken ise gercek hiz gorunur (yandan cikan kutu
+        # gereksiz durus tetiklerdi). FSM etap-6'da yalniz bu kanali kullanir.
+        self.pub_box = self.create_publisher(
+            PoseStamped, "/perception/moving_obstacle/box", 10
+        )
+        # HAM ADAY kanali (genislik filtresi COK gevsek 0.15-1.4m): kutu ince
+        # plaka (0.2x1.0m); arac hafif capraz bakinca LIDAR dar kenari gorur,
+        # cluster genisligi 0.8-1.2 filtresinin altina duser ve kutu YOLUN
+        # ORTASINDAYKEN strict kanaldan silinir ('yol bos' sanilip gecis ->
+        # carpma; saha gozlemi). FSM gecis ONCESI bu kanalla 'kutu hatti
+        # bolgesinde HERHANGI bir kume var mi' kontrolu yapar — kimlik degil
+        # doluluk sorusu, yanlis-negatif uretemez.
+        self.pub_cands = self.create_publisher(
+            PoseArray, "/perception/moving_obstacle/candidates", 10
+        )
+        self.cand_min_width = 0.15
+        self.cand_max_width = 1.4
+        self._last_box = None    # secim kararliligi: onceki kutu konumu
+        self._last_box_t = 0.0   # onceki kutu zamani (scan stamp, sn)
         if self.publish_marker:
             self.pub_marker = self.create_publisher(
                 Marker, "/perception/moving_obstacle/marker", 10
@@ -131,8 +154,20 @@ class MovingObstacleTracker(Node):
             return
 
         clusters = self._dbscan(points)
-        candidates = self._extract_candidates(clusters, points)
-        self._update_tracks(candidates, dt, stamp)
+        all_clusters = self._extract_candidates(clusters, points)
+        # Gevsek genislik -> hat-doluluk kanali (FSM gecis-yasagi kontrolu)
+        self._publish_candidates(all_clusters, msg.header)
+        # Strict genislik -> kutu kimligi (box kanali + hiz-filtreli track)
+        strict = [c for c in all_clusters
+                  if self.min_width <= c[2] <= self.max_width]
+        n_cand = sum(1 for c in all_clusters
+                     if self.cand_min_width <= c[2] <= self.cand_max_width)
+        self.get_logger().info(
+            f"[MO-TRK] kume={len(all_clusters)} strict={len(strict)} "
+            f"cand={n_cand}",
+            throttle_duration_sec=2.0)
+        self._publish_box(strict, msg.header)
+        self._update_tracks(strict, dt, stamp)
         self._prune_tracks()
 
         moving = self._select_moving_track()
@@ -197,8 +232,8 @@ class MovingObstacleTracker(Node):
             width = float(
                 np.linalg.norm(cluster.max(axis=0) - cluster.min(axis=0))
             )
-            if not (self.min_width <= width <= self.max_width):
-                continue
+            # Genislik filtresi BURADA UYGULANMAZ: cagiran strict (track/box)
+            # veya gevsek (candidates/hat-doluluk) filtreyi kendisi secer.
             candidates.append((cx, cy, width))
         return candidates
 
@@ -307,6 +342,70 @@ class MovingObstacleTracker(Node):
 
     def _publish_not_detected(self, header) -> None:
         self.pub_detected.publish(Bool(data=False))
+
+    def _publish_candidates(self, all_clusters, header) -> None:
+        """Gevsek genislik filtresiyle TUM kucuk kumeleri yayinla.
+
+        FSM 'kutu hatti bolgesi dolu mu' guvenlik kontrolunde kullanir;
+        bos PoseArray da yayinlanir (bos = gercekten hic kume yok kaniti).
+        """
+        arr = PoseArray()
+        arr.header.stamp = header.stamp
+        arr.header.frame_id = self.frame_id
+        for cx, cy, w in all_clusters:
+            if not (self.cand_min_width <= w <= self.cand_max_width):
+                continue
+            p = Pose()
+            p.position.x = cx
+            p.position.y = cy
+            p.orientation.w = 1.0
+            arr.poses.append(p)
+        self.pub_cands.publish(arr)
+
+    def _publish_box(self, candidates, header) -> None:
+        """Genislik-eslesen en yakin cluster'i hiz sarti OLMADAN yayinla.
+
+        Kutu gorunmuyorsa hicbir sey yayinlanmaz; FSM tazelik suresinden
+        (mo_box_fresh_sec) 'artik gorunmuyor' sonucunu cikarir.
+        """
+        if not candidates:
+            # _last_box KORUNUR: kisa algi kesintisinde yeniden yakalama
+            # onceki konuma yakin adayi tercih etsin.
+            return
+        t = header.stamp.sec + header.stamp.nanosec * 1e-9
+        # Secim kararliligi: onceki kutuya yakin (<1m) aday varsa onu tercih
+        # et. Yakin aday YOKSA ve hafiza tazeyse (<1.5s) YAYIN YAPMA: gercek
+        # kutu duvara karisinca baska bir kumeye ATLAMAK, sahte konumla
+        # bekleme cizgisini kaydirip araci kutunun hattina sokuyordu (saha
+        # telemetrisi: box (1.23,-1.01)->(1.48,+1.32) sicramasi -> carpma).
+        # Kimlik sicramasi yerine 'gorunmuyor' de; FSM guvenli tarafta kalir.
+        pool = candidates
+        if self._last_box is not None:
+            near_prev = [
+                c for c in candidates
+                if math.hypot(c[0] - self._last_box[0],
+                              c[1] - self._last_box[1]) < 1.0
+            ]
+            if near_prev:
+                pool = near_prev
+            elif t - self._last_box_t < 1.5:
+                return   # sicrama olasi -> dropout gibi davran
+            # hafiza bayat -> serbest yeniden yakalama (pool=candidates)
+        cx, cy, _w = min(pool, key=lambda c: math.hypot(c[0], c[1]))
+        self._last_box = (cx, cy)
+        self._last_box_t = t
+        self.get_logger().info(
+            f"[MO-TRK] box=({cx:.2f},{cy:.2f}) w={_w:.2f} "
+            f"strict_n={len(candidates)}",
+            throttle_duration_sec=1.0)
+        pose = PoseStamped()
+        pose.header.stamp = header.stamp
+        pose.header.frame_id = self.frame_id
+        pose.pose.position.x = cx
+        pose.pose.position.y = cy
+        pose.pose.position.z = 0.0
+        pose.pose.orientation.w = 1.0
+        self.pub_box.publish(pose)
 
     def _publish_marker(self, tr: Track, header) -> None:
         m = Marker()

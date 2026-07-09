@@ -26,7 +26,14 @@ objects:
   # ===== Koridor 2 (x~19.7, arac yukari cikar) =====
   - {type: sign_04, x: 19.72, y: 1.66,  radius: 1.2}
   - {type: sign_05, x: 19.75, y: 6.44,  radius: 1.2}
-  - {type: sign_06, x: 19.64, y: 17.71, radius: 1.2}
+  # sign_06 ONE CEKILDI (y 17.71 -> 12.0): kayar engel cizgisi y~19.18 ve
+  # tracker menzili 6m -> arac kutuyu y~13.2'den itibaren GORUR. Tetik
+  # 17.71'de kalirsa kutu gorundugunde etap hala 5'tir ve FSM'in etap-6
+  # gecis mantigi devreye girmez (Nav2 kutu onunde uzakta donar). Gercekte
+  # kamera tabelayi uzaktan gorur; tetik fiziksel tabela konumu degil
+  # 'tabela algilandi' anini temsil eder. Kutu menzile girmeden (y<13.2)
+  # etap 6 baslamis olmali.
+  - {type: sign_06, x: 19.64, y: 12.00, radius: 1.2}
 
   # ===== Koridor 3 (x~10, arac asagi iner) =====
   - {type: sign_07,   x: 9.99,  y: 20.02, radius: 1.2}

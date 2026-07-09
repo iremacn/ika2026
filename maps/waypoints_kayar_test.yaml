@@ -1,0 +1,14 @@
+# KAYAR ENGEL TEST rotasi — ana parkur rotasinin koridor-2 sonrasi kesiti.
+# Spawn (19.70, 8.50) kutudan ~11 m once; rota kutuyu (y~19.18) gecip
+# koridor-3 donusune girer. Amac: kayar engel gecis mantigini tam parkuru
+# surmeden ~30 sn'de tekrar tekrar test etmek.
+# Kullanim: ros2 launch ika_bringup autonomous_parkur.launch.py \
+#   parkur:=kayar run_route:=true run_fsm:=true
+frame_id: map
+waypoints:
+- x: 19.486902
+  y: 22.167021
+- x: 17.526
+  y: 23.981
+- x: 13.12
+  y: 24.251
