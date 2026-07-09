@@ -144,6 +144,11 @@ class FSMNode(Node):
         # tekerlegin grip'ten hizli donmesini engeller (kayma esiginin altinda).
         self.declare_parameter("ramp_restart_accel_mps2", 0.8)
         self.declare_parameter("ramp_restart_max_vel_mps", 1.2)
+        # Nazik kick suresi: 2sn durus sonrasi FSM bu kadar sure DUZ ileri hiz
+        # verir (geri kaymayi onle + hareketi baslat), sonra Nav2'ye birakir.
+        # Nav2 merkezli global yolu takip edip araci ORTALAYARAK tepeye surer
+        # (roll-heuristik yerine guvenilir yol-takibi -> capraz cikma cozulur).
+        self.declare_parameter("ramp_kick_duration_sec", 0.8)
         self.declare_parameter("shoot_max_attempts", 3)
         self.declare_parameter("startup_check_timeout_sec", 10.0)
         self.declare_parameter("detections_topic", "/detections")
@@ -168,6 +173,8 @@ class FSMNode(Node):
             self.get_parameter("ramp_restart_accel_mps2").value)
         self.ramp_restart_max_vel = float(
             self.get_parameter("ramp_restart_max_vel_mps").value)
+        self.ramp_kick_duration = float(
+            self.get_parameter("ramp_kick_duration_sec").value)
         self.shoot_max_attempts = self.get_parameter("shoot_max_attempts").value
         self.detection_conf_thresh = self.get_parameter(
             "detection_confidence_threshold").value
@@ -743,22 +750,28 @@ class FSMNode(Node):
                 self.ramp_restart_start = self.get_clock().now()
 
         elif self.ramp_stop_completed:
-            # NAZIK KALKIS: FSM ileri hizi YUMUSAK rampalar (Nav2'ye birakmaz).
-            # Fren birakilir birakilmaz ileri komut -> geri kayma yok. Yumusak
-            # ivme (0.8 m/s^2) -> tekerlek grip'ten hizli donmez -> patinaj yok.
-            # /cmd_vel/safety arbiter'da navigation'dan onceliklidir. Tepeye
-            # varinca (pitch normal) ustteki if SERIT_TAKIP'e gecirir, Nav2 devralir.
+            # KALKIS: iki faz.
+            #  Faz 1 (kisa kick, ~0.8sn): FSM DUZ ileri hizi yumusak rampalar
+            #    (/cmd_vel/safety, arbiter'da onceliklidir) -> geri kaymayi ve
+            #    patinaji onler, araci hareket ettirir.
+            #  Faz 2 (kick sonrasi): FSM YAYIN YAPMAZ -> arbiter navigation'a
+            #    duser -> Nav2 merkezli global yolu takip edip araci ORTALAYARAK
+            #    tepeye surer. Nav2 yol-takibi (PathAlign yuksek) capraz kalkisi
+            #    duzeltir; roll-heuristik yerine guvenilir yontem.
+            # Tepeye varinca (pitch normal) ustteki if SERIT_TAKIP'e gecirir.
             if self.ramp_restart_start is None:
                 self.ramp_restart_start = self.get_clock().now()
             elapsed = (
                 self.get_clock().now() - self.ramp_restart_start
             ).nanoseconds / 1e9
-            vel = min(self.ramp_restart_max_vel,
-                      self.ramp_restart_accel * elapsed)
-            cmd = Twist()
-            cmd.linear.x = vel
-            cmd.angular.z = 0.0
-            self.cmd_pub.publish(cmd)
+            if elapsed < self.ramp_kick_duration:
+                vel = min(self.ramp_restart_max_vel,
+                          self.ramp_restart_accel * elapsed)
+                cmd = Twist()
+                cmd.linear.x = vel
+                cmd.angular.z = 0.0
+                self.cmd_pub.publish(cmd)
+            # else: yayin yok -> Nav2 devralir, ortalayarak surer
 
     def _handle_atis(self):
         """Atis modu: shooting node 3 deneme retry'i kendi yonetir."""
