@@ -240,12 +240,12 @@ class FSMNode(Node):
         # cross hizi 2.6 -> 2.3: normal (~2.0) ile eski boost arasi; donuse
         # tasma sikayetine karsi daha kontrollu gecis.
         self.declare_parameter("mo_cross_speed_mps", 2.3)
-        # Gecis mesafesi: kutu cizgisini ~1 m gecince Nav2'ye don (saha geri
-        # bildirimi 'fazla ileri gidiyor' -> 1.5/2.0/4.0 -> 1.0/1.5/3.0).
-        # Uzun duz dash donuse tasip duvara yaklasiyordu.
-        self.declare_parameter("mo_cross_past_m", 1.0)
-        self.declare_parameter("mo_cross_dist_min_m", 1.5)
-        self.declare_parameter("mo_cross_dist_max_m", 3.0)
+        # Gecis mesafesi: kutu cizgisini ~0.6 m gecince Nav2'ye don (saha
+        # geri bildirimi 'fazla ileri gidiyor', iki kez kisaltildi).
+        # past altina inme: aracin ARKASI da cizgiyi bosaltmali (~0.5 m).
+        self.declare_parameter("mo_cross_past_m", 0.6)
+        self.declare_parameter("mo_cross_dist_min_m", 1.2)
+        self.declare_parameter("mo_cross_dist_max_m", 2.2)
         self.declare_parameter("mo_cross_timeout_sec", 4.0)
         self.declare_parameter("mo_align_tol_deg", 5.0)
         self.declare_parameter("mo_align_kp", 1.8)
