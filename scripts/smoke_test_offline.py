@@ -99,7 +99,9 @@ def stub_ros_modules():
         "std_msgs.msg": [
             "String", "Bool", "Float32", "Float32MultiArray", "Header", "Int32"
         ],
-        "sensor_msgs.msg": ["Imu", "Image", "PointCloud2", "PointField"],
+        "sensor_msgs.msg": [
+            "Imu", "Image", "PointCloud2", "PointField", "CameraInfo"
+        ],
         "geometry_msgs.msg": [
             "Twist", "Quaternion", "PoseStamped", "PoseArray"
         ],
@@ -230,6 +232,104 @@ def test_sign_reader():
         got = fn(inp)
         check(f"_class_to_command({inp!r})", got == exp,
               f"got={got!r} exp={exp!r}")
+
+    # ---- SignSequencer (katman 1+2+3) senaryolari --------------------
+    # focal=300, tabela boyu 0.5 m -> bbox_h = 150/mesafe piksel.
+    def bb(dist):
+        return 150.0 / dist
+
+    seq = sr.SignSequencer(focal_px=300.0, sign_height_m=0.5,
+                           near_dist_m=3.0, stop_dist_m=2.0,
+                           pass_confirm_sec=0.5, edge_frac=0.8,
+                           min_near_frames=3, skip_tolerance=1,
+                           stop_rearm_sec=4.0, image_width=640)
+    t = 0.0
+
+    # 1) Uc tabela birden UZAKTAN gorunuyor -> hicbir sey yayinlanmaz
+    out = []
+    for _ in range(5):
+        out += seq.update([("sign_01", 320, bb(8.0)),
+                           ("sign_02", 340, bb(9.4)),
+                           ("sign_03", 360, bb(10.8))], t)
+        t += 0.1
+    check("uzaktaki 3 tabela tetiklemez", out == [], f"got={out}")
+
+    # 2) sign_01 yaklasti (2.5 m, 3 kare) -> ARM ama heniz komut yok
+    for _ in range(3):
+        out += seq.update([("sign_01", 320, bb(2.5))], t)
+        t += 0.1
+    check("yakin tabela ARM olur ama gorunurken tetiklemez",
+          out == [], f"got={out}")
+
+    # 3) sign_01 kayboldu (hizasi gecildi) -> parkur_sign:1
+    for _ in range(7):
+        out += seq.update([], t)
+        t += 0.1
+    check("gecince tetikler (kaybolma)", out == ["parkur_sign:1"],
+          f"got={out}")
+
+    # 4) Sira disi: etap 1'deyken sign_04 (izinli {2,3}) reddedilir
+    out = []
+    for _ in range(3):
+        out += seq.update([("sign_04", 320, bb(2.0))], t)
+        t += 0.1
+    for _ in range(7):
+        out += seq.update([], t)
+        t += 0.1
+    check("sira disi tabela reddedilir", out == [], f"got={out}")
+
+    # 5) sign_02 yakin + kadraj kenarina kayiyor -> kenar-cikisi tetigi
+    out = []
+    for _ in range(3):
+        out += seq.update([("sign_02", 320, bb(2.0))], t)
+        t += 0.1
+    out += seq.update([("sign_02", 600, bb(1.2))], t)  # kenara kaydi
+    t += 0.1
+    check("kenar cikisiyla tetikler", out == ["parkur_sign:2"],
+          f"got={out}")
+
+    # 6) Skip toleransi: etap 2'de sign_04 (izinli {3,4}) kabul edilir
+    out = []
+    for _ in range(3):
+        out += seq.update([("sign_04", 320, bb(2.0))], t)
+        t += 0.1
+    for _ in range(7):
+        out += seq.update([], t)
+        t += 0.1
+    check("skip toleransi (3 kacirildi, 4 kabul)",
+          out == ["parkur_sign:4"], f"got={out}")
+
+    # 7) STOP: yakinlik tetigi (gecis beklemez) + tekrar-kurma
+    out = []
+    for _ in range(3):
+        out += seq.update([("sign_stop", 320, bb(1.5))], t)
+        t += 0.1
+    check("stop yakinlikta tetikler", out == ["stop"], f"got={out}")
+    out = []
+    for _ in range(3):
+        out += seq.update([("sign_stop", 320, bb(1.5))], t)
+        t += 0.1
+    check("stop rearm suresi dolmadan tekrarlamaz", out == [],
+          f"got={out}")
+    t += 4.5   # rearm suresi doldu
+    out = []
+    for _ in range(3):
+        out += seq.update([("sign_stop", 320, bb(1.5))], t)
+        t += 0.1
+    check("stop rearm sonrasi yeniden tetikler", out == ["stop"],
+          f"got={out}")
+
+    # 8) Yaris sonu: etap 11'deyken sign_11_end
+    seq.stage = 11
+    out = []
+    for _ in range(3):
+        out += seq.update([("sign_11_end", 320, bb(2.0))], t)
+        t += 0.1
+    for _ in range(7):
+        out += seq.update([], t)
+        t += 0.1
+    check("sign_11_end -> parkur_sign:11_end",
+          out == ["parkur_sign:11_end"], f"got={out}")
 
 
 # ---------------------------------------------------------------------------
