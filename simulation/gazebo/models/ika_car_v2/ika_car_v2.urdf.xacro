@@ -203,7 +203,13 @@
   </gazebo>
 
   <!-- Kamera makrosu: link + fixed joint + gazebo camera sensor -->
-  <xacro:macro name="camera_sensor" params="name x y z yaw cam_topic">
+  <!-- fov: YATAY gorus acisi (radyan). Varsayilan 60 derece (1.0472).
+       GERCEK KAMERA OLCULUNCE kamera basina gecilir (asagida ornek);
+       dikkat: datasheet'lerde verilen aci genelde DIYAGONAL'dir, yatay'a
+       cevirmek gerekir: fov_h = 2*atan(tan(fov_d/2) * w/sqrt(w^2+h^2)).
+       Kalibrasyon yapildiysa en dogrusu: fov_h = 2*atan(w / (2*fx)). -->
+  <xacro:macro name="camera_sensor"
+               params="name x y z yaw cam_topic fov:=1.0472 width:=320 height:=240">
     <link name="${name}_link">
       <visual>
         <geometry><box size="0.04 0.06 0.04"/></geometry>
@@ -220,9 +226,12 @@
         <visualize>false</visualize>
         <update_rate>15.0</update_rate>
         <camera>
-          <horizontal_fov>1.0472</horizontal_fov> <!-- 60 derece -->
-          <!-- 3 kamera icin dusuk cozunurluk -> sim akici kalsin (gerekirse yukselt) -->
-          <image><width>320</width><height>240</height><format>R8G8B8</format></image>
+          <horizontal_fov>${fov}</horizontal_fov>
+          <!-- Cozunurluk: GERCEK kameranin EN-BOY ORANI korunur, piksel
+               sayisi sim akiciligi icin olceklenir (3 kamera birden render
+               ediliyor; native cozunurluk FPS'i cokertir). Geometri (FOV +
+               oran) birebir; detay gerekirse width/height yukseltilir. -->
+          <image><width>${width}</width><height>${height}</height><format>R8G8B8</format></image>
           <clip><near>0.05</near><far>50.0</far></clip>
         </camera>
         <plugin name="${name}_controller" filename="libgazebo_ros_camera.so">
@@ -236,13 +245,29 @@
     </gazebo>
   </xacro:macro>
 
-  <!-- On kamera: govde on yuzeyinin disinda, delik hizasina biraz yukari -->
+  <!-- FOV'lar GERCEK donanim spesifikasyonlarindan (2026-07-10):
+       ON  = Arducam 5MP OV5648 genis acili M12 (market.samm.com):
+             110(D)x95(H)x76(V) derece, 2592x1944 (4:3)
+             -> fov 95 der = 1.6581 rad; sim 640x480 (4:3 korundu)
+       NISAN = RPi GLOBAL SHUTTER Camera (IMX296 1/2.9"; 1456x1088 piksel
+             x 3.45um = 5.02x3.75mm aktif alan; govde ekipce teyitli) +
+             resmi 16mm telefoto lens:
+             fov_h = 2*atan(5.02/(2*16)) = 17.8 der = 0.3114 rad
+             (dikey 13.4 der pinhole ile cikar). Native 1456x1088 (~4:3)
+             -> sim 640x480 (oran farki %0.4, ihmal).
+       ARKA = Logitech Brio 100: 58 der DIYAGONAL, 1920x1080 (16:9)
+             -> yatay = 2*atan(tan(29)*16/sqrt(337)) = 51.6 der =
+             0.9001 rad; sim 640x360 (16:9 korundu). -->
   <xacro:if value="$(arg enable_cameras)">
-  <xacro:camera_sensor name="camera_front" x="0.66"  y="0.0" z="0.14" yaw="0"        cam_topic="camera/front"/>
+  <!-- On kamera: govde on yuzeyinin disinda, delik hizasina biraz yukari -->
+  <xacro:camera_sensor name="camera_front" x="0.66"  y="0.0" z="0.14" yaw="0"
+                       cam_topic="camera/front" fov="1.6581" width="640" height="480"/>
   <!-- Nisan kamerasi: ust, kendi yuvarlak deliginin uzerine, ileri bakar -->
-  <xacro:camera_sensor name="camera_aim"   x="0.06"  y="0.0" z="0.34" yaw="0"        cam_topic="camera/aim"/>
+  <xacro:camera_sensor name="camera_aim"   x="0.06"  y="0.0" z="0.34" yaw="0"
+                       cam_topic="camera/aim" fov="0.3114" width="640" height="480"/>
   <!-- Arka kamera: govde arka yuzeyinin disinda, delik hizasina yukari (on ile ayni) -->
-  <xacro:camera_sensor name="camera_rear"  x="-0.66" y="0.0" z="0.14" yaw="3.14159"  cam_topic="camera/rear"/>
+  <xacro:camera_sensor name="camera_rear"  x="-0.66" y="0.0" z="0.14" yaw="3.14159"
+                       cam_topic="camera/rear" fov="0.9001" width="640" height="360"/>
   </xacro:if>
 
   <!-- IMU: govde merkezi civari. 100 Hz, /imu/data (FSM + EKF tuketir) -->
