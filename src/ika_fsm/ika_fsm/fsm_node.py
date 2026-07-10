@@ -199,13 +199,15 @@ class FSMNode(Node):
         # yoneldi' saymak icin gereken min yanal hiz (gurultu esigi).
         self.declare_parameter("mo_go_margin_m", 0.6)
         self.declare_parameter("mo_lat_vel_min_mps", 0.05)
-        # Ongorulu GO icin MUTLAK taban: ogrenilen cikis esigi (exit_lat)
-        # kutunun kayboldugu |lat| oldugu icin yolun ICINDE kalabilir (duvar
-        # birlesmesi erken koparir); esik-margin tek basina kutu yolun
-        # ortasindayken tetikleyebiliyordu. Kutu merkez cizgiden en az bu
-        # kadar uzaklasmadan (ic ucu arac seridini bosaltmadan) ongorulu
-        # gecis ASLA baslamaz.
-        self.declare_parameter("mo_go_min_lat_m", 1.3)
+        # Erken gecis (ongorulu + cikista-commit) MUTLAK tabani: kutu merkez
+        # cizgiden en az bu kadar uzaklasmadan erken gecis BASLAMAZ.
+        # 1.3 -> 1.5: saha geri bildirimi 'kutu araca hala biraz yakinken
+        # gecti' — +0.2 m taban, commit'i ~1 sn geciktirir ama gecis aninda
+        # kutu gozle gorulur sekilde daha uzakta olur (hizalanma + dash
+        # baslangici sirasinda kutu ~1.7-1.8'e ilerlemis olur; kacinma
+        # manevrasi da ters yone ~0.3-0.5 m ekler). Fizik: 1.5'ten ani
+        # donuste serit kenari (1.5-0.7)/0.2 = 4 s uzakta, gecis ~1.5 s.
+        self.declare_parameter("mo_go_min_lat_m", 1.5)
         # CIKIS GOZLEMI mantiklilik filtresi: kutu ancak merkez cizgiden en
         # az bu kadar uzakta kaybolursa 'yol disina cikti' sayilir. Saha
         # gozlemi (log |lat|~1.12): kutu YOLUN ICINDEYKEN algi bir anligina
@@ -214,6 +216,13 @@ class FSMNode(Node):
         # geri donen kutu araca carpti. Ic kaybolmalar artik SUPHELI sayilir
         # -> 3s uzun teyit (algi dusmesiyse kutu 1sn'de geri gorunur).
         self.declare_parameter("mo_exit_min_lat_m", 1.5)
+        # KAYBOLMA YONU ogrenme suresi: kutu bundan uzun gorunmez kalirsa
+        # gercek cikistir (yakin-uc donus kaybolmasi 1-2 sn'de geri gorunur).
+        # Yon ogrenilince: (a) kutu O YONE giderken gorunur halde bile
+        # ongorulu commit baslar; (b) o yonde kaybolma 0.4s hizli pencere
+        # acar. Ters yonden (kaybolma yonunden geri) gelen kutuda hicbir
+        # commit yolu acilmaz.
+        self.declare_parameter("mo_exit_learn_sec", 2.5)
         self.declare_parameter("mo_creep_speed_mps", 0.9)
         # Kutu cizgisine yaklasma hizi — creep ile AYNI (0.9). Kutu gorunse
         # de (creep) bir an gorunmese de (approach) arac ayni sakin hizla
@@ -257,6 +266,34 @@ class FSMNode(Node):
         # Diskalifiye supabi: kutu hic 'yol disi' olmuyorsa sonsuz bekleme
         # yerine bu sure sonunda kutu uzak yandayken gecise izin ver.
         self.declare_parameter("mo_max_wait_sec", 40.0)
+        # --- DIK EGIM ITISI (tabela 9 civari rampa; etap penceresi 8-9) ----
+        # LIDAR on/asagi montaja alininca (0.635m) dik egimin yuzeyi tarama
+        # duzlemini TABANA yakin keser -> Nav2 costmap'te tam bir 'duvar'
+        # gorur ve rampaya yaklasmayi reddeder (eski yuksek montaj tepeyi
+        # siyiriyordu -> engel gec/az gorunuyordu, arac dalabiliyordu).
+        # Gercek aracta da ayni olacak. Cozum 'lidari o bolgede tamamen yok
+        # say' DEGIL (gercek engellere de kor kalinir); SINIRLI istisna:
+        # bu etaplarda arac DUZ zeminde stall olursa (Nav2 rampayi duvar
+        # sanip cakildi) FSM rota yonunde momentum itisi yapar; mesafe/sure
+        # tavaniyla biter, etap basina bir kez. Rampanin ustunde pitch-gate
+        # (tarama bastirma) + RAMPA_MODU (iki fazli kalkis) zaten devralir.
+        # Pencere {8,9}: rampa TABANINA varildiginda etap tabelasi henuz
+        # 9'a donmemis olabilir (tabela rampadan sonra/ustunde).
+        self.declare_parameter("dik_assist_stages", [8, 9])
+        self.declare_parameter("dik_assist_stall_speed_mps", 0.15)
+        self.declare_parameter("dik_assist_stall_sec", 2.0)
+        # Itis hizi NORMAL seyir (2.0): momentum gereksiz — rampa
+        # tirmanilabilir, ustunu RAMPA_MODU (iki fazli kalkis) yonetir.
+        # Itisin tek isi Nav2'nin 'duvar' korkusunu asip araci rampaya
+        # BINDIRMEK.
+        self.declare_parameter("dik_assist_speed_mps", 2.0)
+        self.declare_parameter("dik_assist_dist_m", 6.0)
+        self.declare_parameter("dik_assist_timeout_sec", 6.0)
+        # Burun kalkinca itisi BITIR: arac rampaya bindi, pitch-gate zaten
+        # taramalari bastiriyor (LIDAR artik duvar uretmez), gerisi normal
+        # akis (pitch 15 dereceyi gecince RAMPA_MODU). 'done' ISARETLENMEZ:
+        # Nav2 yamacta tekrar cakilirsa itis yeniden tetiklenebilsin.
+        self.declare_parameter("dik_assist_exit_pitch_deg", 8.0)
 
         self.ramp_pitch_thresh = math.radians(
             self.get_parameter("ramp_pitch_threshold_deg").value
@@ -299,6 +336,8 @@ class FSMNode(Node):
             self.get_parameter("mo_go_min_lat_m").value)
         self.mo_exit_min_lat = float(
             self.get_parameter("mo_exit_min_lat_m").value)
+        self.mo_exit_learn = float(
+            self.get_parameter("mo_exit_learn_sec").value)
         self.mo_creep_speed = float(
             self.get_parameter("mo_creep_speed_mps").value)
         self.mo_approach_speed = float(
@@ -331,6 +370,18 @@ class FSMNode(Node):
         self.mo_heading_max_omega = float(
             self.get_parameter("mo_heading_max_omega").value)
         self.mo_max_wait = float(self.get_parameter("mo_max_wait_sec").value)
+        self.dik_stages = {
+            int(s) for s in self.get_parameter("dik_assist_stages").value}
+        self.dik_stall_speed = float(
+            self.get_parameter("dik_assist_stall_speed_mps").value)
+        self.dik_stall_sec = float(
+            self.get_parameter("dik_assist_stall_sec").value)
+        self.dik_speed = float(self.get_parameter("dik_assist_speed_mps").value)
+        self.dik_dist = float(self.get_parameter("dik_assist_dist_m").value)
+        self.dik_timeout = float(
+            self.get_parameter("dik_assist_timeout_sec").value)
+        self.dik_exit_pitch = math.radians(
+            float(self.get_parameter("dik_assist_exit_pitch_deg").value))
 
         # Durum
         self.startup_checks_enabled = bool(
@@ -393,7 +444,22 @@ class FSMNode(Node):
         self.mo_cands_world = []           # ham kumeler (dunya) — hat doluluk
         self.mo_cands_seen = None          # son aday yayini zamani
         self.mo_at_line = False            # bekleme cizgisine oturuldu mandali
+        self.mo_line_clear_since = None    # cizgide 'hat bos' debounce'i
+        self.mo_line_world = None          # kilitli hat istasyonu (dunya)
+        self.mo_line_stage = None          # kilidin ait oldugu etap
+        self.mo_exit_side = None           # ogrenilen kaybolma yonu (+sol/-sag)
+        self.mo_vanish_lat = None          # son kaybolma anindaki lat
+        self.mo_vanish_vel = None          # son kaybolma anindaki yanal hiz
+        self.mo_occ_hist = deque(maxlen=15)  # ham iscgal izleme (t, lat)
         self.route_points = []             # /route rotasi (koridor ekseni kaynagi)
+
+        # Dik egim itisi durumu (tabela 9 civari rampa)
+        self.odom_speed = 0.0              # anlik ileri hiz (stall tespiti)
+        self.dik_assist_active = False
+        self.dik_assist_start_pos = None
+        self.dik_assist_start_time = None
+        self.dik_stall_since = None
+        self.dik_assist_done_stage = None  # etap basina bir kez
         self.mo_clear_since = None         # 'yol bos' teyit penceresi
         self.mo_crossing = False           # True: gecise commit edildi
         self.mo_cross_start_pos = None
@@ -515,6 +581,7 @@ class FSMNode(Node):
         cosy = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
         self.odom_yaw = math.atan2(siny, cosy)
         self.odom_wz = float(msg.twist.twist.angular.z)
+        self.odom_speed = float(msg.twist.twist.linear.x)
 
     def _sign_cb(self, msg: String):
         self.sign_command = msg.data
@@ -581,6 +648,31 @@ class FSMNode(Node):
                         f"(jump={jump:.2f} m, age={age:.1f}s)",
                         throttle_duration_sec=2.0)
                     return
+        # HAT ISTASYONU KILIDI: kutunun gecis cizgisi koridor BOYUNCA
+        # sabittir — kutu yalniz YANAL kayar, ileri-geri gidemez. Istasyonu
+        # kilitten 0.7 m'den fazla sasan olcum kutu DEGILDIR: genisligi
+        # tesadufen 0.8-1.2 bandina dusen duvar kiriklari, gecis sonrasi
+        # bellek bayatken (sicrama kapisi devre disi) 'kutu' diye
+        # benimseniyor, hatti aracin onune tasiyor ve arac hayalete ikinci
+        # dash atip duvara sikisiyordu (saha logu 56.5-60.4).
+        if self.mo_line_stage != self.current_stage:
+            self.mo_line_world = None
+            self.mo_line_stage = self.current_stage
+            self.mo_exit_side = None   # yon ogrenmesi etapla birlikte sifirlanir
+        yaw_ref = (self.mo_reference_yaw if self.mo_reference_yaw is not None
+                   else self.odom_yaw)
+        if self.mo_line_world is not None and yaw_ref is not None:
+            ux, uy = math.cos(yaw_ref), math.sin(yaw_ref)
+            st_diff = abs(ux * (new_world[0] - self.mo_line_world[0])
+                          + uy * (new_world[1] - self.mo_line_world[1]))
+            if st_diff > 0.7:
+                self.get_logger().warn(
+                    f"[MO] hat istasyonu uyusmuyor (fark={st_diff:.2f} m) "
+                    "— olcum kutu degil (duvar kirigi?), REDDEDILDI",
+                    throttle_duration_sec=2.0)
+                return
+        elif self.mo_line_world is None:
+            self.mo_line_world = new_world
         self.mo_box_pos = (bx, by)
         self.mo_box_world = new_world
         self.mo_box_seen = now
@@ -637,6 +729,36 @@ class FSMNode(Node):
         self.mo_reference_yaw = best[1]
         self.mo_reference_pos = best[2]
         return True
+
+    def _route_lookahead(self, lookahead_m: float):
+        """Rotada araca en yakin noktanin lookahead_m ilerisine bakan yon.
+
+        Donus: (hedef_yaw, rotaya_yanal_sapma_m) veya (None, None).
+        Salt heading-hold yerine LOOKAHEAD hedefi: arac rotadan yana
+        kaymissa (or. Nav2 kacinma denemesi sonrasi) onu once rota
+        cizgisine geri HUNILER, sonra rota yonunde tasir.
+        """
+        if len(self.route_points) < 2 or self.odom_position is None:
+            return None, None
+        px, py = self.odom_position
+        best = None
+        for (x1, y1), (x2, y2) in zip(self.route_points,
+                                      self.route_points[1:]):
+            dx, dy = x2 - x1, y2 - y1
+            seg2 = dx * dx + dy * dy
+            if seg2 < 1e-6:
+                continue
+            t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / seg2))
+            cx, cy = x1 + t * dx, y1 + t * dy
+            d = math.hypot(px - cx, py - cy)
+            if best is None or d < best[0]:
+                seg_len = math.sqrt(seg2)
+                best = (d, cx, cy, dx / seg_len, dy / seg_len)
+        if best is None:
+            return None, None
+        d, cx, cy, ux, uy = best
+        tx, ty = cx + ux * lookahead_m, cy + uy * lookahead_m
+        return math.atan2(ty - py, tx - px), d
 
     def _mo_cands_cb(self, msg: PoseArray):
         """Ham kume adaylarini dunya koordinatina cevirip sakla.
@@ -718,6 +840,30 @@ class FSMNode(Node):
             if abs(f - line_fwd) < 0.8 and abs(lt) < 1.6:
                 return True
         return False
+
+    def _mo_line_occupant_lat(self, lat_limit: float = 2.2):
+        """Hat uzerindeki ham kumenin yanal konumu (isaretli; yoksa None).
+
+        Strict kanal kutuyu erken kaybeder (dar kenar/birlesme); ham kume
+        kutuyu cikis yolculugu boyunca gorur. Bu izle kutunun DISARI dogru
+        ilerledigi dogrulanip beklemeden gecilebilir (cikista-commit).
+        lat_limit occupancy bolgesinden genis: cikisi sonuna dek izle.
+        """
+        line_fwd, _ = self._mo_box_axes()
+        if line_fwd is None or self.mo_cands_seen is None:
+            return None
+        if (self.get_clock().now()
+                - self.mo_cands_seen).nanoseconds / 1e9 > 0.5:
+            return None
+        best = None
+        for wxy in self.mo_cands_world:
+            f, lt = self._mo_axes_of(wxy)
+            if f is None:
+                continue
+            if abs(f - line_fwd) < 0.8 and abs(lt) < lat_limit:
+                if best is None or abs(lt) < abs(best):
+                    best = lt
+        return best
 
     def _mo_box_fully_out(self, lat) -> bool:
         """Kutu TAMAMEN yol disinda mi? Kutu UCU bile yolu terk etmis olmali."""
@@ -1048,6 +1194,104 @@ class FSMNode(Node):
                     self._change_state(State.ENGEL_ALGILAMA)
                     return
 
+        # --- DIK EGIM ITISI (tabela 9 civari): alcak LIDAR rampanin egik
+        # yuzeyini 'duvar' isaretler, Nav2 yaklasmayi reddedip cakilir.
+        # Stall tespit edilirse rota yonunde sinirli momentum itisi.
+        if self.dik_assist_active:
+            traveled = 0.0
+            if self.dik_assist_start_pos and self.odom_position:
+                traveled = math.hypot(
+                    self.odom_position[0] - self.dik_assist_start_pos[0],
+                    self.odom_position[1] - self.dik_assist_start_pos[1])
+            elapsed = (self.get_clock().now()
+                       - self.dik_assist_start_time).nanoseconds / 1e9
+            if abs(self.current_pitch) >= self.dik_exit_pitch:
+                # BURUN KALKTI: arac rampaya bindi, gorev tamam. LIDAR artik
+                # duvar uretmiyor (pitch-gate); normal akis devralir (15
+                # derecede RAMPA_MODU). done ISARETLENMEZ: yamacta yeniden
+                # cakilirsa itis tekrar tetiklenebilir.
+                self.get_logger().info(
+                    f"DIK EGIM itisi bitti: burun kalkti "
+                    f"(pitch={math.degrees(self.current_pitch):.1f} deg, "
+                    f"yol={traveled:.1f} m) — normal akis devralir")
+                self.dik_assist_active = False
+            elif traveled >= self.dik_dist or elapsed >= self.dik_timeout:
+                self.get_logger().info(
+                    f"DIK EGIM itisi bitti (yol={traveled:.1f} m, "
+                    f"sure={elapsed:.1f} s) — Nav2 devralir")
+                self.dik_assist_active = False
+                self.dik_assist_done_stage = self.current_stage
+            else:
+                # Hedef: rotanin 2 m ilerisi (LOOKAHEAD). Yana kaymis araci
+                # once rota cizgisine geri huniler, sonra rampaya tasir.
+                desired, _lat_off = self._route_lookahead(2.0)
+                if desired is None:
+                    self._mo_ref_from_route()
+                    desired = self.mo_reference_yaw
+                err = None
+                if desired is not None and self.odom_yaw is not None:
+                    err = self._normalize_angle(desired - self.odom_yaw)
+                if (err is not None and abs(err) > math.radians(20)
+                        and traveled < 0.5):
+                    # ONCE YERINDE HIZALAN: duvara donuk basilan itis araci
+                    # duvara tasiyordu (saha gozlemi). Hizalanma bitmeden
+                    # sayaclar baslamasin.
+                    self.cmd_pub.publish(self._heading_cmd(
+                        0.0, desired,
+                        self.mo_align_kp, self.mo_align_max_omega))
+                    self.dik_assist_start_time = self.get_clock().now()
+                    self.dik_assist_start_pos = self.odom_position
+                    return
+                # Itis surerken pitch yukselse de RAMPA_MODU'na GECME:
+                # tirmanis momentumu kesilmesin. Lookahead hedefe surus.
+                self.cmd_pub.publish(self._heading_cmd(
+                    self.dik_speed, desired,
+                    self.mo_heading_kp, self.mo_align_max_omega))
+                return
+        elif (self.current_stage in self.dik_stages
+                and self.dik_assist_done_stage != self.current_stage
+                and abs(self.current_pitch) < self.ramp_pitch_thresh):
+            desired, lat_off = self._route_lookahead(2.0)
+            dev = None
+            if desired is not None and self.odom_yaw is not None:
+                dev = abs(self._normalize_angle(desired - self.odom_yaw))
+            # Iki tetik: (a) STALL — Nav2 rampayi duvar sanip cakildi;
+            # (b) SAPMA — Nav2 kacinma denemesiyle araci rota yonunden
+            # 50+ derece cevirdi ve yavasladi (duvara suruklenme habercisi;
+            # stall beklemeden yakala).
+            suspicious = (
+                abs(self.odom_speed) < self.dik_stall_speed
+                or (dev is not None and dev > math.radians(50)
+                    and abs(self.odom_speed) < 0.6)
+            )
+            if suspicious:
+                if self.dik_stall_since is None:
+                    self.dik_stall_since = self.get_clock().now()
+                stalled = (self.get_clock().now()
+                           - self.dik_stall_since).nanoseconds / 1e9
+                if stalled >= self.dik_stall_sec:
+                    if lat_off is not None and lat_off > 1.5:
+                        # Rota cizgisinden cok uzak: koru itis burada duvara
+                        # tirmanmakla biter. Itme; Nav2 denemeye devam etsin.
+                        self.get_logger().warn(
+                            f"DIK EGIM itisi REDDEDILDI: rotadan sapma "
+                            f"{lat_off:.1f} m > 1.5 m — once rotaya donulmeli",
+                            throttle_duration_sec=5.0)
+                    else:
+                        self.get_logger().warn(
+                            "DIK EGIM itisi basliyor "
+                            f"(sure={stalled:.1f} s, sapma_aci="
+                            f"{math.degrees(dev) if dev is not None else -1:.0f} "
+                            f"deg, yanal={lat_off if lat_off is not None else -1:.1f} m; "
+                            f"{self.dik_speed:.1f} m/s, max {self.dik_dist:.0f} m)")
+                        self.dik_assist_active = True
+                        self.dik_assist_start_pos = self.odom_position
+                        self.dik_assist_start_time = self.get_clock().now()
+                        self.dik_stall_since = None
+                        return
+            else:
+                self.dik_stall_since = None
+
         # Rampa tespiti
         if abs(self.current_pitch) > self.ramp_pitch_thresh:
             self._change_state(State.RAMPA_MODU)
@@ -1200,6 +1444,124 @@ class FSMNode(Node):
         # araca kutu zaten ulasamaz (kendi hattinda kayar, arac hattin
         # gerisindedir) -> kutu yoldaysa MESAFE NE OLURSA OLSUN bekle.
 
+        # --- CIZGIDE HIZLI KARAR (kullanici istegi: 4-7 tur bekleme cok
+        # kati). Strict kanalin duvar yakinindaki gorunur/gorunmez flicker'i
+        # klasik pencereyi surekli sifirlayip beklemeyi uzatiyordu. Cizgide
+        # tek gercek kaynak HAT DOLULUGU: kutu gorunmuyor VE bolge (line
+        # +-0.8, lat +-1.6) fiziksel bos -> kisa debounce -> hizalan -> GEC.
+        # Fizik payi: kutu 0.2 m/s, bolge disindan serit kenarina donus
+        # >=4.5 s, gecis ~1.5-2 s. Kutu GORUNURKEN bu yol kapali (kenarda
+        # gorunen kutu icin bekleme kurali korunur — kullanici talebi). ---
+        if self.mo_at_line:
+            # Kaybolma anligi CANLI tutulur: kutu strict'te gorunurken son
+            # bilinen lat/hiz surekli tazelenir; kaybolunca elde son degerler
+            # kalir. (Eski yontem occ=1 iken pencere hic baslamadigindan
+            # anligi hic yakalayamiyordu.)
+            if fresh:
+                self.mo_vanish_lat = lat
+                self.mo_vanish_vel = self._mo_lat_velocity()
+            # Ham iscgal izi: strict kutuyu kaybettikten sonra cikis
+            # yolculugu ham kumeden takip edilir.
+            olat = self._mo_line_occupant_lat()
+            if fresh or olat is None:
+                self.mo_occ_hist.clear()
+            else:
+                t_now = now.nanoseconds / 1e9
+                if self.mo_occ_hist and t_now - self.mo_occ_hist[-1][0] > 1.0:
+                    self.mo_occ_hist.clear()
+                self.mo_occ_hist.append((t_now, olat))
+            # CIKISTA-COMMIT (kullanici istegi: 'ciktigini anladigi an
+            # gecsin'): kutu kaybolma yonunde, >=go_min_lat'ta ve ham izde
+            # DISARI dogru ilerliyorsa pencere/doluluk BEKLEMEDEN gec.
+            # Fizik: 1.3 m'den ani donuste bile serit kenari >=3 s, gecis
+            # ~1.5 s. Statik duvar kirigi ilerleme testinden gecemez.
+            if (not fresh and olat is not None
+                    and self.mo_vanish_lat is not None
+                    and self.mo_vanish_vel is not None
+                    and abs(self.mo_vanish_lat) > 0.2):
+                vside = math.copysign(1.0, self.mo_vanish_lat)
+                outward_vanish = (self.mo_vanish_vel * vside
+                                  > self.mo_lat_vel_min)
+                same_side = math.copysign(1.0, olat) == vside
+                prog = None
+                if len(self.mo_occ_hist) >= 3:
+                    t0, l0 = self.mo_occ_hist[0]
+                    t1, l1 = self.mo_occ_hist[-1]
+                    if t1 - t0 >= 0.4:
+                        prog = (abs(l1) - abs(l0)) / (t1 - t0)
+                if (outward_vanish and same_side
+                        and abs(olat) >= self.mo_go_min_lat
+                        and prog is not None and prog > 0.08):
+                    if self.mo_exit_side is None:
+                        self.mo_exit_side = vside
+                        self.get_logger().info(
+                            "Kayar engel KAYBOLMA YONU ogrenildi "
+                            "(cikista-izleme): "
+                            f"{'sol' if vside > 0 else 'sag'}")
+                    if yaw_err is not None and abs(yaw_err) > self.mo_align_tol:
+                        self.cmd_pub.publish(self._heading_cmd(
+                            0.0, self.mo_reference_yaw,
+                            self.mo_align_kp, self.mo_align_max_omega))
+                        return
+                    self._mo_commit(
+                        now, fwd, olat,
+                        reason=(f"kutu cikista (ham iz |lat|={abs(olat):.2f}"
+                                f" m, hiz={prog:+.2f} m/s)"),
+                        allow_occupied=True)
+                    return
+            if occ or fresh:
+                self.mo_line_clear_since = None
+            else:
+                if self.mo_line_clear_since is None:
+                    self.mo_line_clear_since = now
+                    # Kaybolma ANINI kaydet: yon ogrenme + pencere secimi.
+                    self.mo_vanish_lat = lat
+                    self.mo_vanish_vel = self._mo_lat_velocity()
+                clear_t = (now - self.mo_line_clear_since).nanoseconds / 1e9
+                # KAYBOLMA YONU OGRENME: flicker/yakin-uc donusu 1-2 sn'de
+                # geri gorunur; bundan uzun suren gorunmezlik GERCEK cikistir
+                # -> kaybolma tarafini ogren (kullanici stratejisi).
+                if (self.mo_exit_side is None
+                        and clear_t >= self.mo_exit_learn
+                        and self.mo_vanish_lat is not None
+                        and abs(self.mo_vanish_lat) > 0.2):
+                    self.mo_exit_side = math.copysign(1.0, self.mo_vanish_lat)
+                    self.get_logger().info(
+                        "Kayar engel KAYBOLMA YONU ogrenildi: "
+                        f"{'sol' if self.mo_exit_side > 0 else 'sag'} "
+                        f"(|lat|~{abs(self.mo_vanish_lat):.2f} m)")
+                # Hizli karar (0.4s) iki kosuldan biriyle: (a) kutu gercek
+                # cikisa yakin kayboldu (|lat| >= exit_min), (b) kaybolma
+                # yonu OGRENILMIS ve kutu O YONE giderken kayboldu. Aksi
+                # halde UZUN pencere: yakin-uc donusunden geri gelen kutu
+                # bu surede yeniden gorunur, bekleme surer (saha: 'yok olup
+                # geri gelirken gecmeye kalkti' fixi).
+                near_exit = (lat is not None
+                             and abs(lat) >= self.mo_exit_min_lat)
+                vanished_to_exit = (
+                    self.mo_exit_side is not None
+                    and self.mo_vanish_lat is not None
+                    and math.copysign(1.0, self.mo_vanish_lat)
+                    == self.mo_exit_side
+                    and self.mo_vanish_vel is not None
+                    and self.mo_vanish_vel * self.mo_exit_side
+                    > self.mo_lat_vel_min)
+                need = (self.mo_clear_confirm
+                        if (near_exit or vanished_to_exit)
+                        else self.mo_clear_long)
+                if clear_t >= need:
+                    if yaw_err is not None and abs(yaw_err) > self.mo_align_tol:
+                        self.cmd_pub.publish(self._heading_cmd(
+                            0.0, self.mo_reference_yaw,
+                            self.mo_align_kp, self.mo_align_max_omega))
+                        return
+                    self._mo_commit(
+                        now, fwd, lat,
+                        reason=(f"hat bosaldi ({clear_t:.1f}s, "
+                                f"{'cikis-yakini' if near_exit else 'uzun'}"
+                                " pencere, cizgi karari)"))
+                    return
+
         # ---- Kutu yolda ve ONUMUZDE: sokul veya bekle ----
         if on_road:
             self.mo_clear_since = None
@@ -1237,18 +1599,29 @@ class FSMNode(Node):
             if (fresh and lat is not None and lat_vel is not None
                     and fwd is not None and fwd <= self.mo_commit_x):
                 side = 1.0 if lat > 0 else -1.0
-                exit_lat = self.mo_exit_lat.get(side)
                 outward = lat_vel * side > self.mo_lat_vel_min
-                # Iki esik birden: ogrenilen cikisa yaklasmis OLMALI ve
-                # mutlak taban (go_min_lat) asilmis OLMALI — kutu yolun
-                # ortasindayken ongorulu gecis asla baslamaz.
-                go_lat = max(exit_lat - self.mo_go_margin,
-                             self.mo_go_min_lat) if exit_lat else None
-                if (exit_lat is not None and outward
-                        and abs(lat) >= go_lat):
+                # Cikis esigi: olculmus exit_lat varsa (>=1.5'te gorunur
+                # cikis) onu kullan; yoksa KAYBOLMA YONU ogrenilmisse ve
+                # kutu o yone gidiyorsa mutlak taban yeterli (kullanici
+                # kurali: 'yon biliniyorsa kutu o yone giderken commit').
+                # Taban 1.3: ani donuste bile serit kenari >=3 s uzakta,
+                # gecis ~2 s. Ters yonden gelen kutu (outward=False) hicbir
+                # kosulda tetiklemez.
+                exit_lat = self.mo_exit_lat.get(side)
+                go_lat = None
+                if exit_lat is not None:
+                    go_lat = max(exit_lat - self.mo_go_margin,
+                                 self.mo_go_min_lat)
+                elif (self.mo_exit_side is not None
+                        and side == self.mo_exit_side):
+                    go_lat = self.mo_go_min_lat
+                if go_lat is not None and outward and abs(lat) >= go_lat:
+                    # allow_occupied: hatti dolduran, izledigimiz ve cikisa
+                    # dogru giden kutunun KENDISI — engel sayilmaz.
                     self._mo_commit(
                         now, fwd, lat,
-                        reason="ongorulu: kutu ogrenilen cikisa yoneldi")
+                        reason="ongorulu: kutu kaybolma yonune gidiyor",
+                        allow_occupied=True)
                     return
             self._stop_vehicle()
             return
@@ -1315,16 +1688,18 @@ class FSMNode(Node):
             reason=("tamamen yol disinda gorunuyor" if fresh
                     else f"gorunmuyor ({cleared:.1f}s)"))
 
-    def _mo_commit(self, now, fwd, lat, reason: str):
+    def _mo_commit(self, now, fwd, lat, reason: str, allow_occupied=False):
         """Gecise commit: kacinma yonu + mesafe hedefi belirle, GEC fazina gec.
 
         fwd: kutu cizgisine kalan ileri mesafe; lat: kutunun koridor merkez
         cizgisine gore yanal ofseti (kacinma yonu bunun tersine kurulur).
+        allow_occupied: SADECE ongorulu yol icin — hatti dolduran, izlenen
+        ve cikisa dogru gittigi dogrulanmis kutunun kendisidir.
         """
         # SON KAPI: hat bolgesi fiziksel olarak doluysa gecis BASLAMAZ.
         # Strict kanal kutuyu kaybetmis olabilir (dar kenar gorunumu, duvar
         # birlesmesi, scan kesintisi) — ham kume kontrolu son sozu soyler.
-        if self._mo_line_occupied():
+        if not allow_occupied and self._mo_line_occupied():
             self.get_logger().warn(
                 f"COMMIT ENGELLENDI ({reason}): kutu hatti bolgesi DOLU "
                 "(ham kume kontrolu) — beklemeye devam",
@@ -1347,6 +1722,7 @@ class FSMNode(Node):
         self.mo_cross_start_pos = self.odom_position
         self.mo_cross_start_time = now
         self.mo_clear_since = None
+        self.mo_line_clear_since = None
         self.mo_at_line = False   # mandal: gecis basladi, sokulma serbest
         side_txt = ("sol" if self.mo_evade_sign < 0
                     else "sag" if self.mo_evade_sign > 0 else "orta")
