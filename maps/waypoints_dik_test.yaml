@@ -1,0 +1,14 @@
+# DIK EGIM / KORIDOR-3 TEST rotasi — ana rotanin son kesiti.
+# Spawn (9.93, 20.80) koridor 3 girisinde, guneye bakar (sign_07 hemen
+# tetiklenir). Rota tum koridor 3'u kapsar: sign_08, STOP, dik egim
+# (sign_09), sign_10, STOP, atis hedefi, sign_11 ve yaris sonu
+# (sign_11_end -> YARIS_TAMAMLANDI). Tek duz segment oldugu icin dik egim
+# itisinin rota-ekseni referansi da tam kapsanir.
+# Kullanim: ros2 launch ika_bringup autonomous_parkur.launch.py \
+#   parkur:=dik run_route:=true run_fsm:=true
+frame_id: map
+waypoints:
+- x: 9.95
+  y: 18.50
+- x: 10.049
+  y: 0.061

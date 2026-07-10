@@ -1,0 +1,16 @@
+# Mock Perception - DIK EGIM / KORIDOR-3 TEST objeleri
+#
+# autonomous_parkur.launch.py parkur:=dik icin: koridor 3 basinda spawn
+# edilen kisa test kosusu. Ana parkur dosyasindaki koridor-3 objelerinin
+# birebir kopyasi (konumlar ayni): dik egim (sign_09 civari), STOP'lar,
+# atis hedefi ve yaris sonu dahil tum kuyruk bolumu test edilir.
+objects:
+  - {type: sign_07,   x: 9.99,  y: 20.02, radius: 1.2}
+  - {type: sign_08,   x: 9.95,  y: 13.61, radius: 1.2}
+  - {type: sign_stop, x: 10.01, y: 10.03, radius: 1.2}
+  - {type: sign_09,   x: 9.97,  y: 8.64,  radius: 1.2}
+  - {type: sign_10,   x: 9.97,  y: 7.28,  radius: 1.2}
+  - {type: sign_stop, x: 9.98,  y: 5.79,  radius: 1.2}
+  - {type: sign_11,     x: 9.97, y: 3.50, radius: 1.2}
+  - {type: sign_11_end, x: 9.98, y: 1.20, radius: 1.2}
+  - {type: target,    x: 10.38, y: 7.82,  radius: 0.6}

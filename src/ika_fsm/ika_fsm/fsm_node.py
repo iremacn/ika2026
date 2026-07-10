@@ -733,13 +733,15 @@ class FSMNode(Node):
     def _route_lookahead(self, lookahead_m: float):
         """Rotada araca en yakin noktanin lookahead_m ilerisine bakan yon.
 
-        Donus: (hedef_yaw, rotaya_yanal_sapma_m) veya (None, None).
-        Salt heading-hold yerine LOOKAHEAD hedefi: arac rotadan yana
-        kaymissa (or. Nav2 kacinma denemesi sonrasi) onu once rota
-        cizgisine geri HUNILER, sonra rota yonunde tasir.
+        Donus: (hedef_yaw, rotaya_yanal_sapma_m, segment_yaw) veya
+        (None, None, None). Salt heading-hold yerine LOOKAHEAD hedefi:
+        arac rotadan yana kaymissa (or. Nav2 kacinma denemesi sonrasi) onu
+        once rota cizgisine geri HUNILER, sonra rota yonunde tasir.
+        segment_yaw: rotanin o noktadaki DUZ yonu — arac zaten cizgideyken
+        nisan almak yerine bu yonde itmek icin (gereksiz donusu onler).
         """
         if len(self.route_points) < 2 or self.odom_position is None:
-            return None, None
+            return None, None, None
         px, py = self.odom_position
         best = None
         for (x1, y1), (x2, y2) in zip(self.route_points,
@@ -755,10 +757,10 @@ class FSMNode(Node):
                 seg_len = math.sqrt(seg2)
                 best = (d, cx, cy, dx / seg_len, dy / seg_len)
         if best is None:
-            return None, None
+            return None, None, None
         d, cx, cy, ux, uy = best
         tx, ty = cx + ux * lookahead_m, cy + uy * lookahead_m
-        return math.atan2(ty - py, tx - px), d
+        return math.atan2(ty - py, tx - px), d, math.atan2(uy, ux)
 
     def _mo_cands_cb(self, msg: PoseArray):
         """Ham kume adaylarini dunya koordinatina cevirip sakla.
@@ -1222,9 +1224,16 @@ class FSMNode(Node):
                 self.dik_assist_active = False
                 self.dik_assist_done_stage = self.current_stage
             else:
-                # Hedef: rotanin 2 m ilerisi (LOOKAHEAD). Yana kaymis araci
+                # Hedef: rotanin 3 m ilerisi (LOOKAHEAD). Yana kaymis araci
                 # once rota cizgisine geri huniler, sonra rampaya tasir.
-                desired, _lat_off = self._route_lookahead(2.0)
+                # OLU BANT: arac cizgiye <0.5 m yakinsa nisan ALMA, dogrudan
+                # koridor yonunde it — cizgi yanindaki arac lookahead
+                # noktasina donup geri duzeliyordu (gereksiz sallanti,
+                # saha gozlemi: rampada 'hafif sola donup duzeltme').
+                desired, lat_off, seg_yaw = self._route_lookahead(3.0)
+                if (desired is not None and lat_off is not None
+                        and lat_off < 0.5):
+                    desired = seg_yaw
                 if desired is None:
                     self._mo_ref_from_route()
                     desired = self.mo_reference_yaw
@@ -1251,7 +1260,7 @@ class FSMNode(Node):
         elif (self.current_stage in self.dik_stages
                 and self.dik_assist_done_stage != self.current_stage
                 and abs(self.current_pitch) < self.ramp_pitch_thresh):
-            desired, lat_off = self._route_lookahead(2.0)
+            desired, lat_off, _seg_yaw = self._route_lookahead(3.0)
             dev = None
             if desired is not None and self.odom_yaw is not None:
                 dev = abs(self._normalize_angle(desired - self.odom_yaw))

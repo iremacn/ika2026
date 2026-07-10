@@ -38,6 +38,17 @@ PARKUR_CONFIG = {
         "map": "ana_parkur.yaml",
         "route": "waypoints_kayar_test.yaml",
     },
+    "dik": {
+        # DIK EGIM / KORIDOR-3 hizli test dongusu: koridor 3 girisinde
+        # (sign_07 onunde) spawn, guneye bakar. Kuyruk bolumunun tamami:
+        # sign_08, STOP, dik egim (sign_09), sign_10, STOP, atis hedefi,
+        # sign_11 ve yaris sonu ~1 dakikada test edilir.
+        # y 20.80 -> 21.30: spawn sign_07 tetik yaricapinin (1.2m) DISINDA
+        # olmali; icindeyken rota baslayana kadar tetik surekli tekrarliyordu.
+        "spawn": ("9.93", "21.30", "1.494895", "-1.5708"),
+        "map": "ana_parkur.yaml",
+        "route": "waypoints_dik_test.yaml",
+    },
 }
 
 
@@ -219,9 +230,11 @@ def generate_launch_description():
       # TAM otonom + FSM (mock perception + arbiter FSM-gated):
       ros2 launch ika_bringup autonomous_parkur.launch.py parkur:=ana run_route:=true run_fsm:=true
 
-    parkur     : ana | hizlanma | kayar  (spawn + harita + rota otomatik secilir)
+    parkur     : ana | hizlanma | kayar | dik  (spawn+harita+rota otomatik)
                  kayar = kayar engel hizli test dongusu (kutudan ~11 m once
                  spawn; sadece sign_06 mock'u + kutu gecisi + donus)
+                 dik   = koridor-3 hizli test dongusu (sign_07 onunde spawn;
+                 dik egim + STOP'lar + atis + yaris sonu)
     run_route  : true ise kaydedilmis rotayi Nav2 FollowWaypoints ile surer
     run_rviz   : rviz2'yi ika_nav.rviz config'i ile acar (varsayilan true)
     run_fsm    : true ise FSM + mock_perception calisir; arbiter otonomiyi FSM'e
