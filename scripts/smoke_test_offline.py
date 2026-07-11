@@ -348,9 +348,11 @@ def test_fsm():
     State = fsm.State
     check("State.YARIS_TAMAMLANDI var",
           hasattr(State, "YARIS_TAMAMLANDI"))
-    # 6 top-level + 6 TAM_OTONOM substate = 12 (yari-otonom/handover ayiklandi)
-    check("State sayısı 12", len(State) == 12,
+    # 7 top-level + 6 TAM_OTONOM substate = 13 (ANA_PARKUR_TAMAMLANDI eklendi)
+    check("State sayısı 13", len(State) == 13,
           f"got {len(State)}")
+    check("State.ANA_PARKUR_TAMAMLANDI var",
+          hasattr(State, "ANA_PARKUR_TAMAMLANDI"))
 
     # FSMNode instance oluştur — ROS stub'lar sayesinde
     node = fsm.FSMNode()
@@ -371,6 +373,81 @@ def test_fsm():
     node._handle_tabela()
     check("parkur_sign:5 → SERIT_TAKIP",
           node.state == State.SERIT_TAKIP)
+
+    # --- _sign_cb gorev-ilerleme kapilari (derinlemesine savunma) ---
+    def sign_msg(data):
+        return types.SimpleNamespace(data=data)
+
+    node.current_stage = 7
+    node.sign_command = ""
+    node._sign_cb(sign_msg("parkur_sign:6"))
+    check("geri giden etap reddedilir (7 iken 6)",
+          node.current_stage == 7 and node.sign_command == "",
+          f"stage={node.current_stage} cmd={node.sign_command!r}")
+
+    node._sign_cb(sign_msg("parkur_sign:8"))
+    check("ileri giden etap kabul edilir (7 -> 8)",
+          node.current_stage == 8, f"stage={node.current_stage}")
+
+    node.current_stage = 5
+    node.sign_command = ""
+    node._sign_cb(sign_msg("parkur_sign:11_end"))
+    check("erken 11_end reddedilir (etap 5)",
+          node.sign_command == "", f"cmd={node.sign_command!r}")
+
+    node.current_stage = 10
+    node._sign_cb(sign_msg("parkur_sign:11_end"))
+    check("gec 11_end kabul edilir (etap 10)",
+          node.sign_command == "parkur_sign:11_end",
+          f"cmd={node.sign_command!r}")
+
+    # --- Gorev fazi katmani (sartname 6.1: ana parkur / hizlanma ayri) ---
+    node.sign_command = ""
+    node.current_stage = 5
+    node._sign_cb(sign_msg("parkur_sign:11"))
+    check("sign_11 ana parkur ortasinda reddedilir (etap 5)",
+          node.sign_command == "" and node.current_stage == 5,
+          f"cmd={node.sign_command!r} stage={node.current_stage}")
+
+    node.current_stage = 0
+    node._sign_cb(sign_msg("parkur_sign:11"))
+    check("sign_11 bagimsiz sprint kosusunda kabul edilir (etap 0)",
+          node.sign_command == "parkur_sign:11",
+          f"cmd={node.sign_command!r}")
+
+    node.sign_command = ""
+    node.current_stage = 0
+    node.state = State.HIZLANMA
+    node.sprint_end_sign_seen = False
+    node._sign_cb(sign_msg("parkur_sign:11_end"))
+    check("HIZLANMA'da 11_end sprint bitis bayragini set eder",
+          node.sprint_end_sign_seen is True and node.sign_command == "",
+          f"seen={node.sprint_end_sign_seen} cmd={node.sign_command!r}")
+
+    # Ana parkur bitisi: etap 10 + rota sonuna varis -> ANA_PARKUR_TAMAMLANDI
+    node.state = State.SERIT_TAKIP
+    node.current_stage = 10
+    node.route_points = [(0.0, 0.0), (10.0, 0.0)]
+    node.odom_position = (9.5, 0.2)
+    node._handle_serit_takip()
+    check("etap 10 + rota sonu → ANA_PARKUR_TAMAMLANDI",
+          node.state == State.ANA_PARKUR_TAMAMLANDI,
+          f"got state={node.state.name}")
+
+    # ANA_PARKUR_TAMAMLANDI'dan start_sprint kabul edilir
+    node.autonomy_enabled = True
+    node._command_cb(sign_msg("start_sprint"))
+    check("ANA_PARKUR_TAMAMLANDI'dan start_sprint → HIZLANMA",
+          node.state == State.HIZLANMA,
+          f"got state={node.state.name}")
+
+    # Sonraki testler icin durumu temizle
+    node.state = State.BEKLEME_IDLE
+    node.sign_command = ""
+    node.current_stage = 0
+    node.route_points = []
+    node.odom_position = None
+    node.sprint_end_sign_seen = False
 
     def detection_msg(cls_name, score=0.90):
         hyp = types.SimpleNamespace(class_id=cls_name, score=score)

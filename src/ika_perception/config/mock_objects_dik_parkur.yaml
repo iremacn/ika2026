@@ -11,6 +11,7 @@ objects:
   - {type: sign_09,   x: 9.97,  y: 8.64,  radius: 1.2}
   - {type: sign_10,   x: 9.97,  y: 7.28,  radius: 1.2}
   - {type: sign_stop, x: 9.98,  y: 5.79,  radius: 1.2}
-  - {type: sign_11,     x: 9.97, y: 3.50, radius: 1.2}
-  - {type: sign_11_end, x: 9.98, y: 1.20, radius: 1.2}
+  # sign_11/11_end YOK: sartname figuru geregi hizlanma parkuruna aittir
+  # (bkz. mock_objects_ana_parkur.yaml notu). Test etap 10 + rota sonuyla
+  # biter.
   - {type: target,    x: 10.38, y: 7.82,  radius: 0.6}

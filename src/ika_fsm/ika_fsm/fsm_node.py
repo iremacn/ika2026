@@ -59,6 +59,11 @@ class State(Enum):
     TAM_OTONOM = auto()
     ACIL_DURDURMA = auto()
     YARIS_TAMAMLANDI = auto()  # sign_11_end algilandi — fren kilitli, terminal
+    # Gorev fazi (sartname 6.1 figuru): ana parkur etap 1-10 + dama desenli
+    # bitisle biter; 11 tabelasi AYRI hizlanma parkurundadir. Ana parkur
+    # bitince arac burada bekler (fren kilitli, duyuru yayinda); operator
+    # araci hizlanma parkuruna tasiyip start_sprint verir.
+    ANA_PARKUR_TAMAMLANDI = auto()
 
     # TAM_OTONOM alt-state'leri (substates)
     SERIT_TAKIP = auto()
@@ -99,6 +104,7 @@ STOPPED_STATES = {
     State.BEKLEME_IDLE,
     State.ACIL_DURDURMA,
     State.YARIS_TAMAMLANDI,
+    State.ANA_PARKUR_TAMAMLANDI,
     State.ATIS_MODU,
 }
 
@@ -167,6 +173,10 @@ class FSMNode(Node):
         # P1-8: atis kamerasi olurse shooting node COMPLETED yayinlamaz;
         # FSM ATIS_MODU'da sonsuz kalmasin (3 deneme x 8s + marj).
         self.declare_parameter("atis_timeout_sec", 30.0)
+        # Ana parkur bitis tetigi: etap 10'dayken rotanin SON noktasina bu
+        # mesafeden yakin varilinca ANA_PARKUR_TAMAMLANDI (dama desenli
+        # bitis cizgisinin konum karsiligi; ayri algi sinifi gerektirmez).
+        self.declare_parameter("ana_finish_dist_m", 1.5)
         # --- Kayar engel (sartname §6.8, etap mo_stage) pozisyon-tabanli ----
         # Tracker'in hiz-filtreli Bool'u bu etapta TERS calisir (ego-hiz
         # baglasimi): arac kutuya suruste kutunun gorunur hizi ~arac hizi
@@ -370,6 +380,8 @@ class FSMNode(Node):
         self.mo_heading_max_omega = float(
             self.get_parameter("mo_heading_max_omega").value)
         self.mo_max_wait = float(self.get_parameter("mo_max_wait_sec").value)
+        self.ana_finish_dist = float(
+            self.get_parameter("ana_finish_dist_m").value)
         self.dik_stages = {
             int(s) for s in self.get_parameter("dik_assist_stages").value}
         self.dik_stall_speed = float(
@@ -452,6 +464,10 @@ class FSMNode(Node):
         self.mo_vanish_vel = None          # son kaybolma anindaki yanal hiz
         self.mo_occ_hist = deque(maxlen=15)  # ham iscgal izleme (t, lat)
         self.route_points = []             # /route rotasi (koridor ekseni kaynagi)
+
+        # Sprint bitis tabelasi (11_end) HIZLANMA sirasinda goruldu mu —
+        # gorulduyse sprint YARIS_TAMAMLANDI ile biter (teyitli bitis).
+        self.sprint_end_sign_seen = False
 
         # Dik egim itisi durumu (tabela 9 civari rampa)
         self.odom_speed = 0.0              # anlik ileri hiz (stall tespiti)
@@ -584,7 +600,51 @@ class FSMNode(Node):
         self.odom_speed = float(msg.twist.twist.linear.x)
 
     def _sign_cb(self, msg: String):
-        self.sign_command = msg.data
+        # GORE V-ILERLEME KAPISI (derinlemesine savunma): parkur etaplari
+        # monoton ilerler; GERI giden etap komutu kabul edilmez. Sahte/
+        # yanlis siniflanmis tespit (or. YOLO'nun 7'den sonra '6 gordum'
+        # demesi) etabi geriye sarmisti — kaynak ne olursa olsun (mock,
+        # sign_reader, cift yayinci) FSM kendini korur.
+        data = msg.data
+        if data.startswith("parkur_sign:"):
+            val = data.split(":", 1)[1]
+            # HIZLANMA sirasinda 11_end = sprint bitis TEYIDI: tuketilir,
+            # sprint sonlandirma bayragi kalkar (operator start_sprint ile
+            # yetkilendirdigi icin etap kapisi aranmaz).
+            if val in ("end", "11_end") and self.state == State.HIZLANMA:
+                if not self.sprint_end_sign_seen:
+                    self.get_logger().info(
+                        "HIZLANMA: bitis tabelasi (11_end) goruldu — "
+                        "sprint sonlandiriliyor")
+                self.sprint_end_sign_seen = True
+                return
+            if val.isdigit() and int(val) < self.current_stage:
+                self.get_logger().warn(
+                    f"Etap GERI gidisi reddedildi: {val} < "
+                    f"{self.current_stage} (sahte tespit?)",
+                    throttle_duration_sec=5.0)
+                return
+            # FAZ KILIDI (sartname 6.1): 11 tabelasi ANA PARKURDA YOKTUR —
+            # ayri hizlanma parkurunun baslangicidir. Ana parkurun ortasinda
+            # (etap 1-9) gorulen '11' sahte tespittir. Etap 0 (bagimsiz
+            # sprint kosusu) ve etap >= 10 (ana bitti, hizlanmaya gecildi)
+            # kabul edilir.
+            if val == "11" and 1 <= self.current_stage <= 9:
+                self.get_logger().warn(
+                    f"sign_11 reddedildi: hizlanma parkuru tabelasi, ana "
+                    f"parkur ortasinda (etap {self.current_stage}) olamaz",
+                    throttle_duration_sec=5.0)
+                return
+            # Yaris sonu (11_end) ILERLEME KAPISI: parkurun sonuna
+            # gelinmeden (etap >= 10) kabul edilmez — sahte 11_end freni
+            # yarisin ortasinda kilitler (YARIS_TAMAMLANDI terminaldir).
+            if val in ("end", "11_end") and self.current_stage < 10:
+                self.get_logger().warn(
+                    f"sign_11_end reddedildi: etap {self.current_stage} "
+                    "< 10 (yaris sonu olamaz, sahte tespit?)",
+                    throttle_duration_sec=5.0)
+                return
+        self.sign_command = data
         if not self.sign_command.startswith("parkur_sign:"):
             return
         stage_text = self.sign_command.split(":", 1)[1]
@@ -932,7 +992,10 @@ class FSMNode(Node):
     def _command_cb(self, msg: String):
         """Dis komut: 'start_auto', 'start_manual', 'start_sprint', 'stop'"""
         cmd = msg.data.strip().lower()
-        if cmd.startswith("start_") and self.state != State.BEKLEME_IDLE:
+        # ANA_PARKUR_TAMAMLANDI'dan da start_* kabul edilir: arac hizlanma
+        # parkuruna elle tasindiktan sonra operator start_sprint verir.
+        if cmd.startswith("start_") and self.state not in (
+                State.BEKLEME_IDLE, State.ANA_PARKUR_TAMAMLANDI):
             self.get_logger().warn(
                 f"{cmd} reddedildi: once baslangic kontrolleri tamamlanmali "
                 f"(state={self.state.name})")
@@ -1069,6 +1132,7 @@ class FSMNode(Node):
         elif new_state == State.HIZLANMA:
             self.sprint_start_position = self.odom_position
             self.sprint_stop_start = None
+            self.sprint_end_sign_seen = False
 
     def _state_duration(self) -> float:
         """Mevcut state'te gecen sure (saniye)."""
@@ -1121,6 +1185,7 @@ class FSMNode(Node):
             State.HIZLANMA: self._handle_hizlanma,
             State.ACIL_DURDURMA: self._handle_acil,
             State.YARIS_TAMAMLANDI: self._handle_yaris_tamamlandi,
+            State.ANA_PARKUR_TAMAMLANDI: self._handle_ana_tamamlandi,
         }.get(self.state)
 
         if handler:
@@ -1153,6 +1218,22 @@ class FSMNode(Node):
 
     def _handle_serit_takip(self):
         """Varsayilan otonom surusu. Nav2 calisir, FSM tetikleyicileri izler."""
+        # ANA PARKUR BITISI (sartname 6.1): etap 10'dayken rotanin son
+        # noktasina (dama desenli bitis cizgisi) varinca ana parkur biter.
+        # Tam esitlik (== 10) bilincli: bagimsiz hizlanma kosusu bu koddan
+        # gecmez (sprint HIZLANMA state'inde surer, SERIT_TAKIP'te degil).
+        if (self.current_stage == 10 and self.route_points
+                and self.odom_position is not None):
+            fx, fy = self.route_points[-1]
+            dist = math.hypot(fx - self.odom_position[0],
+                              fy - self.odom_position[1])
+            if dist <= self.ana_finish_dist:
+                self.get_logger().info(
+                    "ANA PARKUR TAMAMLANDI — arac beklemede (hizlanma "
+                    "parkuru icin araci tasiyip start_sprint verin)")
+                self._change_state(State.ANA_PARKUR_TAMAMLANDI)
+                return
+
         # Kayar engel etabi: koridor yonunu DUZ suruste yakala + kutu yolda
         # ve ONUMUZDE ise gecis mantigina gir. Yanimizdaki/arkadaki kutu
         # tetiklemez (yanindan gecerken durmak = carpilmak).
@@ -1913,7 +1994,12 @@ class FSMNode(Node):
                 self.get_clock().now() - self.sprint_stop_start
             ).nanoseconds / 1e9
             if stopped_for >= self.sprint_stop_hold_sec:
-                self._change_state(State.BEKLEME_IDLE)
+                # 11_end goruldu ise yaris resmi olarak bitti (terminal);
+                # gorulmediyse (mesafe/timeout bitisi) operatore don.
+                if self.sprint_end_sign_seen:
+                    self._change_state(State.YARIS_TAMAMLANDI)
+                else:
+                    self._change_state(State.BEKLEME_IDLE)
             return
 
         distance = math.hypot(
@@ -1921,12 +2007,16 @@ class FSMNode(Node):
             self.odom_position[1] - self.sprint_start_position[1],
         )
         if (distance >= self.sprint_distance_m
-                or self._state_duration() >= self.sprint_timeout_sec):
+                or self._state_duration() >= self.sprint_timeout_sec
+                or self.sprint_end_sign_seen):
             self._stop_vehicle()
             self._set_brake(True)
             self.sprint_stop_start = self.get_clock().now()
+            reason = ("11_end tabelasi" if self.sprint_end_sign_seen
+                      else "mesafe/sure")
             self.get_logger().info(
-                f"HIZLANMA bitti: mesafe={distance:.2f} m; fren aktif")
+                f"HIZLANMA bitti ({reason}): mesafe={distance:.2f} m; "
+                "fren aktif")
             return
 
         cmd = Twist()
@@ -1944,6 +2034,12 @@ class FSMNode(Node):
 
     def _handle_yaris_tamamlandi(self):
         """Etap 11 bitis tabelasi sonrasi terminal durum: arac kilitli durur."""
+        self._stop_vehicle()
+        self._set_brake(True)
+
+    def _handle_ana_tamamlandi(self):
+        """Ana parkur bitti: frenli bekleme. Operator araci hizlanma
+        parkuruna tasir ve start_sprint verir (_command_cb kabul eder)."""
         self._stop_vehicle()
         self._set_brake(True)
 

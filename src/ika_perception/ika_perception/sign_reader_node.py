@@ -259,8 +259,9 @@ class SignReaderNode(Node):
         self.create_subscription(
             Detection2DArray, det_topic, self._det_cb, 10
         )
+        self._info_sub = None
         if self._focal_from_info and _HAS_CAMERA_INFO:
-            self.create_subscription(
+            self._info_sub = self.create_subscription(
                 CameraInfo,
                 self.get_parameter("camera_info_topic").value,
                 self._info_cb, 10)
@@ -274,7 +275,11 @@ class SignReaderNode(Node):
         )
 
     def _info_cb(self, msg):
-        """camera_info'dan fx + goruntu genisligi (bir kez)."""
+        """camera_info'dan fx + goruntu genisligi — BIR KEZ alinir.
+
+        Abonelik ilk gecerli mesajdan sonra kapatilir; onceki surum her
+        mesajda log basip terminali boguyordu (saha geri bildirimi).
+        """
         fx = float(msg.k[0]) if len(msg.k) >= 1 else 0.0
         if fx > 0.0:
             self.seq.focal_px = fx
@@ -282,6 +287,9 @@ class SignReaderNode(Node):
             self._focal_from_info = False
             self.get_logger().info(
                 f"camera_info alindi: fx={fx:.1f} px, w={msg.width}")
+            if self._info_sub is not None:
+                self.destroy_subscription(self._info_sub)
+                self._info_sub = None
 
     def _det_cb(self, msg):
         t = self.get_clock().now().nanoseconds / 1e9

@@ -43,15 +43,15 @@ objects:
   - {type: sign_10,   x: 9.97,  y: 7.28,  radius: 1.2}
   - {type: sign_stop, x: 9.98,  y: 5.79,  radius: 1.2}
 
-  # ===== Etap 11 + yaris sonu (Koridor 3 devami) =====
-  # DIKKAT: Bu iki konum OLCULMEDI — rota waypoint'lerinden TAHMIN
-  # (rota sonu ~(10.05, 0.06); son STOP y=5.79'dan sonra koridor asagi devam
-  # ediyor). Sim'de arac tabela hizasindayken /odometry/filtered okunarak
-  # dogrulanmali/duzeltilmeli. Bunlar olmadan ana parkurda YARIS_TAMAMLANDI
-  # hic tetiklenmiyordu (yaris-sonu kaniti uretilemiyordu).
-  # sign_11_end -> FSM YARIS_TAMAMLANDI (fren kilitli terminal durum).
-  - {type: sign_11,     x: 9.97, y: 3.50, radius: 1.2}
-  - {type: sign_11_end, x: 9.98, y: 1.20, radius: 1.2}
+  # ===== sign_11 / sign_11_end BURADA YOK (2026-07-10 duzeltmesi) =====
+  # Sartname figuru (6.1) netlestirdi: 11 tabelasi ANA PARKURDA DEGIL,
+  # ayri HIZLANMA parkurundadir (baslangicta duz 11, bitiste uzeri cizili
+  # 11 = sign_11_end). Ana parkur dama desenli bitis cizgisiyle biter
+  # (etap 10 sonrasi). Bu ikili mock_objects_hizlanma_parkur.yaml'da
+  # dogru konumda zaten mevcut. Gorev-fazi katmani UYGULANDI: FSM etap
+  # 10'dayken rota sonuna varinca ANA_PARKUR_TAMAMLANDI'ya gecer (frenli
+  # bekleme + duyuru). Hizlanma ayri kosudur: operator start_sprint verir,
+  # sprint 11_end tabelasiyla YARIS_TAMAMLANDI'ya baglanir.
 
   # ===== Atis hedefi — MOCK TETIGI sign_09/sign_10 duzlugune =====
   # Arac atisi 9-10 arasi DUZLUKTE DURARAK yapar. Konum 4-kutu isaretinden
