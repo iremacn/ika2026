@@ -104,18 +104,19 @@ class PhaseBridge(Node):
         # Araci once durdur (bayat komut kaymasi olmasin).
         self.zero_cmd_pub.publish(Twist())
 
+        # GUVENLIK: teleport BASARISIZ olursa sprint BASLATILMAZ. Aksi halde
+        # arac ana parkur bitisinde start_sprint alip duz ivmelenir ve
+        # HARITADAN DUSER (saha bulgusu). Teleport = elle tasima temsili;
+        # tasima olmadan sprint yok.
         if not self._set_state_cli:
-            self.get_logger().warn(
-                "Teleport atlandi (gazebo_msgs yok) — sadece sprint "
-                "aktivasyonu + start_sprint verilecek.")
-            self._start_settle_timer()
+            self._abort_teleport(
+                "gazebo_msgs yok (dev makine?) — teleport yapilamaz")
             return
 
         if not self._set_state_cli.wait_for_service(timeout_sec=5.0):
-            self.get_logger().error(
-                "/gazebo/set_entity_state servisi yok — teleport basarisiz. "
-                "Sprint aktivasyonu yine de denenecek.")
-            self._start_settle_timer()
+            self._abort_teleport(
+                "/gazebo/set_entity_state servisi yok (dunyada "
+                "gazebo_ros_state plugin'i yuklu mu?)")
             return
 
         req = SetEntityState.Request()
@@ -140,15 +141,26 @@ class PhaseBridge(Node):
         except Exception as exc:  # noqa: BLE001
             ok = False
             self.get_logger().error(f"Teleport cagrisi hata: {exc}")
-        if ok:
-            self.get_logger().info(
-                f"Teleport OK — arac ({self.sprint_x:.2f}, "
-                f"{self.sprint_y:.2f}) sprint girisinde. "
-                f"{self.settle_sec:.1f} sn lokalizasyon oturmasi bekleniyor.")
-        else:
-            self.get_logger().warn(
-                "Teleport basarisiz raporlandi — yine de sprint devam.")
+        if not ok:
+            self._abort_teleport("teleport servisi basarisiz raporladi")
+            return
+        self.get_logger().info(
+            f"Teleport OK — arac ({self.sprint_x:.2f}, "
+            f"{self.sprint_y:.2f}) sprint girisinde. "
+            f"{self.settle_sec:.1f} sn lokalizasyon oturmasi bekleniyor.")
         self._start_settle_timer()
+
+    def _abort_teleport(self, reason: str):
+        """Teleport yapilamadi -> sprint'i BASLATMA (arac guvende beklesin).
+
+        FSM ANA_PARKUR_TAMAMLANDI'da frenli kalir; start_sprint verilmez,
+        /phase/sprint_active=false kalir (sprint mock/rota da uyumaya devam).
+        """
+        self.get_logger().error(
+            f"TELEPORT BASARISIZ ({reason}) — SPRINT BASLATILMADI. Arac "
+            "ANA_PARKUR_TAMAMLANDI'da guvende bekliyor. Sim'de hizlanmayi "
+            "gormek icin araci elle sprint girisine tasiyip "
+            "'/fsm/command: start_sprint' verin.")
 
     def _start_settle_timer(self):
         # Tek atislik gecikmeli timer: settle sonrasi sprint'i aktive et.

@@ -12,6 +12,17 @@
       <heading_deg>0</heading_deg>
     </spherical_coordinates>
 
+    <!-- gazebo_ros_state: /gazebo/set_entity_state + get_entity_state
+         servislerini acar. phase_bridge ana parkur bitince araci hizlanma
+         girisine ISINLAMAK (elle tasima temsili) icin kullanir. Namespace
+         /gazebo -> servis adi /gazebo/set_entity_state. -->
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros>
+        <namespace>/gazebo</namespace>
+      </ros>
+      <update_rate>1.0</update_rate>
+    </plugin>
+
     <!-- Fizik motoru ayarları -->
     <physics type="ode">
       <max_step_size>0.001</max_step_size>
