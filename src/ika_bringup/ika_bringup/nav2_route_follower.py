@@ -26,6 +26,7 @@ from rclpy.node import Node
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Path
 from nav2_msgs.action import FollowWaypoints
+from std_msgs.msg import Bool
 
 import yaml
 
@@ -41,6 +42,11 @@ class Nav2RouteFollower(Node):
         self.declare_parameter("route_file", "")
         self.declare_parameter("frame_id", "map")
         self.declare_parameter("loop", False)
+        # Faz kapisi (ucdan uca prova): bos ise hemen goal gonder (normal).
+        # Dolu ise (ornek '/phase/sprint_active') o Bool topic'i true olana
+        # kadar goal GONDERILMEZ — sprint rotasi arac sprint'e tasinana
+        # (teleport) kadar bekler, yanlis konumdan plan yapmaz.
+        self.declare_parameter("activate_topic", "")
 
         rf = self.get_parameter("route_file").get_parameter_value().string_value
         if not rf:
@@ -63,7 +69,18 @@ class Nav2RouteFollower(Node):
             f"{self.route_file}"
         )
 
-        # RViz'de rotayi goster
+        # Faz kapisi: aktivasyona kadar TAM SESSIZLIK — ne goal ne /route.
+        # KRITIK: /route yayini da kapida olmali. Iki follower (ana + sprint)
+        # ayni /route topic'ine yazar; sprint follower'in path'i teleport'tan
+        # ONCE yayinlamasi FSM'in rota-bazli mantiklarini (dik egim lat_off,
+        # kayar engel ekseni, ana bitis tetigi) YANLIS rotayla zehirliyordu
+        # (saha bulgusu: dik egimde 'rotadan sapma 10.1 m' — aslinda sprint
+        # rotasina olan mesafeydi).
+        activate_topic = self.get_parameter(
+            "activate_topic").get_parameter_value().string_value
+        self._gated = bool(activate_topic)
+
+        # RViz'de rotayi goster (kapi kapaliyken _publish_path sessiz kalir)
         self.path_pub = self.create_publisher(Path, "/route", 1)
         self._publish_path()
         # path'i birkac kez yayinla (RViz gec baglanabilir)
@@ -73,7 +90,25 @@ class Nav2RouteFollower(Node):
         self._goal_handle = None
         self._send_attempts = 0
         self._response_watchdog = None
-        self._send_when_ready()
+
+        if self._gated:
+            self.get_logger().info(
+                f"Faz kapisi: '{activate_topic}'=true olana kadar rota "
+                "YAYINLANMAYACAK ve GONDERILMEYECEK (sprint teleport'u "
+                "bekleniyor).")
+            self.create_subscription(
+                Bool, activate_topic, self._activate_cb, 1)
+        else:
+            self._send_when_ready()
+
+    def _activate_cb(self, msg: Bool):
+        if msg.data and self._gated:
+            self._gated = False
+            self.get_logger().info(
+                "Faz kapisi ACILDI — sprint rotasi yayinlaniyor ve "
+                "Nav2'ye gonderiliyor.")
+            self._publish_path()
+            self._send_when_ready()
 
     # ------------------------------------------------------------------
     def _load_route(self, path):
@@ -107,6 +142,8 @@ class Nav2RouteFollower(Node):
         return frame, poses
 
     def _publish_path(self):
+        if self._gated:
+            return
         path = Path()
         path.header.frame_id = self.frame_id
         path.header.stamp = self.get_clock().now().to_msg()

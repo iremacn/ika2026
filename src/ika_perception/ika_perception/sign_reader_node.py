@@ -89,7 +89,7 @@ class SignSequencer:
     def __init__(self, focal_px=293.0, sign_height_m=0.5, near_dist_m=3.0,
                  stop_dist_m=2.0, pass_confirm_sec=0.5, edge_frac=0.8,
                  min_near_frames=3, skip_tolerance=1, stop_rearm_sec=4.0,
-                 image_width=640):
+                 image_width=640, near_dist_overrides=None):
         self.focal_px = focal_px
         self.sign_height_m = sign_height_m
         self.near_dist_m = near_dist_m
@@ -100,6 +100,14 @@ class SignSequencer:
         self.skip_tolerance = skip_tolerance
         self.stop_rearm_sec = stop_rearm_sec
         self.image_width = image_width
+        # Etap-bazli yakinlik kapisi override'i (etap -> metre). Belirli
+        # etaplarin ERKEN tetiklenmesi gerektiginde kullanilir. Kayar engel
+        # etabi (6) kutu gorus alanina girmeden BASLAMALI (FSM'in kayar engel
+        # gecis mantigi ancak current_stage==mo_stage iken devrededir; ge\c
+        # tetik -> Nav2 kutuyu statik engel sanip cakisir). Bu yuzden 6 daha
+        # uzaktan (tabelayi ilk net gordugu ~9 m) arm edilir. Sik tabelali
+        # koridor-3 (7-10) global 3 m'de kalir; sira katmani zaten korur.
+        self.near_dist_overrides = dict(near_dist_overrides or {})
 
         self.stage = 0            # son tetiklenen etap (0 = henuz yok)
         self._cands = {}          # etap -> aday izleme durumu
@@ -107,6 +115,9 @@ class SignSequencer:
         self._stop_last_trigger = None
 
     # -- yardimcilar ------------------------------------------------------
+    def _near_limit(self, stage: int) -> float:
+        return self.near_dist_overrides.get(stage, self.near_dist_m)
+
     def _distance(self, bbox_h_px: float) -> float:
         if bbox_h_px <= 1.0:
             return float("inf")
@@ -140,15 +151,27 @@ class SignSequencer:
             dist = self._distance(bbox_h)
             c = self._cands.setdefault(
                 stg, {"near": 0, "armed": False, "last_seen": t,
-                      "last_cx": cx})
+                      "last_cx": cx, "last_dist": dist})
             c["last_seen"] = t
             c["last_cx"] = cx
-            if dist <= self.near_dist_m:      # KATMAN 2: yakin mi?
+            c["last_dist"] = dist
+            if dist <= self._near_limit(stg):  # KATMAN 2: yakin mi?
                 c["near"] += 1
                 if c["near"] >= self.min_near_frames:
                     c["armed"] = True
             else:
                 c["near"] = 0
+            # ERKEN ETAP (override'li: kayar engel/dik egim hazirligi):
+            # SIRADAKI etapsa GORUR GORMEZ (arm aninda) tetikle — tabelayi
+            # gecmeyi bekleme. Etap ATLAMA (stage+2) sight ile yapilmaz;
+            # onun icin 3b'de YAKIN-gecis kaniti gerekir (uzak YOLO
+            # titremesi '7->9 atladi' vakasini uretmisti). Kenar-cikis
+            # tetigi (3a) erken etaplar icin gereksiz/riskli — atlanir.
+            if stg in self.near_dist_overrides:
+                if c["armed"] and stg == self.stage + 1:
+                    commands.append(self._trigger(stg))
+                    allowed = set(self._allowed_stages())
+                continue
             # KATMAN 3a: ARM'li tabela kadraj kenarina kaydi -> hizadan
             # gecis basliyor.
             half_w = self.image_width / 2.0
@@ -167,6 +190,14 @@ class SignSequencer:
                 continue
             gap = t - c["last_seen"]
             if c["armed"] and gap >= self.pass_confirm_sec:
+                # Erken etapta (override) UZAK kaybolma gecis kaniti DEGIL
+                # (YOLO titremesi olabilir): son gorus global yakinlik
+                # esiginden uzaksa tetikleme, adayi sifirla (tekrar
+                # gorununce yeniden arm olur).
+                if (stg in self.near_dist_overrides
+                        and c.get("last_dist", 0.0) > self.near_dist_m):
+                    self._cands.pop(stg, None)
+                    continue
                 commands.append(self._trigger(stg))
                 allowed = set(self._allowed_stages())
             elif not c["armed"] and gap >= 1.0:
@@ -220,6 +251,12 @@ class SignReaderNode(Node):
         # tabela araligindan buyukse bile SIRA katmani yanlis etapa izin
         # vermez; yine de gecis noktasi hassasiyeti icin 3.0 m secildi.
         self.declare_parameter("near_dist_m", 3.0)
+        # Etap-bazli erken tetik override'i: "etap:metre" listesi.
+        # Ornek ["6:9.0"] -> etap 6 tabelasi 9 m'den arm edilir (kayar engel
+        # haz\irligi kutu gorunmeden baslasin). ROS dict desteklemedigi icin
+        # string listesi olarak alinir; koridor-3 sik tabelalar override'siz
+        # kalir (global near_dist_m gecerli).
+        self.declare_parameter("near_dist_overrides", [""])
         self.declare_parameter("stop_dist_m", 2.0)
         self.declare_parameter("pass_confirm_sec", 0.5)
         self.declare_parameter("edge_frac", 0.8)
@@ -233,6 +270,8 @@ class SignReaderNode(Node):
 
         focal = float(self.get_parameter("focal_px").value)
         self._focal_from_info = focal <= 0.0
+        overrides = self._parse_near_overrides(
+            self.get_parameter("near_dist_overrides").value)
         self.seq = SignSequencer(
             focal_px=focal if focal > 0.0 else 293.0,
             sign_height_m=float(self.get_parameter("sign_height_m").value),
@@ -245,7 +284,11 @@ class SignReaderNode(Node):
             skip_tolerance=int(self.get_parameter("skip_tolerance").value),
             stop_rearm_sec=float(self.get_parameter("stop_rearm_sec").value),
             image_width=int(self.get_parameter("image_width").value),
+            near_dist_overrides=overrides,
         )
+        if overrides:
+            self.get_logger().info(
+                f"Etap-bazli erken tetik override: {overrides}")
 
         self.sign_pub = self.create_publisher(String, "/sign/command", 10)
 
@@ -305,12 +348,47 @@ class SignReaderNode(Node):
                 float(det.bbox.center.position.x),
                 float(det.bbox.size_y),
             ))
+        # TANI LOGU (1 Hz): ne gorundu, kac m, arm durumu, ne bekleniyor.
+        # 'Tabelayi gordu ama etap ilerlemedi' vakalarini teshis eder.
+        sign_dets = [d for d in dets if d[0] != "sign_stop"]
+        if sign_dets:
+            allowed = list(self.seq._allowed_stages())
+            parts = []
+            for cid, cx, bh in sign_dets:
+                stg = _class_to_stage(cid)
+                d = self.seq._distance(bh)
+                arm = self.seq._cands.get(stg, {}).get("armed", False) \
+                    if stg is not None else False
+                near = self.seq._cands.get(stg, {}).get("near", 0) \
+                    if stg is not None else 0
+                parts.append(
+                    f"{cid}(d={d:.1f}m cx={cx:.0f} near={near} "
+                    f"arm={'Y' if arm else 'N'})")
+            self.get_logger().info(
+                f"[SIGN] gorunen={parts} beklenen_etap={allowed} "
+                f"son_etap={self.seq.stage}",
+                throttle_duration_sec=1.0)
         for cmd in self.seq.update(dets, t):
             out = String()
             out.data = cmd
             self.sign_pub.publish(out)
             self.get_logger().info(
                 f"Sign yayinlandi: {cmd} (etap={self.seq.stage})")
+
+    @staticmethod
+    def _parse_near_overrides(raw):
+        """['6:9.0', '3:5'] -> {6: 9.0, 3: 5.0}. Bos/hatali ogeler atlanir."""
+        out = {}
+        for item in (raw or []):
+            item = str(item).strip()
+            if not item or ":" not in item:
+                continue
+            stg_s, dist_s = item.split(":", 1)
+            try:
+                out[int(stg_s)] = float(dist_s)
+            except ValueError:
+                continue
+        return out
 
     @staticmethod
     def _class_to_command(class_id: str):

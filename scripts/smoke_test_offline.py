@@ -331,6 +331,61 @@ def test_sign_reader():
     check("sign_11_end -> parkur_sign:11_end",
           out == ["parkur_sign:11_end"], f"got={out}")
 
+    # 9) Etap-bazli erken tetik override (kayar engel etabi 6 icin):
+    #    SIRADAKI etap gorunur gorunmez (3 kare, 8 m) HEMEN tetiklenir.
+    seq_ov = sr.SignSequencer(focal_px=300.0, sign_height_m=0.5,
+                              near_dist_m=3.0, stop_dist_m=2.0,
+                              pass_confirm_sec=0.5, edge_frac=0.8,
+                              min_near_frames=3, skip_tolerance=1,
+                              stop_rearm_sec=4.0, image_width=640,
+                              near_dist_overrides={6: 9.0})
+    seq_ov.stage = 5
+    t2 = 0.0
+    out = []
+    for _ in range(3):
+        out += seq_ov.update([("sign_06", 320, bb(8.0))], t2)  # d=8 m
+        t2 += 0.1
+    check("override: siradaki etap gorunce (8 m) HEMEN tetiklenir",
+          out == ["parkur_sign:6"] and seq_ov.stage == 6,
+          f"got={out} stage={seq_ov.stage}")
+
+    # 9b) Override etabina UZAK titresim etap ATLATMAZ: etap 4'teyken
+    #     (6 = stage+2, sight yasak) 6 uzaktan arm olup kaybolursa
+    #     gecis KANITI yoktur -> tetiklenmez.
+    seq_fl = sr.SignSequencer(focal_px=300.0, sign_height_m=0.5,
+                              near_dist_m=3.0, stop_dist_m=2.0,
+                              pass_confirm_sec=0.5, edge_frac=0.8,
+                              min_near_frames=3, skip_tolerance=1,
+                              stop_rearm_sec=4.0, image_width=640,
+                              near_dist_overrides={6: 9.0})
+    seq_fl.stage = 4
+    t3 = 0.0
+    out = []
+    for _ in range(3):
+        out += seq_fl.update([("sign_06", 320, bb(8.0))], t3)  # arm (uzak)
+        t3 += 0.1
+    for _ in range(7):
+        out += seq_fl.update([], t3)   # uzakta kayboldu (YOLO titremesi)
+        t3 += 0.1
+    check("override: uzak titresim etap atlatmaz (4'te 6 tetiklenmez)",
+          out == [] and seq_fl.stage == 4,
+          f"got={out} stage={seq_fl.stage}")
+
+    # Override YOKKEN ayni mesafe (8 m) etap 6'yi ARM ETMEZ (kontrol).
+    seq_no = sr.SignSequencer(focal_px=300.0, sign_height_m=0.5,
+                              near_dist_m=3.0, stop_dist_m=2.0,
+                              pass_confirm_sec=0.5, edge_frac=0.8,
+                              min_near_frames=3, skip_tolerance=1,
+                              stop_rearm_sec=4.0, image_width=640)
+    seq_no.stage = 5
+    t4 = 0.0
+    for _ in range(3):
+        seq_no.update([("sign_06", 320, bb(8.0))], t4)
+        t4 += 0.1
+    armed_no = seq_no._cands.get(6, {}).get("armed", False)
+    check("override yokken etap 6 uzaktan (8 m) ARM OLMAZ",
+          not armed_no, f"cands={seq_no._cands.get(6)}")
+
 
 # ---------------------------------------------------------------------------
 def test_fsm():
@@ -441,6 +496,30 @@ def test_fsm():
           node.state == State.HIZLANMA,
           f"got state={node.state.name}")
 
+    # --- Egiklik kapisi: arac egikken etap tabelasi bekletilir ---
+    node.state = State.SERIT_TAKIP
+    node.current_stage = 1
+    node.sign_command = ""
+    node.pending_sign = None
+    node.current_pitch = 0.2   # ~11.5 deg (su cukurunda)
+    node._sign_cb(sign_msg("parkur_sign:2"))
+    check("egikken etap tabelasi bekletilir",
+          node.sign_command == "" and node.current_stage == 1
+          and node.pending_sign == "parkur_sign:2",
+          f"cmd={node.sign_command!r} stage={node.current_stage} "
+          f"pending={node.pending_sign!r}")
+    node.current_pitch = 0.0   # arac duzlesti
+    node._apply_pending_sign()
+    check("duzlesince bekletilen etap uygulanir",
+          node.current_stage == 2 and node.pending_sign is None,
+          f"stage={node.current_stage} pending={node.pending_sign!r}")
+    # stop egiklikten ETKILENMEZ (emniyet komutu aninda islenir)
+    node.current_pitch = 0.2
+    node.sign_command = ""
+    node._sign_cb(sign_msg("stop"))
+    check("egikken stop komutu bekletilmez",
+          node.sign_command == "stop", f"cmd={node.sign_command!r}")
+
     # Sonraki testler icin durumu temizle
     node.state = State.BEKLEME_IDLE
     node.sign_command = ""
@@ -448,6 +527,8 @@ def test_fsm():
     node.route_points = []
     node.odom_position = None
     node.sprint_end_sign_seen = False
+    node.pending_sign = None
+    node.current_pitch = 0.0
 
     def detection_msg(cls_name, score=0.90):
         hyp = types.SimpleNamespace(class_id=cls_name, score=score)

@@ -63,6 +63,10 @@ def _setup(context, *args, **kwargs):
     run_rviz = LaunchConfiguration("run_rviz").perform(context).lower() == "true"
     run_fsm = LaunchConfiguration("run_fsm").perform(context).lower() == "true"
     run_yolo = LaunchConfiguration("run_yolo").perform(context).lower() == "true"
+    phase_bridge = (
+        LaunchConfiguration("phase_bridge").perform(context).lower() == "true")
+    fsm_from_yolo = (
+        LaunchConfiguration("fsm_from_yolo").perform(context).lower() == "true")
 
     if parkur not in PARKUR_CONFIG:
         raise RuntimeError(
@@ -136,10 +140,23 @@ def _setup(context, *args, **kwargs):
             ws_root, "src", "ika_perception", "config",
             f"mock_objects_{parkur}_parkur.yaml",
         )
+        # fsm_from_yolo: FSM'i GERCEK YOLO'nun /detections'i beslesin diye
+        # mock'un FSM'e giden kanallari (/sign/command, /detections,
+        # /mock/target_detected) atil topic'lere remap edilip KESILIR.
+        # Costmap icin obstacle_cloud yine mock'tan gelir (sim goruntusunde
+        # YOLO fiziksel engelleri gorse de bu prova etap/faz akisi icin).
+        mock_remaps = []
+        if fsm_from_yolo:
+            mock_remaps = [
+                ("/sign/command", "/mock/_disabled/sign_command"),
+                ("/detections", "/mock/_disabled/detections"),
+                ("/mock/target_detected", "/mock/_disabled/target"),
+            ]
         mock = Node(
             package="ika_perception", executable="mock_perception",
             name="mock_perception", output="screen",
             parameters=[{"objects_yaml": mock_path, "use_sim_time": True}],
+            remappings=mock_remaps,
         )
         # FSM + otonom mod tetigi (startup_checks_enabled=false icerde).
         fsm = IncludeLaunchDescription(
@@ -193,6 +210,25 @@ def _setup(context, *args, **kwargs):
             + ":sign_01,sign_02,sign_03,sign_04,sign_05,sign_06,sign_07,"
             + "sign_08,sign_09,sign_10,sign_11,sign_11_end,sign_stop,target",
         ]
+        # fsm_from_yolo: YOLO'nun /detections'i FSM'e DOGRUDAN gitsin (mock
+        # o kanali biraktigi icin cakisma yok). Aksi halde gozlem kanali:
+        # /detections_yolo'ya remap (mock'un FSM'e giden /detections'i ve
+        # costmap'i KIRLENMESIN).
+        if fsm_from_yolo:
+            yolo_remaps = [
+                ("/perception/detection_image",
+                 "/perception/detection_image_yolo"),
+            ]
+        else:
+            yolo_remaps = [
+                ("/detections", "/detections_yolo"),
+                ("/perception/obstacle_cloud",
+                 "/perception/obstacle_cloud_yolo"),
+                ("/perception/obstacle_points",
+                 "/perception/obstacle_points_yolo"),
+                ("/perception/detection_image",
+                 "/perception/detection_image_yolo"),
+            ]
         yolo_smoke = Node(
             package="ika_perception", executable="yolo_detector",
             name="yolo_pipeline_smoke", output="screen",
@@ -202,17 +238,113 @@ def _setup(context, *args, **kwargs):
                 "device": "cpu",
                 "input_topic": "/camera/front/image_raw",
             }],
-            remappings=[
-                ("/detections", "/detections_yolo"),
-                ("/perception/obstacle_cloud",
-                 "/perception/obstacle_cloud_yolo"),
-                ("/perception/obstacle_points",
-                 "/perception/obstacle_points_yolo"),
-                ("/perception/detection_image",
-                 "/perception/detection_image_yolo"),
-            ],
+            remappings=yolo_remaps,
         )
-        actions.append(TimerAction(period=15.0, actions=[yolo_smoke]))
+        yolo_actions = [yolo_smoke]
+
+        if fsm_from_yolo:
+            # ETAP TABELASI KOPRUSU: FSM etap ilerlemesini SADECE /sign/command
+            # (String) kanalindan alir; /detections'tan yalniz target/engel
+            # okur. Gercek zincirde /detections -> /sign/command donusumunu
+            # sign_reader yapar (SignSequencer: sira onceligi + mesafe kapisi
+            # + gec-tetik). Mock zincirinde bu isi mock_perception yapiyordu;
+            # gercek YOLO zincirinde yolo_detector + sign_reader ikilisi yapar.
+            sign_reader = Node(
+                package="ika_perception", executable="sign_reader",
+                name="sign_reader", output="screen",
+                parameters=[{
+                    "use_sim_time": True,
+                    "detections_topic": "/detections",
+                    "camera_info_topic": "/camera/front/camera_info",
+                    "image_width": 640,
+                    # Etap-bazli ERKEN tetik: override'li etap SIRADAKI etapsa
+                    # GORUR GORMEZ tetiklenir (SignSequencer sight-trigger;
+                    # gecmeyi beklemez). Kritik etaplar:
+                    #  6 (kayar engel): kutu gorunmeden etap baslasin (FSM'in
+                    #    kayar engel gecis mantigi ancak current_stage==6 iken).
+                    #  7: 'gorur gormez baslasin' (kullanici istegi).
+                    #  8 (dik egim): egime GIRMEDEN etap baslamali; ge\c
+                    #    tetikte Nav2 egimi duvar sanip cakiliyor, dik assist
+                    #    devreye giremiyordu.
+                    # 9 BILEREK YOK: sign_08 ve sign_09 ayni anda gorunuyor;
+                    # 9'a erken arm YOLO titremesiyle '7->9 atladi, 8 yutuldu'
+                    # regresyonunu uretti. 9-10 normal (yakin) tetikte kalir.
+                    "near_dist_overrides": ["6:9.0", "7:6.0", "8:6.0"],
+                }],
+            )
+            yolo_actions.append(sign_reader)
+
+        actions.append(TimerAction(period=15.0, actions=yolo_actions))
+
+    if phase_bridge:
+        if not run_fsm:
+            raise RuntimeError(
+                "phase_bridge:=true icin run_fsm:=true gerekir "
+                "(faz gecisi FSM ANA_PARKUR_TAMAMLANDI state'iyle tetiklenir)."
+            )
+        if parkur != "ana":
+            raise RuntimeError(
+                "phase_bridge:=true yalnizca parkur:=ana ile anlamlidir "
+                "(ana parkur -> hizlanma ucdan uca prova)."
+            )
+        # Sprint (hizlanma) faz-2 kaynaklari: teleport hedefi + sprint mock +
+        # sprint rota. Hepsi /phase/sprint_active=true sinyalini bekler;
+        # phase_bridge ana parkur bitince (ANA_PARKUR_TAMAMLANDI) teleport
+        # yapip bu sinyali kaldirir ve start_sprint verir.
+        sprint_cfg = PARKUR_CONFIG["hizlanma"]
+        spx, spy, spz, spyaw = sprint_cfg["spawn"]
+        sprint_route = os.path.join(maps_dir, sprint_cfg["route"])
+        sprint_mock_path = os.path.join(
+            ws_root, "src", "ika_perception", "config",
+            "mock_objects_hizlanma_parkur.yaml",
+        )
+
+        bridge = Node(
+            package="ika_bringup", executable="phase_bridge",
+            name="phase_bridge", output="screen",
+            parameters=[{
+                "use_sim_time": True,
+                "sprint_x": float(spx), "sprint_y": float(spy),
+                "sprint_z": float(spz), "sprint_yaw": float(spyaw),
+                "entity_name": "ika_car_v2",
+                "settle_sec": 4.0,
+                "trigger_state": "ANA_PARKUR_TAMAMLANDI",
+            }],
+        )
+
+        sprint_mock_remaps = []
+        if fsm_from_yolo:
+            sprint_mock_remaps = [
+                ("/sign/command", "/mock/_disabled/sign_command"),
+                ("/detections", "/mock/_disabled/detections"),
+                ("/mock/target_detected", "/mock/_disabled/target"),
+            ]
+        sprint_mock = Node(
+            package="ika_perception", executable="mock_perception",
+            name="mock_perception_sprint", output="screen",
+            parameters=[{
+                "objects_yaml": sprint_mock_path,
+                "use_sim_time": True,
+                "activate_topic": "/phase/sprint_active",
+            }],
+            remappings=sprint_mock_remaps,
+        )
+
+        sprint_route_node = Node(
+            package="ika_bringup", executable="nav2_route_follower",
+            name="nav2_route_follower_sprint", output="screen",
+            parameters=[{
+                "route_file": sprint_route,
+                "use_sim_time": True,
+                "activate_topic": "/phase/sprint_active",
+            }],
+        )
+
+        # Bridge + sprint kaynaklarini FSM/mock ile birlikte (15 sn) baslat;
+        # hepsi teleport'a kadar susar (activate-gated). Boylece tek launch.
+        actions.append(TimerAction(
+            period=15.0,
+            actions=[bridge, sprint_mock, sprint_route_node]))
 
     return actions
 
@@ -240,9 +372,32 @@ def generate_launch_description():
     run_fsm    : true ise FSM + mock_perception calisir; arbiter otonomiyi FSM'e
                  baglar (allow_navigation_without_fsm=false). FSM SERIT_TAKIP'e
                  girince Nav2 gecer; tabela/atis/rampa/yaris-sonu FSM'de islenir.
-    run_yolo   : true ise GERCEK yolo_detector sim kamerasinda gozlem kanali
-                 olarak kosar (/detections_yolo, cpu). Dogruluk degil pipeline
-                 entegrasyonu kaniti: 'ros2 topic hz /detections_yolo' + log.
+    run_yolo   : true ise GERCEK yolo_detector sim kamerasinda kosar.
+                 fsm_from_yolo=false -> gozlem kanali (/detections_yolo, cpu),
+                 pipeline entegrasyon kaniti. fsm_from_yolo=true -> /detections
+                 DOGRUDAN FSM'e gider (mock o kanali birakir).
+
+    phase_bridge : true ise UCDAN UCA PROVA: ana parkur otonom kosar, biter
+                 (ANA_PARKUR_TAMAMLANDI), arac TELEPORT ile hizlanma girisine
+                 tasinir ('elle tasima' temsili), sprint mock+rota aktive
+                 olur, start_sprint verilir -> HIZLANMA -> 11_end ->
+                 YARIS_TAMAMLANDI. Yalnizca parkur:=ana + run_fsm:=true ile.
+    fsm_from_yolo: true ise FSM'i GERCEK YOLO'nun /detections'i besler; mock
+                 FSM kanallarini (sign/detections/target) birakir. NOT: sim
+                 dunyasinda etap tabelalari FIZIKSEL OBJE DEGIL — YOLO onlari
+                 goremez, etap ilerlemesi/faz gecisi KOPAR. Pipeline'in
+                 canliligini gormek icindir, otonom parkur kaniti icin degil
+                 (mock YOLO provasi kullan). run_yolo:=true gerektirir.
+
+    == Ucdan uca prova komutlari ==
+      # MOCK YOLO (garantili calisir, faz gecisi + sprint dahil):
+      ros2 launch ika_bringup autonomous_parkur.launch.py \\
+          parkur:=ana run_route:=true run_fsm:=true phase_bridge:=true
+
+      # GERCEK YOLO (FSM'i YOLO besler; yukaridaki sim sinirlamasi gecerli):
+      ros2 launch ika_bringup autonomous_parkur.launch.py \\
+          parkur:=ana run_route:=true run_fsm:=true phase_bridge:=true \\
+          run_yolo:=true fsm_from_yolo:=true
 
     Rota dosyasi yoksa once waypoint_recorder ile kaydet:
       ros2 run ika_bringup waypoint_recorder -p out_file:=<maps>/waypoints_<parkur>.yaml
@@ -254,6 +409,8 @@ def generate_launch_description():
             DeclareLaunchArgument("run_rviz", default_value="true"),
             DeclareLaunchArgument("run_fsm", default_value="false"),
             DeclareLaunchArgument("run_yolo", default_value="false"),
+            DeclareLaunchArgument("phase_bridge", default_value="false"),
+            DeclareLaunchArgument("fsm_from_yolo", default_value="false"),
             OpaqueFunction(function=_setup),
         ]
     )

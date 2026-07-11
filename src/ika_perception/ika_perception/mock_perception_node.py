@@ -101,6 +101,11 @@ class MockPerceptionNode(Node):
         self.declare_parameter("publish_rate", 10.0)
         self.declare_parameter("image_width", 1280)
         self.declare_parameter("image_height", 720)
+        # Faz kapisi (ucdan uca prova): bos ise hemen aktif (normal kosu).
+        # Dolu ise (ornek '/phase/sprint_active') o Bool topic'i true olana
+        # kadar hicbir tetik yayinlanmaz — sprint mock'u arac sprint'e
+        # tasinana (teleport) kadar susar, yanlis konumda tabela tetiklemez.
+        self.declare_parameter("activate_topic", "")
 
         # Objeleri yukle
         yaml_path = self.get_parameter("objects_yaml").value
@@ -130,6 +135,18 @@ class MockPerceptionNode(Node):
 
         # Cooldown: ayni tetikleyici mesaj ucuksek (stage/stop/target)
         self._last_trigger = {}  # obj_index -> timestamp
+
+        # Faz kapisi durumu
+        activate_topic = self.get_parameter("activate_topic").value
+        if activate_topic:
+            self.active = False
+            self.create_subscription(
+                Bool, activate_topic, self._activate_cb, 1)
+            self.get_logger().info(
+                f"Faz kapisi: '{activate_topic}'=true olana kadar mock "
+                "tetikleri BEKLEMEDE.")
+        else:
+            self.active = True
 
         # Subscribers
         self.create_subscription(Odometry, "/odom", self._odom_cb, 10)
@@ -170,6 +187,12 @@ class MockPerceptionNode(Node):
             self.get_logger().error(f"YAML yuklenemedi: {e}")
             return DEFAULT_OBJECTS
 
+    def _activate_cb(self, msg: Bool):
+        if msg.data and not self.active:
+            self.active = True
+            self.get_logger().info(
+                "Faz kapisi ACILDI — sprint mock tetikleri devrede.")
+
     def _odom_cb(self, msg: Odometry):
         self.car_x = msg.pose.pose.position.x
         self.car_y = msg.pose.pose.position.y
@@ -181,6 +204,9 @@ class MockPerceptionNode(Node):
 
     def _tick(self):
         if not self.pose_received:
+            return
+        # Faz kapisi kapaliyken sessiz kal (sprint'e tasinana kadar).
+        if not self.active:
             return
 
         now_sec = self.get_clock().now().nanoseconds / 1e9

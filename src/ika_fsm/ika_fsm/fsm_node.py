@@ -304,6 +304,15 @@ class FSMNode(Node):
         # akis (pitch 15 dereceyi gecince RAMPA_MODU). 'done' ISARETLENMEZ:
         # Nav2 yamacta tekrar cakilirsa itis yeniden tetiklenebilsin.
         self.declare_parameter("dik_assist_exit_pitch_deg", 8.0)
+        # Yanal kapi: arac rota cizgisinden bu kadar UZAKSA itis reddedilir
+        # (koru itis duvara tirmanmakla biter). Rota koridor-3'te tek uzun
+        # segment; erken tetikle arac egime hizali girer, lat kucuk kalir.
+        self.declare_parameter("dik_assist_lat_gate_m", 1.5)
+        # Egiklik kapisi: |pitch| bu esigin ustundeyken gelen etap tabelasi
+        # BEKLETILIR, arac duzlesince uygulanir (su gecisi cikisi/rampada
+        # hiz limiti degisimi momentumu kesmesin). Normal suruste pitch
+        # gurultusu ~1-2 derece; su cukuru/rampa cikisi bariz asar.
+        self.declare_parameter("sign_hold_pitch_deg", 5.0)
 
         self.ramp_pitch_thresh = math.radians(
             self.get_parameter("ramp_pitch_threshold_deg").value
@@ -394,6 +403,10 @@ class FSMNode(Node):
             self.get_parameter("dik_assist_timeout_sec").value)
         self.dik_exit_pitch = math.radians(
             float(self.get_parameter("dik_assist_exit_pitch_deg").value))
+        self.dik_lat_gate = float(
+            self.get_parameter("dik_assist_lat_gate_m").value)
+        self.sign_hold_pitch = math.radians(
+            float(self.get_parameter("sign_hold_pitch_deg").value))
 
         # Durum
         self.startup_checks_enabled = bool(
@@ -468,6 +481,9 @@ class FSMNode(Node):
         # Sprint bitis tabelasi (11_end) HIZLANMA sirasinda goruldu mu —
         # gorulduyse sprint YARIS_TAMAMLANDI ile biter (teyitli bitis).
         self.sprint_end_sign_seen = False
+
+        # Egiklikte bekletilen etap tabelasi (arac duzlesince uygulanir)
+        self.pending_sign = None
 
         # Dik egim itisi durumu (tabela 9 civari rampa)
         self.odom_speed = 0.0              # anlik ileri hiz (stall tespiti)
@@ -644,6 +660,21 @@ class FSMNode(Node):
                     "< 10 (yaris sonu olamaz, sahte tespit?)",
                     throttle_duration_sec=5.0)
                 return
+            # EGIKLIK KAPISI: arac egikken (su cukuru cikisi, rampa) etap
+            # DEGISTIRME — komut bekletilir, arac duzlesince uygulanir
+            # (_apply_pending_sign). Gerekce: etap gecisi hiz limitini
+            # degistirir; su cukurundan cikarken limit dusmesi tirmanma
+            # momentumunu keser. Yalnizca etap ilerlemesi bekletilir; stop
+            # ve yaris-sonu komutlari ANINDA islenir (emniyet).
+            if (val.isdigit()
+                    and abs(self.current_pitch) >= self.sign_hold_pitch):
+                self.pending_sign = data
+                self.get_logger().info(
+                    f"Etap tabelasi BEKLETILDI ({data}, pitch="
+                    f"{math.degrees(self.current_pitch):.1f} deg) — arac "
+                    "duzlesince uygulanacak",
+                    throttle_duration_sec=2.0)
+                return
         self.sign_command = data
         if not self.sign_command.startswith("parkur_sign:"):
             return
@@ -661,6 +692,23 @@ class FSMNode(Node):
             self.speed_limit_pub.publish(Float32(data=float(speed_kmh)))
             self.get_logger().info(
                 f"Etap {stage}: hazirlikli surus hizi {speed_kmh:.1f} km/h")
+
+    def _apply_pending_sign(self):
+        """Egiklikte bekletilen etap tabelasini arac duzlesince uygula.
+
+        _sign_cb'nin egiklik kapisi komutu buraya park eder; 20 Hz dongude
+        pitch esigin altina inince komut ayni giristen yeniden islenir
+        (tum gecerlilik kapilari tekrar calisir).
+        """
+        if (self.pending_sign is None
+                or abs(self.current_pitch) >= self.sign_hold_pitch):
+            return
+        data, self.pending_sign = self.pending_sign, None
+        self.get_logger().info(
+            f"Bekletilen etap tabelasi uygulaniyor (arac duzlesti): {data}")
+        msg = String()
+        msg.data = data
+        self._sign_cb(msg)
 
     def _emergency_cb(self, msg: Bool):
         if msg.data:
@@ -1166,6 +1214,9 @@ class FSMNode(Node):
             self._change_state(State.ACIL_DURDURMA)
             return
 
+        # Egiklikte bekletilen etap tabelasi (su gecisi/rampa cikisi)
+        self._apply_pending_sign()
+
         # State publish
         state_msg = String()
         state_msg.data = self.state.name
@@ -1360,12 +1411,16 @@ class FSMNode(Node):
                 stalled = (self.get_clock().now()
                            - self.dik_stall_since).nanoseconds / 1e9
                 if stalled >= self.dik_stall_sec:
-                    if lat_off is not None and lat_off > 1.5:
+                    if lat_off is not None and lat_off > self.dik_lat_gate:
                         # Rota cizgisinden cok uzak: koru itis burada duvara
                         # tirmanmakla biter. Itme; Nav2 denemeye devam etsin.
+                        pos = self.odom_position
                         self.get_logger().warn(
                             f"DIK EGIM itisi REDDEDILDI: rotadan sapma "
-                            f"{lat_off:.1f} m > 1.5 m — once rotaya donulmeli",
+                            f"{lat_off:.1f} m > {self.dik_lat_gate:.1f} m — "
+                            f"once rotaya donulmeli [arac=({pos[0]:.1f},"
+                            f"{pos[1]:.1f}) yaw={math.degrees(self.odom_yaw):.0f} "
+                            f"sapma_aci={math.degrees(dev) if dev else -1:.0f}]",
                             throttle_duration_sec=5.0)
                     else:
                         self.get_logger().warn(
@@ -1395,11 +1450,18 @@ class FSMNode(Node):
             self._change_state(State.ATIS_MODU)
             return
         if self.obstacle_detected:
-            # Etap mo_stage'de hiz-filtreli Bool GUVENILMEZ (ego-hiz
-            # baglasimi TERS calistirir); kutu tetigi yukarida konumla
-            # verildi. Yalniz-moving Bool'u bu etapta yok say.
+            # Etap mo_stage'de (ve tetik gecikmesine karsi BIR ONCEKI etapta)
+            # hiz-filtreli/konum Bool'una dayanip ENGEL_ALGILAMA'ya GECME:
+            # kayar engel gecis mantigi ancak current_stage==mo_stage iken
+            # devrede; etap mo_stage-1 iken kutu gorunup genel engel mantigi
+            # devralirsa SERIT_TAKIP<->ENGEL_ALGILAMA ping-pong'u ve kutuyla
+            # cakisma olur (gercek YOLO'da etap 6 tetigi kutuyla ayni ana
+            # denk gelebiliyor). Yalniz-moving sinyali bu pencerede yok
+            # sayilir; yolo_obstacle (cone/barrier gibi STATIK) yine gecerli.
+            near_mo_stage = self.current_stage in (
+                self.mo_stage, self.mo_stage - 1)
             ignore_moving_only = (
-                self.current_stage == self.mo_stage
+                near_mo_stage
                 and self.moving_obstacle_detected
                 and not self.yolo_obstacle_detected
             )
