@@ -186,6 +186,52 @@
       </link>
     </model>
 
+    <!-- ═══ Trafik Konileri (kullanici tarafindan yerlestirildi) ═══
+         8 adet koni. Konumlar Gazebo GUI'de elle konumlandirilip
+         /gazebo/get_entity_state ile okunarak kalici yapildi (2026-07-12).
+         z=1.10: parkur surus yuzeyi (parkur z=1, mesh ustu ~1.10)
+         -> koni tabani yuzeye oturur. -->
+    <include>
+      <uri>model://traffic_cone</uri>
+      <name>traffic_cone</name>
+      <pose>18.8395 7.4277 1.10 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://traffic_cone</uri>
+      <name>traffic_cone_2</name>
+      <pose>18.7784 11.5340 1.10 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://traffic_cone</uri>
+      <name>traffic_cone_3</name>
+      <pose>20.7271 10.5934 1.10 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://traffic_cone</uri>
+      <name>traffic_cone_4</name>
+      <pose>20.7225 14.8188 1.10 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://traffic_cone</uri>
+      <name>traffic_cone_5</name>
+      <pose>18.7619 13.7484 1.10 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://traffic_cone</uri>
+      <name>traffic_cone_6</name>
+      <pose>20.7205 12.5681 1.10 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://traffic_cone</uri>
+      <name>traffic_cone_7</name>
+      <pose>20.7351 8.4789 1.10 0 0 0</pose>
+    </include>
+    <include>
+      <uri>model://traffic_cone</uri>
+      <name>traffic_cone_8</name>
+      <pose>18.8374 9.5644 1.10 0 0 0</pose>
+    </include>
+
     <!-- ═══ IKA Car ═══ -->
     <!--
       The IKA car is now spawned from ROS2 (ika_bringup/spawn_ika_car.launch.py)
