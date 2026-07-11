@@ -196,7 +196,15 @@ class FSMNode(Node):
         # yol_yarim + yari_boy'dan uzak olmali. Kenarinda gorunen kutu 'yolda'
         # sayilir -> arac bekler (erken commit + geri donen kutuya carpma fixi).
         self.declare_parameter("mo_box_half_len_m", 0.5)
-        self.declare_parameter("mo_engage_x_m", 6.0)
+        # Kutu bu mesafeden YAKINDA ve onumuzde+yoldaysa ENGEL_ALGILAMA'ya
+        # gir (dur + gozle + gec). 6.0 -> 3.0: DAYANIKLILIK. sign_06 erken
+        # tetiklenirse (koni 5. etabi kayar engelin onunde), arac 6'ya gecmis
+        # ama henuz koni bolgesindeyken kutuyu 6 m oteden gorup konilerin
+        # icinde DURUYORDU. 3.0 ile kutu uzaktayken FSM devralmaz -> Nav2
+        # konilerden normal gecer; arac ancak kutuya 3 m kala durup gecisi
+        # yapar. 3 m yeterli gozlem payi: arac ~1.4 m/s, mo_wait_x=1.0 ->
+        # 3 m'de gorup 1 m'de durur (~1.4 s), kutu (0.2 m/s) ~0.3 m kayar.
+        self.declare_parameter("mo_engage_x_m", 3.0)
         # Bekleme cizgisi: kutuya ~1 m kala DUZ dur, kutuyu LIDAR'la izle.
         self.declare_parameter("mo_wait_x_m", 1.0)
         # ONGORULU GECIS (gozlem stratejisi): yarismada kutunun sag mi sol mu

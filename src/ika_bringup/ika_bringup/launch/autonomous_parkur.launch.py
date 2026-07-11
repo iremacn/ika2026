@@ -260,16 +260,22 @@ def _setup(context, *args, **kwargs):
                     # Etap-bazli ERKEN tetik: override'li etap SIRADAKI etapsa
                     # GORUR GORMEZ tetiklenir (SignSequencer sight-trigger;
                     # gecmeyi beklemez). Kritik etaplar:
-                    #  6 (kayar engel): kutu gorunmeden etap baslasin (FSM'in
-                    #    kayar engel gecis mantigi ancak current_stage==6 iken).
                     #  7: 'gorur gormez baslasin' (kullanici istegi).
                     #  8 (dik egim): egime GIRMEDEN etap baslamali; ge\c
                     #    tetikte Nav2 egimi duvar sanip cakiliyor, dik assist
                     #    devreye giremiyordu.
+                    # 6 (kayar engel) BILEREK YOK: eskiden "6:9.0" ile 9 m'den
+                    #  erken tetikleniyordu; koniler (5. etap) kayar engelin
+                    #  onunde oldugundan 5. etap BITMEDEN 6 baslayip arac
+                    #  konilerin icinde kayar engel bekliyordu. Artik sign_06
+                    #  normal yakinlik (near_dist_m ~3 m) ile tetiklenir ->
+                    #  koni etabi dogal olarak bitmis olur. Erken tetige karsi
+                    #  dayaniklilik FSM tarafinda: mo_engage_x dusuruldu, arac
+                    #  6'ya erken gecse bile kutu YAKINA gelmeden durmaz.
                     # 9 BILEREK YOK: sign_08 ve sign_09 ayni anda gorunuyor;
                     # 9'a erken arm YOLO titremesiyle '7->9 atladi, 8 yutuldu'
                     # regresyonunu uretti. 9-10 normal (yakin) tetikte kalir.
-                    "near_dist_overrides": ["6:9.0", "7:6.0", "8:6.0"],
+                    "near_dist_overrides": ["7:6.0", "8:6.0"],
                 }],
             )
             yolo_actions.append(sign_reader)
