@@ -1,0 +1,42 @@
+<!--
+  IKA 2026 — Spin'siz navigate_to_pose davranis agaci.
+
+  Nav2 varsayilan recovery round-robin'i ilk adimda Spin(1.57 rad = 90 derece)
+  uygular. Dik egim (kopru) dibinde yatay 2D LIDAR rampanin egik yuzunu 'duvar'
+  isaretler -> planner 'no valid path' -> recovery Spin araci ~90 derece
+  DONDURUR ("kafa karismasi"). Bu parkurda (koridor + koni + rampa) plan
+  basarisiz olunca donmek neredeyse her zaman zararli; gercek manevrayi FSM
+  (dik_assist itisi + RAMPA_MODU) yonetir.
+
+  Bu agac Spin ve BackUp'i CIKARIR. Recovery yalniz: costmap temizle + kisa
+  Wait -> tekrar planla. Arac DONMEZ; FSM /cmd_vel/safety ile devralana kadar
+  yerinde bekler.
+-->
+<root main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="6" name="NavigateRecovery">
+      <PipelineSequence name="NavigateWithReplanning">
+        <RateController hz="1.0">
+          <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+            <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
+            <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+          </RecoveryNode>
+        </RateController>
+        <RecoveryNode number_of_retries="1" name="FollowPath">
+          <FollowPath path="{path}" controller_id="FollowPath"/>
+          <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+        </RecoveryNode>
+      </PipelineSequence>
+      <ReactiveFallback name="RecoveryFallback">
+        <GoalUpdated/>
+        <RoundRobin name="RecoveryActions">
+          <Sequence name="ClearingActions">
+            <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+            <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+          </Sequence>
+          <Wait wait_duration="1.0"/>
+        </RoundRobin>
+      </ReactiveFallback>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

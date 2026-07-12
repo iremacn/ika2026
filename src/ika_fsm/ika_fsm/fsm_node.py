@@ -347,11 +347,21 @@ class FSMNode(Node):
         self.declare_parameter("dik_assist_stages", [8, 9])
         self.declare_parameter("dik_assist_stall_speed_mps", 0.15)
         self.declare_parameter("dik_assist_stall_sec", 2.0)
-        # Itis hizi NORMAL seyir (2.0): momentum gereksiz — rampa
-        # tirmanilabilir, ustunu RAMPA_MODU (iki fazli kalkis) yonetir.
-        # Itisin tek isi Nav2'nin 'duvar' korkusunu asip araci rampaya
-        # BINDIRMEK.
-        self.declare_parameter("dik_assist_speed_mps", 2.0)
+        # ERKEN DEVRALMA: rampa dibinde STOP tabelasi DUZ zeminde gorulunce
+        # (pending_ramp_stop) rampa hemen ondedir. LIDAR rampayi 'duvar'
+        # sanip Nav2 planner cakilinca varsayilan recovery araci ~90 derece
+        # DONDURUYORDU (saha/sim: 'kafa karismasi'). Bu sinyal varken normal
+        # 2 sn stall'i bekleme; kisa pencerede devral -> FSM /cmd_vel/safety'yi
+        # Nav2 donmeye baslamadan once ele gecirir (BT'den Spin ayrica
+        # cikarildi; bu, zamanlama bosluguna karsi ikinci kat emniyet).
+        self.declare_parameter("dik_assist_preempt_stall_sec", 0.4)
+        # Itis (= rampaya giris) hizi: rampa hizlariyla uyumlu YUMUSAK deger.
+        # 2.0 iken (normal seyir) erken-devralma itisi araci rampaya cok hizli
+        # sokuyordu (saha/sim gozlemi). Itisin tek isi Nav2'nin 'duvar'
+        # korkusunu asip araci rampaya BINDIRMEK; momentum gereksiz. 1.0 m/s
+        # ramp_descend_max_vel (1.0) / ramp_restart_max_vel (1.2) ile ayni
+        # bantta -> kontrollu giris; ustunu RAMPA_MODU (iki fazli) devralir.
+        self.declare_parameter("dik_assist_speed_mps", 1.0)
         self.declare_parameter("dik_assist_dist_m", 6.0)
         self.declare_parameter("dik_assist_timeout_sec", 6.0)
         # Burun kalkinca itisi BITIR: arac rampaya bindi, pitch-gate zaten
@@ -468,6 +478,8 @@ class FSMNode(Node):
             self.get_parameter("dik_assist_stall_speed_mps").value)
         self.dik_stall_sec = float(
             self.get_parameter("dik_assist_stall_sec").value)
+        self.dik_preempt_stall_sec = float(
+            self.get_parameter("dik_assist_preempt_stall_sec").value)
         self.dik_speed = float(self.get_parameter("dik_assist_speed_mps").value)
         self.dik_dist = float(self.get_parameter("dik_assist_dist_m").value)
         self.dik_timeout = float(
@@ -1515,12 +1527,17 @@ class FSMNode(Node):
                 or (dev is not None and dev > math.radians(50)
                     and abs(self.odom_speed) < 0.6)
             )
+            # Rampa dibinde STOP DUZ zeminde bekletilmisse (pending_ramp_stop)
+            # rampa hemen ondedir: Nav2 donmeye baslamadan devral (kisa
+            # pencere). Aksi halde normal 2 sn stall dogrulamasi.
+            stall_needed = (self.dik_preempt_stall_sec
+                            if self.pending_ramp_stop else self.dik_stall_sec)
             if suspicious:
                 if self.dik_stall_since is None:
                     self.dik_stall_since = self.get_clock().now()
                 stalled = (self.get_clock().now()
                            - self.dik_stall_since).nanoseconds / 1e9
-                if stalled >= self.dik_stall_sec:
+                if stalled >= stall_needed:
                     if lat_off is not None and lat_off > self.dik_lat_gate:
                         # Rota cizgisinden cok uzak: koru itis burada duvara
                         # tirmanmakla biter. Itme; Nav2 denemeye devam etsin.

@@ -1,4 +1,7 @@
 import os
+import tempfile
+
+import yaml
 
 from launch import LaunchDescription
 from launch.actions import (
@@ -11,6 +14,33 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetRemap
 from ament_index_python.packages import get_package_share_directory
+
+
+def _params_with_no_spin_bt(nav2_params):
+    """nav2_params'e Spin'siz navigate_to_pose BT yolunu ekleyip yeni dosya doner.
+
+    bt_navigator BT XML'ini MUTLAK dosya yolu olarak ister (package:// cozmez).
+    BT dosyasi nav2_params.yaml yaninda config/behavior_trees/ altinda tutulur;
+    boylece hem kaynak agacinda hem kurulu share'de ayni goreli yol calisir.
+    BT yoksa (kurulum eksik) sessizce orijinal params'a duser -> Nav2 varsayilan
+    (Spin'li) BT ile yine calisir, launch kirilmaz.
+    """
+    bt_xml = os.path.join(
+        os.path.dirname(nav2_params), "behavior_trees", "nav_to_pose_no_spin.xml"
+    )
+    if not os.path.isfile(bt_xml):
+        return nav2_params
+    with open(nav2_params) as f:
+        cfg = yaml.safe_load(f)
+    bt_params = cfg.setdefault("bt_navigator", {}).setdefault(
+        "ros__parameters", {})
+    bt_params["default_nav_to_pose_bt_xml"] = bt_xml
+    bt_params["default_nav_through_poses_bt_xml"] = bt_xml
+    tmp = tempfile.NamedTemporaryFile(
+        mode="w", suffix=".yaml", prefix="nav2_params_nospin_", delete=False)
+    yaml.safe_dump(cfg, tmp)
+    tmp.close()
+    return tmp.name
 
 
 def generate_launch_description():
@@ -95,12 +125,19 @@ def generate_launch_description():
         use_arbiter = (
             LaunchConfiguration("use_arbiter").perform(context).lower() == "true"
         )
+        # Spin'siz recovery BT'sini enjekte et: dik egim dibinde LIDAR rampayi
+        # duvar sanip planner cakildiginda Nav2 varsayilan recovery'si araci
+        # ~90 derece DONDURUYOR ("kafa karismasi"). nav_to_pose_no_spin.xml
+        # Spin/BackUp'i cikarir (yalniz costmap-temizle + Wait). bt_navigator
+        # dosya yolunu mutlak ister; nav2_params yaninda tutulur ve buradan
+        # gecici bir params dosyasina yazilir (kaynak/kurulu duzenlerde tasinir).
+        params_for_nav = _params_with_no_spin_bt(nav2_params)
         nav_launch = IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(nav2_bringup, "launch", "navigation_launch.py")
             ),
             launch_arguments={
-                "params_file": nav2_params,
+                "params_file": params_for_nav,
                 "use_sim_time": "true",
             }.items(),
         )

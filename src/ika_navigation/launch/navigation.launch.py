@@ -14,6 +14,10 @@ Kullanim:
 """
 
 import os
+import tempfile
+
+import yaml
+
 import launch
 from launch import LaunchDescription
 from launch.actions import (
@@ -28,11 +32,39 @@ from launch_ros.actions import Node, SetRemap
 from ament_index_python.packages import get_package_share_directory
 
 
+def _params_with_no_spin_bt(nav2_params):
+    """nav2_params'e Spin'siz navigate_to_pose BT yolunu ekleyip yeni dosya doner.
+
+    Dik egim dibinde LIDAR rampayi duvar sanip planner cakildiginda Nav2
+    varsayilan recovery'si araci ~90 derece DONDURUR. nav_to_pose_no_spin.xml
+    Spin/BackUp'i cikarir. bt_navigator BT'yi MUTLAK yol ister; dosya
+    nav2_params yaninda config/behavior_trees/ altindadir. Yoksa sessizce
+    orijinale duser (launch kirilmaz).
+    """
+    bt_xml = os.path.join(
+        os.path.dirname(nav2_params), "behavior_trees", "nav_to_pose_no_spin.xml"
+    )
+    if not os.path.isfile(bt_xml):
+        return nav2_params
+    with open(nav2_params) as f:
+        cfg = yaml.safe_load(f)
+    bt_params = cfg.setdefault("bt_navigator", {}).setdefault(
+        "ros__parameters", {})
+    bt_params["default_nav_to_pose_bt_xml"] = bt_xml
+    bt_params["default_nav_through_poses_bt_xml"] = bt_xml
+    tmp = tempfile.NamedTemporaryFile(
+        mode="w", suffix=".yaml", prefix="nav2_params_nospin_", delete=False)
+    yaml.safe_dump(cfg, tmp)
+    tmp.close()
+    return tmp.name
+
+
 def generate_launch_description():
     pkg_nav = get_package_share_directory("ika_navigation")
     pkg_nav2 = get_package_share_directory("nav2_bringup")
 
     nav2_params = os.path.join(pkg_nav, "config", "nav2_params.yaml")
+    nav2_params = _params_with_no_spin_bt(nav2_params)
     slam_params = os.path.join(pkg_nav, "config", "slam_params.yaml")
 
     use_sim_time = LaunchConfiguration("use_sim_time")

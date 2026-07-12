@@ -12,6 +12,8 @@ setup(
         ("share/" + package_name, ["package.xml"]),
         ("share/" + package_name + "/launch", glob("launch/*.py")),
         ("share/" + package_name + "/config", glob("config/*.yaml")),
+        ("share/" + package_name + "/config/behavior_trees",
+         glob("config/behavior_trees/*.xml")),
         ("share/" + package_name + "/maps", glob("maps/*")),
     ],
     install_requires=["setuptools"],
