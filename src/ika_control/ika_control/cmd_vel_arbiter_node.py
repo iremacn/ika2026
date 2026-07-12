@@ -32,7 +32,12 @@ class CmdVelArbiterNode(Node):
         super().__init__("cmd_vel_arbiter")
 
         self.declare_parameter("command_timeout_sec", 0.25)
-        self.declare_parameter("max_linear_speed", 3.0)
+        # 3.0 -> 6.0: HIZLANMA parkuru (sartname §6.11, zaman puanli) FSM
+        # dogrudan /cmd_vel/safety'ye ~5.5 m/s yayinlar; 3.0 clamp sprint
+        # hizini kirpiyordu. Bu clamp yalniz nihai guvenlik tavani; FSM
+        # HIZLANMA DISINDA yuksek hiz yayinlamaz (etap hizlari ~2.5 m/s),
+        # dolayisiyla tavani yukseltmek normal surusu etkilemez.
+        self.declare_parameter("max_linear_speed", 6.0)
         self.declare_parameter("max_angular_speed", 2.0)
         self.declare_parameter("allow_manual_without_fsm", False)
         self.declare_parameter("allow_navigation_without_fsm", False)

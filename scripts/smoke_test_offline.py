@@ -110,8 +110,25 @@ def stub_ros_modules():
         ],
         "nav_msgs.msg": ["Odometry", "Path"],
     }
+
+    # Twist: linear/angular alt-nesneleri olmali (cmd.linear.x = ...).
+    class _Vec3:
+        def __init__(self):
+            self.x = 0.0
+            self.y = 0.0
+            self.z = 0.0
+
+    class _Twist:
+        def __init__(self, **kw):
+            self.linear = _Vec3()
+            self.angular = _Vec3()
+            self.__dict__.update(kw or {})
+
     for mod_name, cls_names in msg_classes.items():
         for cls_name in cls_names:
+            if mod_name == "geometry_msgs.msg" and cls_name == "Twist":
+                setattr(sys.modules[mod_name], cls_name, _Twist)
+                continue
             cls = type(cls_name, (), {
                 "__init__": lambda self, **kw: self.__dict__.update(kw or {}),
                 "data": "",
@@ -495,6 +512,93 @@ def test_fsm():
     check("ANA_PARKUR_TAMAMLANDI'dan start_sprint → HIZLANMA",
           node.state == State.HIZLANMA,
           f"got state={node.state.name}")
+
+    # --- HIZLANMA guvenli (rampali) durus: 11_end aninda DURMAZ, kademeli ---
+    # Gercek artan zaman veren sahte clock (mock now()=0 _state_duration'i
+    # patlatiyordu; burada gercek saniye ilerlemesi lazim).
+    class _FakeInstant:
+        def __init__(self, ns):
+            self.nanoseconds = ns
+
+        def __sub__(self, other):
+            return _FakeInstant(self.nanoseconds - other.nanoseconds)
+
+    class _FakeClock:
+        def __init__(self):
+            self.t = 0.0
+
+        def now(self):
+            return _FakeInstant(int(self.t * 1e9))
+
+    fake_clock = _FakeClock()
+    node.get_clock = lambda: fake_clock
+
+    node.state = State.HIZLANMA
+    node.sprint_start_position = (0.0, 0.0)
+    node.sprint_stop_start = None
+    node.sprint_decel_active = False
+    node.sprint_pass_start_pos = None
+    node.sprint_cmd_v = 5.5            # arac tam hizda
+    node.sprint_end_sign_seen = True   # 11_end goruldu
+    node.state_start_time = fake_clock.now()
+    node.odom_position = (0.0, 5.0)    # mesafe < 33 (bitisi 11_end tetikler)
+    node._handle_hizlanma()
+    # 11_end -> ANI durmaz, ONCE tabelayi gec fazi (decel HENUZ degil)
+    check("11_end -> ANI durmaz, once tabela GECME fazina girer",
+          node.sprint_pass_start_pos is not None
+          and node.sprint_decel_active is False
+          and node.sprint_stop_start is None,
+          f"pass={node.sprint_pass_start_pos} "
+          f"decel={node.sprint_decel_active} stop={node.sprint_stop_start}")
+    # tabelayi gecerken TAM HIZ korunur (yavaslamamali)
+    node._handle_hizlanma()
+    check("tabela gecilirken tam hiz korunur",
+          node.sprint_cmd_v == 5.5 and node.sprint_decel_active is False,
+          f"v={node.sprint_cmd_v} decel={node.sprint_decel_active}")
+    # pass_margin kadar ilerle -> decel fazina gecmeli
+    node.odom_position = (0.0, 5.0 + node.sprint_pass_margin_m + 0.1)
+    node._handle_hizlanma()
+    check("pass_margin gecilince rampali durus baslar",
+          node.sprint_decel_active is True
+          and node.sprint_pass_start_pos is None,
+          f"decel={node.sprint_decel_active} pass={node.sprint_pass_start_pos}")
+    # decel fazinda hiz her dongu AZALMALI
+    v_before = node.sprint_cmd_v
+    node._handle_hizlanma()
+    check("rampali durusta hiz azaliyor",
+          node.sprint_cmd_v < v_before,
+          f"once={v_before} sonra={node.sprint_cmd_v}")
+    # yeterince dongu -> tam durur, fren + bekleme fazi
+    for _ in range(300):
+        node._handle_hizlanma()
+        if node.sprint_stop_start is not None:
+            break
+    check("rampali durus tamamlanir: arac durur (stop_start set)",
+          node.sprint_stop_start is not None and node.sprint_cmd_v == 0.0,
+          f"stop={node.sprint_stop_start} v={node.sprint_cmd_v}")
+    # bekleme suresi dolunca 11_end goruldugu icin YARIS_TAMAMLANDI
+    fake_clock.t += node.sprint_stop_hold_sec + 1.0
+    node._handle_hizlanma()
+    check("durus + bekleme sonrasi (11_end) -> YARIS_TAMAMLANDI",
+          node.state == State.YARIS_TAMAMLANDI,
+          f"got state={node.state.name}")
+
+    # mesafe/timeout bitisi (11_end GORULMEDI): pass fazi ATLANIR, dogrudan
+    # decel. Emniyet freni.
+    node.state = State.HIZLANMA
+    node.sprint_start_position = (0.0, 0.0)
+    node.sprint_stop_start = None
+    node.sprint_decel_active = False
+    node.sprint_pass_start_pos = None
+    node.sprint_cmd_v = 5.5
+    node.sprint_end_sign_seen = False   # 11_end YOK
+    node.state_start_time = fake_clock.now()
+    node.odom_position = (0.0, 33.5)    # mesafe >= 33 -> emniyet bitisi
+    node._handle_hizlanma()
+    check("mesafe bitisi (11_end yok) -> pass ATLANIR, dogrudan decel",
+          node.sprint_decel_active is True
+          and node.sprint_pass_start_pos is None,
+          f"decel={node.sprint_decel_active} pass={node.sprint_pass_start_pos}")
 
     # --- Egiklik kapisi: arac egikken etap tabelasi bekletilir ---
     node.state = State.SERIT_TAKIP

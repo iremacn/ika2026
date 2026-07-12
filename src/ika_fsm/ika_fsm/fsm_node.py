@@ -165,11 +165,30 @@ class FSMNode(Node):
         self.declare_parameter("target_class", "target")
         self.declare_parameter("obstacle_classes", ["cone", "barrier", "slider"])
         self.declare_parameter("startup_checks_enabled", True)
-        self.declare_parameter("sprint_distance_m", 30.0)
-        self.declare_parameter("sprint_max_speed_mps", 3.0)
-        self.declare_parameter("sprint_acceleration_mps2", 1.5)
+        # HIZLANMA (sartname §6.11) zaman puanli: en yuksek puan icin
+        # 11->11_end arasi (parkur olcumu ~30.85 m) EN HIZLI gecilir.
+        # Geometri: 11_end'den parkur sonuna ~9.77 m durma alani var.
+        # v_max=5.5 + decel=2.5 -> durma ~6 m, parkur sonuna ~3.7 m guvenlik
+        # payi (11_end'i net gecer, disari CIKMAZ). Bkz. arbiter clamp 6.0.
+        # 30.0 -> 33.0: gercek 11->11_end mesafesi ~30.85 m. Mesafe fren'i
+        # EMNIYET (11_end kacirilirsa); normal bitis 11_end tabelasidir.
+        # Bu yuzden esik gercek mesafenin biraz USTUNDE -> once tabela tetikler,
+        # ancak 11_end hic gorulmezse ~33 m'de guvenle durur.
+        self.declare_parameter("sprint_distance_m", 33.0)
+        self.declare_parameter("sprint_max_speed_mps", 5.5)
+        # Hizli cikis: 5.5 m/s'ye ~2.2 s'de ulasir (0-5.5 arasi ~6.7 m yol).
+        self.declare_parameter("sprint_acceleration_mps2", 2.5)
         self.declare_parameter("sprint_timeout_sec", 20.0)
         self.declare_parameter("sprint_stop_hold_sec", 2.0)
+        # 11_END'I GECME GARANTISI: bitis tetiklenince HEMEN yavaslamaz;
+        # tabelayi net gecmek icin bu mesafeyi tam hizda gider, SONRA decel'e
+        # gecer. Arac boylece 11_end hizasini kesin gecmis olur.
+        self.declare_parameter("sprint_pass_margin_m", 2.0)
+        # GUVENLI DURUS: gec-marj sonrasi hizi bu ivmeyle rampali dusur
+        # (kademeli fren, fren cozulu kalir -> tekerlek serbest yavaslar).
+        # 2.5 m/s^2: 5.5 m/s'den ~2.2 s / ~6.05 m'de durur. |v|<esik -> fren.
+        self.declare_parameter("sprint_decel_mps2", 2.5)
+        self.declare_parameter("sprint_stop_speed_eps_mps", 0.15)
         # P1-8: atis kamerasi olurse shooting node COMPLETED yayinlamaz;
         # FSM ATIS_MODU'da sonsuz kalmasin (3 deneme x 8s + marj).
         self.declare_parameter("atis_timeout_sec", 30.0)
@@ -349,6 +368,12 @@ class FSMNode(Node):
             self.get_parameter("atis_timeout_sec").value)
         self.sprint_stop_hold_sec = float(
             self.get_parameter("sprint_stop_hold_sec").value)
+        self.sprint_decel_mps2 = float(
+            self.get_parameter("sprint_decel_mps2").value)
+        self.sprint_stop_speed_eps = float(
+            self.get_parameter("sprint_stop_speed_eps_mps").value)
+        self.sprint_pass_margin_m = float(
+            self.get_parameter("sprint_pass_margin_m").value)
         self.mo_stage = int(self.get_parameter("moving_obstacle_stage").value)
         self.mo_road_half = float(
             self.get_parameter("mo_road_half_width_m").value)
@@ -464,6 +489,14 @@ class FSMNode(Node):
         self.odom_wz = 0.0
         self.sprint_start_position = None
         self.sprint_stop_start = None
+        # Guvenli durus fazi: 11_end/mesafe bitisinde hiz rampali dusurulur.
+        # sprint_decel_active True iken her dongude hiz azaltilir; sprint_cmd_v
+        # son yayinlanan hizdir (rampa buradan devam eder).
+        self.sprint_decel_active = False
+        self.sprint_cmd_v = 0.0
+        # 11_end GECME fazi: bitis tetiklenince once bu konumdan pass_margin
+        # kadar TAM HIZDA gidilir (tabelayi net gec), sonra decel baslar.
+        self.sprint_pass_start_pos = None
 
         # Kayar engel gecis durumu (etap mo_stage)
         self.mo_box_pos = None             # kutunun son konumu (x,y base_link)
@@ -1189,6 +1222,9 @@ class FSMNode(Node):
             self.sprint_start_position = self.odom_position
             self.sprint_stop_start = None
             self.sprint_end_sign_seen = False
+            self.sprint_decel_active = False
+            self.sprint_cmd_v = 0.0
+            self.sprint_pass_start_pos = None
 
     def _state_duration(self) -> float:
         """Mevcut state'te gecen sure (saniye)."""
@@ -2047,7 +2083,16 @@ class FSMNode(Node):
             self.get_logger().info("ATIS sekansi baslatildi")
 
     def _handle_hizlanma(self):
-        """30 m boyunca sifirdan ivmelen, sonra frenli guvenli durus."""
+        """En yuksek hizda ivmelen; 11_end'i GEC, sonra RAMPALI guvenli durus.
+
+        Fazlar:
+          1  ivmelen (sprint_max_speed'e cik).
+          1.5 11_end goruldu -> tabelayi NET gecmek icin pass_margin kadar
+             TAM HIZDA git (arac 11_end hizasini kesin gecsin).
+          2  decel: hizi rampali sifira dusur (fren cozulu, tekerlek serbest).
+          3  dur + fren + bekleme -> YARIS_TAMAMLANDI (11_end) / IDLE (mesafe).
+        Ani v=0 + fren YOK: guvenli, savurmayan durus.
+        """
         if self.odom_position is None:
             self._stop_vehicle()
             self._set_brake(True)
@@ -2057,6 +2102,7 @@ class FSMNode(Node):
             self.state_start_time = self.get_clock().now()
             self._set_brake(False)
 
+        # --- FAZ 3: durdu, bekle, sonra terminal/idle ---
         if self.sprint_stop_start is not None:
             self._stop_vehicle()
             self._set_brake(True)
@@ -2072,28 +2118,81 @@ class FSMNode(Node):
                     self._change_state(State.BEKLEME_IDLE)
             return
 
+        # --- FAZ 1.5: 11_END'I GEC — tabelayi net gecmek icin pass_margin
+        # kadar TAM HIZDA git, sonra decel'e gec. (Sadece 11_end tetigi;
+        # mesafe/timeout bitisinde bu faz atlanir, dogrudan decel.)
+        if self.sprint_pass_start_pos is not None:
+            passed = math.hypot(
+                self.odom_position[0] - self.sprint_pass_start_pos[0],
+                self.odom_position[1] - self.sprint_pass_start_pos[1])
+            if passed >= self.sprint_pass_margin_m:
+                self.sprint_pass_start_pos = None
+                self.sprint_decel_active = True
+                self.get_logger().info(
+                    f"11_end gecildi ({passed:.2f} m) — guvenli (rampali) "
+                    f"durus basliyor (v={self.sprint_cmd_v:.2f} m/s, "
+                    f"decel={self.sprint_decel_mps2:.1f} m/s^2)")
+            else:
+                # Tabelayi gecerken TAM HIZ koru (ivme zaten tavanda).
+                cmd = Twist()
+                cmd.linear.x = self.sprint_cmd_v
+                cmd.angular.z = 0.0
+                self.cmd_pub.publish(cmd)
+                return
+
+        # --- FAZ 2: guvenli (rampali) durus — hiz kademeli sifira iner ---
+        if self.sprint_decel_active:
+            # Fren COZULU kalsin ki tekerlek serbestce yavaslasin (NC fren
+            # ani kilitlerdi = ani durus). dt sabit: FSM loop 20 Hz (0.05 s).
+            self.sprint_cmd_v = max(
+                0.0, self.sprint_cmd_v - self.sprint_decel_mps2 * 0.05)
+            if self.sprint_cmd_v <= self.sprint_stop_speed_eps:
+                # Yeterince yavasladi: tam dur + fren + bekleme fazina gec.
+                self.sprint_cmd_v = 0.0
+                self._stop_vehicle()
+                self._set_brake(True)
+                self.sprint_stop_start = self.get_clock().now()
+                self.get_logger().info("HIZLANMA guvenli durus tamam: "
+                                       "arac durdu, fren aktif")
+                return
+            cmd = Twist()
+            cmd.linear.x = self.sprint_cmd_v
+            cmd.angular.z = 0.0
+            self.cmd_pub.publish(cmd)
+            return
+
+        # --- FAZ 1: ivmelen; bitis kosulunda RAMPALI DURUSA gec ---
         distance = math.hypot(
             self.odom_position[0] - self.sprint_start_position[0],
             self.odom_position[1] - self.sprint_start_position[1],
         )
-        if (distance >= self.sprint_distance_m
-                or self._state_duration() >= self.sprint_timeout_sec
-                or self.sprint_end_sign_seen):
-            self._stop_vehicle()
-            self._set_brake(True)
-            self.sprint_stop_start = self.get_clock().now()
-            reason = ("11_end tabelasi" if self.sprint_end_sign_seen
-                      else "mesafe/sure")
+        if self.sprint_end_sign_seen:
+            # 11_end goruldu: ANI durma YOK. Once tabelayi NET gec (FAZ 1.5:
+            # pass_margin kadar tam hizda), sonra rampali durus. Boylece
+            # arac 11_end hizasini kesin gecmis olur (kullanici istegi).
+            self.sprint_pass_start_pos = self.odom_position
             self.get_logger().info(
-                f"HIZLANMA bitti ({reason}): mesafe={distance:.2f} m; "
-                "fren aktif")
+                f"HIZLANMA bitti (11_end tabelasi): mesafe={distance:.2f} m; "
+                f"tabela GECILIYOR ({self.sprint_pass_margin_m:.1f} m tam "
+                f"hiz), sonra guvenli durus")
+            return
+        if (distance >= self.sprint_distance_m
+                or self._state_duration() >= self.sprint_timeout_sec):
+            # 11_end GORULMEDI (mesafe/timeout emniyet bitisi): gecilecek
+            # tabela yok, dogrudan rampali durusa gec.
+            self.sprint_decel_active = True
+            self.get_logger().info(
+                f"HIZLANMA bitti (mesafe/sure): mesafe={distance:.2f} m; "
+                f"guvenli (rampali) durus basliyor (v={self.sprint_cmd_v:.2f} "
+                f"m/s, decel={self.sprint_decel_mps2:.1f} m/s^2)")
             return
 
-        cmd = Twist()
-        cmd.linear.x = min(
+        self.sprint_cmd_v = min(
             self.sprint_max_speed_mps,
             self.sprint_acceleration_mps2 * self._state_duration(),
         )
+        cmd = Twist()
+        cmd.linear.x = self.sprint_cmd_v
         cmd.angular.z = 0.0
         self.cmd_pub.publish(cmd)
 
