@@ -365,4 +365,23 @@
     </plugin>
   </gazebo>
 
+  <!-- ============ Tekerlek freni (NC fren simulasyonu) ============
+       /brake=true iken 4 tekerlek joint'ini kilitler -> %45 dik egimde arac
+       durunca yercekimi kaydiramaz (gercek NC freninin sim karsiligi).
+       default_engaged=true: Teensy boot'ta fren AKTIF (fail-safe); FSM
+       hareket ederken /brake=false ile cozer. -->
+  <gazebo>
+    <plugin name="wheel_brake" filename="libwheel_brake_plugin.so">
+      <ros>
+        <namespace>/</namespace>
+      </ros>
+      <brake_topic>/brake/command</brake_topic>
+      <default_engaged>true</default_engaged>
+      <joint>wheel_fl_joint</joint>
+      <joint>wheel_fr_joint</joint>
+      <joint>wheel_rl_joint</joint>
+      <joint>wheel_rr_joint</joint>
+    </plugin>
+  </gazebo>
+
 </robot>

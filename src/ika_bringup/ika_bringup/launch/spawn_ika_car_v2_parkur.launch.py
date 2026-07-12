@@ -35,9 +35,11 @@ def generate_launch_description():
     this_dir = os.path.dirname(os.path.realpath(__file__))
     ws_root = os.path.abspath(os.path.join(this_dir, "..", "..", "..", ".."))
     gazebo_models_dir = os.path.join(ws_root, "simulation", "gazebo", "models")
-    # Hareketli engel plugin'i (libsliding_obstacle_plugin.so) buraya kurulur
+    # Hareketli engel (libsliding_obstacle_plugin.so) + tekerlek freni
+    # (libwheel_brake_plugin.so) plugin'leri buraya kurulur.
     gazebo_plugin_dirs = [
         os.path.join(ws_root, "install", "sliding_obstacle", "lib"),
+        os.path.join(ws_root, "install", "wheel_brake", "lib"),
         os.path.join(ws_root, "install", "lib"),
     ]
 

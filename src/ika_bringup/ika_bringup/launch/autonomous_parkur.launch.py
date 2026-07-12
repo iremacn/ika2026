@@ -249,6 +249,11 @@ def _setup(context, *args, **kwargs):
             # sign_reader yapar (SignSequencer: sira onceligi + mesafe kapisi
             # + gec-tetik). Mock zincirinde bu isi mock_perception yapiyordu;
             # gercek YOLO zincirinde yolo_detector + sign_reader ikilisi yapar.
+            # Baslangic etabi: dik test koridor-3'ten (sign_07 sonrasi)
+            # spawn olur -> sign_reader 7'den baslamali, yoksa sign_08'i
+            # "siram degil" diye reddeder (son_etap=0 bug'i). Diger parkurlar
+            # bastan (0) baslar.
+            sign_start_stage = 7 if parkur == "dik" else 0
             sign_reader = Node(
                 package="ika_perception", executable="sign_reader",
                 name="sign_reader", output="screen",
@@ -257,6 +262,7 @@ def _setup(context, *args, **kwargs):
                     "detections_topic": "/detections",
                     "camera_info_topic": "/camera/front/camera_info",
                     "image_width": 640,
+                    "start_stage": sign_start_stage,
                     # Etap-bazli ERKEN tetik: override'li etap SIRADAKI etapsa
                     # GORUR GORMEZ tetiklenir (SignSequencer sight-trigger;
                     # gecmeyi beklemez). Kritik etaplar:

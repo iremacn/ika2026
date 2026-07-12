@@ -43,11 +43,16 @@ def generate_launch_description():
         ),
     )
 
+    # wheel_brake plugin'i (libwheel_brake_plugin.so) install/wheel_brake/lib'e
+    # kurulur -> onu da GAZEBO_PLUGIN_PATH'e ekle (rampada fren = kayma onleme).
+    wheel_brake_plugin_dir = os.path.join(
+        ws_root, "install", "wheel_brake", "lib")
     gazebo_plugin_path = SetEnvironmentVariable(
         name="GAZEBO_PLUGIN_PATH",
         value=":".join(
             [
                 gazebo_plugin_dir,
+                wheel_brake_plugin_dir,
                 os.environ.get("GAZEBO_PLUGIN_PATH", ""),
             ]
         ),

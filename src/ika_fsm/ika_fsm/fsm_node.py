@@ -158,6 +158,34 @@ class FSMNode(Node):
         # Nav2 merkezli global yolu takip edip araci ORTALAYARAK tepeye surer
         # (roll-heuristik yerine guvenilir yol-takibi -> capraz cikma cozulur).
         self.declare_parameter("ramp_kick_duration_sec", 0.8)
+        # --- Dik egim (sartname §6.10): kopru = cikis rampasi + duz tepe +
+        # inis rampasi. Durus stop TABELASINDA (zaman degil). Yukari/asagi
+        # anti-kayma FIZIGI farkli: yukari=geri kayma (nazik itis), asagi=
+        # kacus (hiz siniri). Pitch ISARETI yon belirler. ---
+        # Inis rampasinda kacisi (yercekimi ileri ceker) onleyen tavan hiz.
+        # Nav2 asagi rampada hizlanmaya calisirsa FSM bu tavana kirpar.
+        self.declare_parameter("ramp_descend_max_vel_mps", 1.0)
+        # Atis pitch kapisi: ATIS_MODU'na sadece IMU DUZ iken girilir (egik
+        # aracta nisan bozulur). |pitch| bu esikten kucukse "duz" sayilir.
+        self.declare_parameter("shoot_flat_pitch_deg", 7.5)
+        # ATIS MERKEZINE ILERLE: arac rampa tepesine cikinca (IMU duzlesince)
+        # HEMEN atis yaparsa GERIDE (duzluk kenarinda) kalir. Once duzlukte
+        # bu mesafe kadar ilerleyip MERKEZE gelsin, sonra atis. Ayni zamanda
+        # "duzlestiginden emin ol": bu mesafe boyunca pitch DUZ kalmali (bir
+        # anlik gurultu tetiklemesin). Kisa duzluk (~1.4m) icin ~0.6m ~merkez.
+        self.declare_parameter("shoot_center_dist_m", 0.6)
+        # RAMPA ORTASINA ILERLE: stop tetiklendiginde arac RAMPA GIRISINDE
+        # (on teker rampada, arka duz) durmasin — rampanin ORTASINA kadar
+        # tirman/in, ORADA dur. Rampa girisinden bu mesafe gidilene kadar
+        # sign/pending stop ERTELENIR. Saha ayari: 0 -> dipte durur (on rampa,
+        # arka duz); 1.5 -> tepeye tasip durur (on duz, arka rampa). 0.75 =
+        # ikisinin ortasi (rampa gercek ortasi). Rampa boyuna gore ince ayar.
+        self.declare_parameter("ramp_stop_climb_dist_m", 0.75)
+        # EMNIYET FALLBACK: rampadayken stop tabelasi GORULMEZSE (YOLO miss/
+        # occlusion) arac durmadan gecmesin. Rampaya girisden bu mesafe
+        # gidildigi halde hala stop gelmediyse EMNIYET durusu yap (>=2 sn).
+        # climb_dist'ten BUYUK olmali (once ortada dur, olmazsa emniyet).
+        self.declare_parameter("ramp_safety_stop_dist_m", 4.0)
         self.declare_parameter("shoot_max_attempts", 3)
         self.declare_parameter("startup_check_timeout_sec", 10.0)
         self.declare_parameter("detections_topic", "/detections")
@@ -351,6 +379,16 @@ class FSMNode(Node):
             self.get_parameter("ramp_restart_max_vel_mps").value)
         self.ramp_kick_duration = float(
             self.get_parameter("ramp_kick_duration_sec").value)
+        self.ramp_descend_max_vel = float(
+            self.get_parameter("ramp_descend_max_vel_mps").value)
+        self.shoot_flat_pitch = math.radians(
+            float(self.get_parameter("shoot_flat_pitch_deg").value))
+        self.shoot_center_dist = float(
+            self.get_parameter("shoot_center_dist_m").value)
+        self.ramp_stop_climb_dist = float(
+            self.get_parameter("ramp_stop_climb_dist_m").value)
+        self.ramp_safety_stop_dist = float(
+            self.get_parameter("ramp_safety_stop_dist_m").value)
         self.shoot_max_attempts = self.get_parameter("shoot_max_attempts").value
         self.detection_conf_thresh = self.get_parameter(
             "detection_confidence_threshold").value
@@ -468,6 +506,10 @@ class FSMNode(Node):
         self.moving_obstacle_detected = False
         self.target_detected = False
         self.target_sequence_completed = False
+        # Atis merkezine ilerleme: arac duzlestigi (IMU duz + target) ANDAKI
+        # konum. Buradan shoot_center_dist ilerleyince ATIS_MODU. None =
+        # henuz duzlesme baslamadi/pitch tekrar bozuldu (yeniden say).
+        self.shoot_flat_start_pos = None
         self.sensors_ok = False
         self.autonomy_enabled = True
         # /motor_feedback recency (audit P1.6): bir kez gorulup unutulmasin
@@ -483,6 +525,17 @@ class FSMNode(Node):
         self.ramp_stop_start = None
         self.ramp_stop_completed = False
         self.ramp_restart_start = None   # nazik kalkis rampasi baslangici
+        # Rampa yonu: +1 yukari (pitch+), -1 asagi (pitch-). Girisde pitch
+        # isaretinden belirlenir; kalkis/surus anti-kayma bunu kullanir.
+        self.ramp_dir = 0
+        self.ramp_entry_pos = None       # rampaya giris konumu (fallback mesafe)
+        self.ramp_stop_reason = None     # "tabela" | "emniyet" (log/tani)
+        # BEKLEYEN RAMPA STOP: stop tabelasi rampanin UZERINDE ama arac onu
+        # rampaya girmeden (duz zeminde) gorup durursa YANLIS yerde durur
+        # (saha gozlemi: rampa oncesi duruyor, rampada durmuyordu). Tum stop'lar
+        # dik egim rampasindadir -> duz zeminde gorulen stop BEKLETILIR, arac
+        # rampaya girip egilince (RAMPA_MODU) uygulanir.
+        self.pending_ramp_stop = False
         self.current_stage = 0
         self.odom_position = None
         self.odom_yaw = None
@@ -1211,12 +1264,25 @@ class FSMNode(Node):
             self.ramp_stop_start = None
             self.ramp_stop_completed = False
             self.ramp_restart_start = None
+            self.ramp_stop_reason = None
+            # Rampaya girince atis merkez-ilerleme sayaci anlamsiz: sifirla
+            # (arac egildi -> duzlukte degil; tepeye cikinca yeniden sayilir).
+            self.shoot_flat_start_pos = None
+            # Rampa yonu pitch ISARETINDEN: + yukari, - asagi. Kalkis/surus
+            # anti-kaymasi (yukari=geri kayma, asagi=kacus) bunu kullanir.
+            self.ramp_dir = 1 if self.current_pitch >= 0 else -1
+            self.ramp_entry_pos = self.odom_position   # fallback mesafe icin
+            self.get_logger().info(
+                f"RAMPA_MODU: {'YUKARI cikis' if self.ramp_dir > 0 else 'ASAGI inis'} "
+                f"(pitch={math.degrees(self.current_pitch):.1f} deg) — stop "
+                "tabelasi beklenecek")
         elif new_state == State.ATIS_MODU:
             self.shoot_count = 0
             # Bayat COMPLETED bayragi temizlenmeli: shooting/mock node status'u
             # birden fazla yayinlarsa onceki atistan kalan bayrak yeni atisi
             # tetiklemeden aninda "tamamlandi" saydirabilirdi.
             self.shoot_completed = False
+            self.shoot_flat_start_pos = None   # merkeze-ilerleme sayaci sifir
             self._stop_vehicle()  # atis sirasinda arac sabit (sartname §6.4)
         elif new_state == State.HIZLANMA:
             self.sprint_start_position = self.odom_position
@@ -1481,35 +1547,81 @@ class FSMNode(Node):
             else:
                 self.dik_stall_since = None
 
-        # Rampa tespiti
+        # STOP tabelasi: TUM stop'lar dik egim rampasindadir (§6.10). Arac
+        # stop'u rampaya girmeden (duz) gorup DURURSA yanlis yerde durur
+        # (rampa oncesi). Bu yuzden duz zeminde gorulen stop BEKLETILIR
+        # (pending_ramp_stop); RAMPA_MODU'ya girince orada tuketilip
+        # rampada durulur. Rampadayken gelen stop dogrudan RAMPA_MODU'ya.
+        if self.sign_command.split(":")[0] == "stop":
+            if abs(self.current_pitch) > self.ramp_pitch_thresh:
+                # Zaten rampada: RAMPA_MODU devralsin, stop'u orada tuketsin.
+                self._change_state(State.RAMPA_MODU)
+                return
+            # Duz zemin: stop'u beklet, DURMA. Rampaya girince uygulanacak.
+            self.pending_ramp_stop = True
+            self.sign_command = ""
+            self.get_logger().info(
+                "STOP tabelasi duz zeminde goruldu — BEKLETILDI, arac "
+                "rampaya girip egilince rampada durulacak (§6.10)",
+                throttle_duration_sec=3.0)
+            # dusme yok; asagida rampa tespiti / normal akis surer
+
+        # Rampa tespiti: rampadayken (pitch esik ustu) RAMPA_MODU devralir.
+        # Bekleyen stop varsa RAMPA_MODU onu tuketir (sartname §6.10: durus
+        # stop TABELASINDA / rampada).
         if abs(self.current_pitch) > self.ramp_pitch_thresh:
             self._change_state(State.RAMPA_MODU)
             return
 
-        # Tabela tespiti
+        # Tabela tespiti (duz zeminde etap tabelasi vb.; stop yukarida islendi).
         if self.sign_command:
             self._change_state(State.TABELA_OKUMA)
             return
+        # ATIS: (1) pitch kapisi — arac DUZ (|pitch|<esik) degilse atisa GIRME
+        # (egik aracta nisan bozulur; rampa devam ediyorsa beklenir).
+        # (2) MERKEZE ILERLE — duzluge cikinca HEMEN atma; duzlestigi noktadan
+        # shoot_center_dist ilerleyip MERKEZE gel, sonra at (saha: arac geride
+        # kaliyordu). (3) DUZ KALMA teyidi — bu mesafe boyunca pitch duz
+        # kalmali; bir anlik gurultu (duzlesti sonra bozuldu) sayaci sifirlar.
         if self.target_detected and not self.target_sequence_completed:
-            self._change_state(State.ATIS_MODU)
-            return
+            if abs(self.current_pitch) < self.shoot_flat_pitch:
+                # Duz: merkeze ilerleme sayacini baslat/surdur.
+                if self.shoot_flat_start_pos is None:
+                    self.shoot_flat_start_pos = self.odom_position
+                traveled = 0.0
+                if (self.shoot_flat_start_pos is not None
+                        and self.odom_position is not None):
+                    traveled = math.hypot(
+                        self.odom_position[0] - self.shoot_flat_start_pos[0],
+                        self.odom_position[1] - self.shoot_flat_start_pos[1])
+                if traveled >= self.shoot_center_dist:
+                    self.get_logger().info(
+                        f"Atis merkezine varildi (duzlukte {traveled:.2f} m, "
+                        f"pitch={math.degrees(self.current_pitch):.1f} deg) — "
+                        "ATIS_MODU")
+                    self._change_state(State.ATIS_MODU)
+                    return
+                # Henuz merkeze varmadi: Nav2 ile ilerlemeye devam (dusme yok).
+            else:
+                # Pitch bozuldu (hala rampada / gurultu): sayaci sifirla,
+                # arac gercekten duzlesip merkeze gelene kadar atis yok.
+                self.shoot_flat_start_pos = None
         if self.obstacle_detected:
-            # Etap mo_stage'de (ve tetik gecikmesine karsi BIR ONCEKI etapta)
-            # hiz-filtreli/konum Bool'una dayanip ENGEL_ALGILAMA'ya GECME:
-            # kayar engel gecis mantigi ancak current_stage==mo_stage iken
-            # devrede; etap mo_stage-1 iken kutu gorunup genel engel mantigi
-            # devralirsa SERIT_TAKIP<->ENGEL_ALGILAMA ping-pong'u ve kutuyla
-            # cakisma olur (gercek YOLO'da etap 6 tetigi kutuyla ayni ana
-            # denk gelebiliyor). Yalniz-moving sinyali bu pencerede yok
-            # sayilir; yolo_obstacle (cone/barrier gibi STATIK) yine gecerli.
+            # KAYAR ENGEL (LIDAR kutu tracker) YALNIZ etap mo_stage'de gercektir
+            # (§6.8 kayar engel tek o koridorda). Diger etaplarda tracker'in
+            # "kutu" sinyali YANILSAMADIR (dik egim duzlugundeki mesh parcasi /
+            # duvar kirigi 0.8-1.2m bandinda -> sahte kutu -> ENGEL_ALGILAMA ->
+            # atistan ONCE fazladan durma, saha gozlemi). Bu yuzden:
+            #   - moving_obstacle YALNIZ mo_stage (ve tetik gecikmesine karsi
+            #     mo_stage-1) civarinda engel sayilir; disinda YOK SAYILIR.
+            #   - yolo_obstacle (cone/barrier gibi STATIK) HER etapta gecerli.
             near_mo_stage = self.current_stage in (
                 self.mo_stage, self.mo_stage - 1)
-            ignore_moving_only = (
-                near_mo_stage
-                and self.moving_obstacle_detected
-                and not self.yolo_obstacle_detected
-            )
-            if not ignore_moving_only:
+            # Bu dongude gecerli engel: statik YOLO her zaman; moving ancak
+            # kayar engel penceresinde.
+            valid_obstacle = self.yolo_obstacle_detected or (
+                self.moving_obstacle_detected and near_mo_stage)
+            if valid_obstacle:
                 self._change_state(State.ENGEL_ALGILAMA)
                 return
 
@@ -1986,59 +2098,101 @@ class FSMNode(Node):
             self._change_state(State.SERIT_TAKIP)
 
     def _handle_rampa(self):
+        """Dik egim (kopru, %45): cikis rampasi / duz tepe / inis rampasi.
+
+        Sartname §6.10: rampa uzerindeki 'stop' tabelalarinda TAM DUR, en az
+        2 sn bekle, sonra devam (yapmayan puan alamaz). Durus stop TABELASINDA
+        (zaman-tabanli DEGIL). Yon pitch isaretinden:
+          YUKARI (ramp_dir>0): risk geri kayma -> nazik ileri kick + Nav2.
+          ASAGI  (ramp_dir<0): risk kacus -> hiz-SINIRLI surus (yercekimi
+                               ileri ceker; Nav2 hizlanirsa FSM tavana kirpar).
+        EMNIYET FALLBACK: stop tabelasi hic gelmezse (YOLO miss), rampaya
+        girisden ramp_safety_stop_dist gidilince EMNIYET durusu yapilir.
+        Fazlar: SUR -> (stop tabelasi|fallback) DUR -> >=2 sn -> KALK -> SUR...
         """
-        Rampa modu: %45 egim + DUR-KALK.
-        1. Yuksek tork ile tirman
-        2. Rampa ortasinda DUR (fren)
-        3. 2 saniye bekle
-        4. Fren birak + devam
-        5. Egim normallesince serit takibe don
-        """
+        # Egim normallesti -> serit takibe don (tepe veya rampa dibi).
         if abs(self.current_pitch) < self.ramp_pitch_thresh * 0.5:
-            # Egim normallesdi, serit takibe don
             self._set_brake(False)
             self._change_state(State.SERIT_TAKIP)
             return
 
-        # DUR-KALK sekansı
-        if (not self.ramp_stop_completed and not self.ramp_stopped
-                and self._state_duration() > 2.0):
-            # Rampa ortasinda dur
+        # --- FAZ: DURUYOR, 2 sn bekle, sonra kalkis ---
+        if self.ramp_stopped and self.ramp_stop_start:
+            # Bekleme boyunca override taze tut (arbiter Nav2'ye kaymasin).
             self._stop_vehicle()
             self._set_brake(True)
-            self.ramp_stopped = True
-            self.ramp_stop_start = self.get_clock().now()
-            self.get_logger().info("RAMPA: DUR (fren aktif)")
-
-        elif self.ramp_stopped and self.ramp_stop_start:
-            # Bekleme boyunca override'i taze tut; arbiter eski komutu
-            # zaman asiminda Nav2 ile degistirmesin.
-            self._stop_vehicle()
-            wait_time = (self.get_clock().now() - self.ramp_stop_start).nanoseconds / 1e9
+            wait_time = (self.get_clock().now()
+                         - self.ramp_stop_start).nanoseconds / 1e9
             if wait_time >= self.ramp_stop_duration:
-                # Bekleme bitti, NAZIK KALKIS fazina gec
                 self._set_brake(False)
-                self.get_logger().info("RAMPA: KALK (nazik ileri rampa)")
+                self.get_logger().info(
+                    f"RAMPA: 2 sn bekleme tamam ({self.ramp_stop_reason}) — "
+                    f"{'nazik ileri kalkis' if self.ramp_dir > 0 else 'hiz-sinirli inis'}")
                 self.ramp_stopped = False
                 self.ramp_stop_start = None
                 self.ramp_stop_completed = True
                 self.ramp_restart_start = self.get_clock().now()
+            return
 
-        elif self.ramp_stop_completed:
-            # KALKIS: iki faz.
-            #  Faz 1 (kisa kick, ~0.8sn): FSM DUZ ileri hizi yumusak rampalar
-            #    (/cmd_vel/safety, arbiter'da onceliklidir) -> geri kaymayi ve
-            #    patinaji onler, araci hareket ettirir.
-            #  Faz 2 (kick sonrasi): FSM YAYIN YAPMAZ -> arbiter navigation'a
-            #    duser -> Nav2 merkezli global yolu takip edip araci ORTALAYARAK
-            #    tepeye surer. Nav2 yol-takibi (PathAlign yuksek) capraz kalkisi
-            #    duzeltir; roll-heuristik yerine guvenilir yontem.
-            # Tepeye varinca (pitch normal) ustteki if SERIT_TAKIP'e gecirir.
+        # --- FAZ: DUR TETIGI — stop tabelasi / BEKLEYEN stop / emniyet fallback ---
+        if not self.ramp_stop_completed and not self.ramp_stopped:
+            # stop kaynagi: (a) su an gelen stop komutu, (b) duz zeminde
+            # gorulup BEKLETILEN stop (arac simdi rampada -> uygula).
+            stop_by_sign = (self.sign_command.split(":")[0] == "stop"
+                            or self.pending_ramp_stop)
+            traveled = 0.0
+            if self.ramp_entry_pos is not None and self.odom_position is not None:
+                traveled = math.hypot(
+                    self.odom_position[0] - self.ramp_entry_pos[0],
+                    self.odom_position[1] - self.ramp_entry_pos[1])
+            # RAMPA ORTASI: sign/pending stop rampa GIRISINDE degil, ORTAYA
+            # (climb_dist) varinca uygulanir (on-teker-rampada durus fixi).
+            stop_ready = traveled >= self.ramp_stop_climb_dist
+            stop_by_fallback = traveled >= self.ramp_safety_stop_dist
+            if (stop_by_sign and stop_ready) or stop_by_fallback:
+                self.ramp_stop_reason = (
+                    "stop tabelasi" if (stop_by_sign and stop_ready)
+                    else "EMNIYET fallback")
+                if stop_by_sign and stop_ready:
+                    self.sign_command = ""       # stop komutu tuketildi
+                    self.pending_ramp_stop = False   # bekleyen stop tuketildi
+                self._stop_vehicle()
+                self._set_brake(True)
+                self.ramp_stopped = True
+                self.ramp_stop_start = self.get_clock().now()
+                self.get_logger().info(
+                    f"RAMPA: DUR ({self.ramp_stop_reason}, yol={traveled:.1f} m) "
+                    "— fren aktif, 2 sn bekleniyor")
+                return
+            # Henuz stop yok: rampada SUR. Yon-farkli:
+            if self.ramp_dir < 0:
+                # ASAGI: yercekimi kacusu -> hiz-sinirli ileri (FSM surer).
+                cmd = Twist()
+                cmd.linear.x = self.ramp_descend_max_vel
+                cmd.angular.z = 0.0
+                self.cmd_pub.publish(cmd)
+            # YUKARI: yayin yok -> Nav2 tork/yol-takibi ile tirmanir.
+            return
+
+        # --- FAZ: KALKIS (2 sn durus SONRASI) ---
+        if self.ramp_stop_completed:
+            if self.ramp_dir < 0:
+                # ASAGI kalkis: geri kayma yok; kacusu onlemek icin hiz-sinirli
+                # surus (yercekimi ileri iter, ileri kick GEREKMEZ). Rampa
+                # dibine (pitch normal) varinca ustteki if SERIT_TAKIP'e gecer.
+                cmd = Twist()
+                cmd.linear.x = self.ramp_descend_max_vel
+                cmd.angular.z = 0.0
+                self.cmd_pub.publish(cmd)
+                return
+            # YUKARI kalkis: iki faz (geri kayma + patinaj onleme).
+            #  Faz 1 (kick ~0.8sn): FSM DUZ ileri hizi rampalar (/cmd_vel/safety
+            #    onceliklidir) -> geri kaymayi onle, hareketi baslat.
+            #  Faz 2: FSM yayin yapmaz -> Nav2 merkezli yol-takibi tepeye surer.
             if self.ramp_restart_start is None:
                 self.ramp_restart_start = self.get_clock().now()
-            elapsed = (
-                self.get_clock().now() - self.ramp_restart_start
-            ).nanoseconds / 1e9
+            elapsed = (self.get_clock().now()
+                       - self.ramp_restart_start).nanoseconds / 1e9
             if elapsed < self.ramp_kick_duration:
                 vel = min(self.ramp_restart_max_vel,
                           self.ramp_restart_accel * elapsed)

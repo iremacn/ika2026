@@ -16,6 +16,7 @@ Kapsama:
   python3 scripts/smoke_test_offline.py
 """
 
+import math
 import os
 import sys
 import types
@@ -641,11 +642,24 @@ def test_fsm():
         return types.SimpleNamespace(detections=[det])
 
     node.state = State.SERIT_TAKIP
+    node.current_pitch = 0.0   # DUZ (atis pitch kapisi acik)
+    node.target_sequence_completed = False
+    node.shoot_flat_start_pos = None
+    node.odom_position = (0.0, 0.0)
     node._detections_cb(detection_msg("target"))
     check("/detections target bayragi set eder",
           node.target_detected is True)
+    # Duzluge yeni cikti: merkeze varmadan HEMEN atmaz (ilerleme baslar)
     node._handle_serit_takip()
-    check("target → ATIS_MODU",
+    check("target + IMU DUZ ama merkeze varmadan → ATIS_MODU'na GIRMEZ",
+          node.state == State.SERIT_TAKIP
+          and node.shoot_flat_start_pos is not None,
+          f"got state={node.state.name} "
+          f"flat_start={node.shoot_flat_start_pos}")
+    # shoot_center_dist kadar ilerledi -> merkeze vardi -> ATIS_MODU
+    node.odom_position = (0.0, node.shoot_center_dist + 0.05)
+    node._handle_serit_takip()
+    check("merkeze varinca (shoot_center_dist) → ATIS_MODU",
           node.state == State.ATIS_MODU,
           f"got state={node.state.name}")
     node.shoot_completed = True
@@ -653,14 +667,193 @@ def test_fsm():
     check("atis tamamlaninca target tekrar tetiklenmez",
           node.target_sequence_completed is True and node.target_detected is False)
 
+    # ATIS pitch kapisi: arac EGIKKEN (rampada) target gorse bile atisa GIRME
     node.state = State.SERIT_TAKIP
+    node.target_sequence_completed = False
+    node.shoot_flat_start_pos = None
+    node.current_pitch = math.radians(20.0)   # rampada (egik)
+    node._detections_cb(detection_msg("target"))
+    node._handle_serit_takip()
+    check("target ama EGIK (rampada) → ATIS_MODU'na GIRMEZ",
+          node.state != State.ATIS_MODU,
+          f"got state={node.state.name} pitch=20deg")
+
+    # DUZ KALMA teyidi: duzlesme basladi (sayac kuruldu) ama pitch TEKRAR
+    # bozulursa (gurultu/hala rampada) sayac SIFIRLANIR -> atis yeniden
+    # duzlesip merkeze gelmeyi bekler ("duzlestiginden emin ol").
+    node.state = State.SERIT_TAKIP
+    node.target_detected = True
+    node.target_sequence_completed = False
+    node.current_pitch = 0.0                   # duzlesti
+    node.odom_position = (0.0, 0.0)
+    node._handle_serit_takip()                 # sayac kurulur
+    check("duzlesince atis merkez sayaci kurulur",
+          node.shoot_flat_start_pos is not None,
+          f"flat_start={node.shoot_flat_start_pos}")
+    # pitch tekrar bozuldu (hala/yeniden rampada): RAMPA_MODU devralir ve
+    # atis merkez sayaci SIFIRLANIR -> atis yeniden duzlesip merkeze gelmeyi
+    # bekler ("duzlestiginden emin ol"). Atisa GIRMEZ.
+    node.current_pitch = math.radians(20.0)
+    node.odom_position = (0.0, node.shoot_center_dist + 0.05)
+    node._handle_serit_takip()
+    check("pitch tekrar bozulunca atis sayaci SIFIRLANIR (atisa girmez)",
+          node.shoot_flat_start_pos is None
+          and node.state == State.RAMPA_MODU,
+          f"flat_start={node.shoot_flat_start_pos} state={node.state.name}")
+
+    node.current_pitch = 0.0
+    node.target_detected = False
+    node.target_sequence_completed = False
+    node.shoot_flat_start_pos = None
+
+    # --- DIK EGIM (kopru) rampa DUR-KALK: stop tabelasi tetikli ---
+    # fake_clock: rampa zamanlamasi (2 sn bekleme) gercek zaman ister.
+    node.get_clock = lambda: fake_clock
+    # Yukari rampa: stop tabelasi gelince dur, 2 sn, nazik kalkis
+    node.state = State.SERIT_TAKIP
+    node.sign_command = ""
+    node.current_pitch = math.radians(20.0)   # yukari rampa
+    node.odom_position = (0.0, 0.0)
+    node._handle_serit_takip()
+    check("rampada (pitch>15) → RAMPA_MODU",
+          node.state == State.RAMPA_MODU,
+          f"got state={node.state.name}")
+    check("rampa yonu YUKARI (ramp_dir>0)",
+          node.ramp_dir > 0, f"ramp_dir={node.ramp_dir}")
+    # stop tabelasi gelmeden dur YOK (kisa yol)
+    node.odom_position = (0.0, 1.0)   # 1 m gitti (fallback 4 m altinda)
+    node._handle_rampa()
+    check("stop yok + fallback altinda → DURMAZ",
+          node.ramp_stopped is False,
+          f"stopped={node.ramp_stopped}")
+    # stop tabelasi geldi AMA rampa girisinde (climb_dist altinda) → DURMAZ,
+    # rampanin ortasina kadar tirmanir (on-teker-rampada durus fixi).
+    # Esikler climb_dist'ten TURETILIR (varsayilan degisse de kirilmaz).
+    cd = node.ramp_stop_climb_dist
+    node.sign_command = "stop"
+    node.odom_position = (0.0, cd * 0.5)   # climb_dist altinda -> henuz orta degil
+    node._handle_rampa()
+    check("stop var ama rampa girisinde (climb_dist altinda) → DURMAZ",
+          node.ramp_stopped is False,
+          f"stopped={node.ramp_stopped}")
+    # rampanin ortasina (climb_dist) varinca → DUR
+    node.odom_position = (0.0, cd + 0.1)   # climb_dist ustu -> orta
+    node._handle_rampa()
+    check("rampa ORTASINA varinca (climb_dist) → RAMPA DUR (stop tuketildi)",
+          node.ramp_stopped is True and node.sign_command == ""
+          and node.ramp_stop_reason == "stop tabelasi",
+          f"stopped={node.ramp_stopped} cmd={node.sign_command!r} "
+          f"reason={node.ramp_stop_reason}")
+    # 2 sn beklenmeden kalkmaz
+    node._handle_rampa()
+    check("2 sn dolmadan kalkmaz",
+          node.ramp_stopped is True and node.ramp_stop_completed is False,
+          f"stopped={node.ramp_stopped} done={node.ramp_stop_completed}")
+    # 2 sn sonra kalkis (fake_clock: gercek zaman ilerlemesi lazim)
+    node.get_clock = lambda: fake_clock
+    node.ramp_stop_start = fake_clock.now()
+    fake_clock.t += node.ramp_stop_duration + 0.5
+    node._handle_rampa()
+    check("2 sn sonra kalkis (ramp_stop_completed)",
+          node.ramp_stop_completed is True,
+          f"done={node.ramp_stop_completed}")
+
+    # Asagi rampa: yon ASAGI, hiz-sinirli surus, ileri kick YOK
+    node._change_state(State.SERIT_TAKIP)
+    node.current_pitch = math.radians(-20.0)   # asagi rampa
+    node.odom_position = (0.0, 0.0)
+    node._handle_serit_takip()
+    check("asagi rampa → RAMPA_MODU yon ASAGI (ramp_dir<0)",
+          node.state == State.RAMPA_MODU and node.ramp_dir < 0,
+          f"state={node.state.name} ramp_dir={node.ramp_dir}")
+
+    # EMNIYET fallback: stop tabelasi HIC gelmezse mesafe ile dur
+    node._change_state(State.RAMPA_MODU)
+    node.current_pitch = math.radians(20.0)
+    node.ramp_dir = 1
+    node.ramp_entry_pos = (0.0, 0.0)
+    node.ramp_stopped = False
+    node.ramp_stop_completed = False
+    node.sign_command = ""
+    node.odom_position = (0.0, 5.0)   # 5 m > fallback 4 m, stop YOK
+    node._handle_rampa()
+    check("stop tabelasi yok + fallback asildi → EMNIYET durusu",
+          node.ramp_stopped is True
+          and node.ramp_stop_reason == "EMNIYET fallback",
+          f"stopped={node.ramp_stopped} reason={node.ramp_stop_reason}")
+    node.current_pitch = 0.0
+    node.sign_command = ""
+
+    # BEKLEYEN RAMPA STOP: stop DUZ zeminde gorulur -> DURMA, beklet;
+    # rampaya girince (RAMPA_MODU) uygula. (Saha: rampa oncesi duruyordu.)
+    node._change_state(State.SERIT_TAKIP)
+    node.current_pitch = 0.0            # duz zemin (rampa oncesi)
+    node.pending_ramp_stop = False
+    node.sign_command = "stop"
+    node._handle_serit_takip()
+    check("stop DUZ zeminde → BEKLETILDI (durmaz, RAMPA_MODU'ya girmez)",
+          node.pending_ramp_stop is True
+          and node.sign_command == ""
+          and node.state == State.SERIT_TAKIP,
+          f"pending={node.pending_ramp_stop} cmd={node.sign_command!r} "
+          f"state={node.state.name}")
+    # arac rampaya girer (egilir) -> RAMPA_MODU, bekleyen stop tuketilir
+    node.current_pitch = math.radians(20.0)
+    node._handle_serit_takip()
+    check("bekleyen stop varken rampaya girince → RAMPA_MODU",
+          node.state == State.RAMPA_MODU,
+          f"state={node.state.name}")
+    node.ramp_dir = 1
+    node.ramp_entry_pos = (0.0, 0.0)
+    node.odom_position = (0.0, node.ramp_stop_climb_dist + 0.1)  # climb_dist ustu -> orta
+    node.ramp_stopped = False
+    node.ramp_stop_completed = False
+    node._handle_rampa()
+    check("bekleyen stop rampada ORTADA UYGULANIR → RAMPA DUR (stop tabelasi)",
+          node.ramp_stopped is True
+          and node.pending_ramp_stop is False
+          and node.ramp_stop_reason == "stop tabelasi",
+          f"stopped={node.ramp_stopped} pending={node.pending_ramp_stop} "
+          f"reason={node.ramp_stop_reason}")
+    node.current_pitch = 0.0
+    node.sign_command = ""
+
+    node.state = State.SERIT_TAKIP
+    node.current_stage = 6      # kayar engel etabi
     node._detections_cb(detection_msg("slider"))
     check("/detections slider engel bayragi set eder",
           node.obstacle_detected is True)
     node._handle_serit_takip()
-    check("slider → ENGEL_ALGILAMA",
+    check("slider (YOLO statik) → ENGEL_ALGILAMA",
           node.state == State.ENGEL_ALGILAMA,
           f"got state={node.state.name}")
+
+    # MOVING OBSTACLE etap penceresi: kayar engel (LIDAR kutu) YALNIZ etap 6
+    # civarinda engel; DIGER etaplarda YANILSAMA (dik egim duzlugu mesh) ->
+    # yok sayilmali (atistan once fazladan durma fixi).
+    node._change_state(State.SERIT_TAKIP)
+    node.yolo_obstacle_detected = False
+    node.target_detected = False
+    node.moving_obstacle_detected = True   # tracker "kutu" gordu
+    node.obstacle_detected = True
+    node.current_stage = 6                  # kayar engel etabi
+    node._handle_serit_takip()
+    check("moving obstacle etap 6'da → ENGEL_ALGILAMA (gecerli)",
+          node.state == State.ENGEL_ALGILAMA,
+          f"got state={node.state.name}")
+
+    node._change_state(State.SERIT_TAKIP)
+    node.moving_obstacle_detected = True   # tracker yine "kutu" gordu
+    node.obstacle_detected = True
+    node.yolo_obstacle_detected = False
+    node.current_stage = 10                 # dik egim duzlugu (kayar engel YOK)
+    node._handle_serit_takip()
+    check("moving obstacle etap 10'da → YOK SAYILIR (ENGEL_ALGILAMA'ya girmez)",
+          node.state == State.SERIT_TAKIP,
+          f"got state={node.state.name}")
+    node.moving_obstacle_detected = False
+    node.obstacle_detected = False
+    node.current_stage = 0
 
     node.state = State.SERIT_TAKIP
     node._autonomy_cb(types.SimpleNamespace(data=False))

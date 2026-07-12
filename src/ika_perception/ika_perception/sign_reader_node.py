@@ -89,7 +89,7 @@ class SignSequencer:
     def __init__(self, focal_px=293.0, sign_height_m=0.5, near_dist_m=3.0,
                  stop_dist_m=2.0, pass_confirm_sec=0.5, edge_frac=0.8,
                  min_near_frames=3, skip_tolerance=1, stop_rearm_sec=4.0,
-                 image_width=640, near_dist_overrides=None):
+                 image_width=640, near_dist_overrides=None, start_stage=0):
         self.focal_px = focal_px
         self.sign_height_m = sign_height_m
         self.near_dist_m = near_dist_m
@@ -109,7 +109,10 @@ class SignSequencer:
         # koridor-3 (7-10) global 3 m'de kalir; sira katmani zaten korur.
         self.near_dist_overrides = dict(near_dist_overrides or {})
 
-        self.stage = 0            # son tetiklenen etap (0 = henuz yok)
+        # Son tetiklenen etap. Normalde 0 (parkur basi). Ama koridor-3 test
+        # kosusu (parkur:=dik) sign_07 sonrasi spawn olur -> sign_08'i sira
+        # kapisiyla reddetmemek icin start_stage ile ileri kaydirilir (7).
+        self.stage = int(start_stage)
         self._cands = {}          # etap -> aday izleme durumu
         self._stop_frames = 0     # stop yakinlik kare sayaci
         self._stop_last_trigger = None
@@ -264,6 +267,10 @@ class SignReaderNode(Node):
         self.declare_parameter("skip_tolerance", 1)
         self.declare_parameter("stop_rearm_sec", 4.0)
         self.declare_parameter("image_width", 640)
+        # Baslangic etabi: koridor-3 test kosusu (parkur:=dik) sign_07
+        # sonrasi spawn olur; 0'da baslarsa sign_08'i sira kapisiyla
+        # reddeder. Bu test icin 7 verilir (sign_08 SIRADAKI etap olur).
+        self.declare_parameter("start_stage", 0)
 
         det_topic = self.get_parameter("detections_topic").value
         self.conf_thresh = self.get_parameter("confidence_threshold").value
@@ -285,7 +292,11 @@ class SignReaderNode(Node):
             stop_rearm_sec=float(self.get_parameter("stop_rearm_sec").value),
             image_width=int(self.get_parameter("image_width").value),
             near_dist_overrides=overrides,
+            start_stage=int(self.get_parameter("start_stage").value),
         )
+        if self.seq.stage:
+            self.get_logger().info(
+                f"Baslangic etabi={self.seq.stage} (koridor-3 test kosusu)")
         if overrides:
             self.get_logger().info(
                 f"Etap-bazli erken tetik override: {overrides}")
