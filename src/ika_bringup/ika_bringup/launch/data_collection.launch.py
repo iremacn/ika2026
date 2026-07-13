@@ -65,7 +65,9 @@ def generate_launch_description():
 
     # Image capture node
     # Default output_dir is ~/Desktop/ika2026/datasets; allow override if desired
-    # Gazebo camera plugin often publishes as /front_camera/image_raw; remap so we get images
+    # image_capture varsayilan olarak /camera/front/image_raw dinler; ika_car_v2
+    # (f03f6fb) bu topic'i dogrudan yayinlar -> remap GEREKSIZ. Eski
+    # /front_camera/image_raw remap'i (silinmis topic) 0 kare kaydediyordu.
     image_capture = Node(
         package="ika_bringup",
         executable="image_capture",
@@ -76,9 +78,6 @@ def generate_launch_description():
                 "max_images": 4000,
                 "output_dir": output_dir,
             }
-        ],
-        remappings=[
-            ("/camera/front/image_raw", "/front_camera/image_raw"),
         ],
         condition=IfCondition(enable_image_capture),
     )
