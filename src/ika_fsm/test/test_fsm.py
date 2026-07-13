@@ -47,8 +47,10 @@ class TestStateEnum:
             assert expected in names, f"Missing state: {expected}"
 
     def test_state_count(self):
-        # 6 top-level + 6 TAM_OTONOM substate = 12 (yari-otonom/handover ayiklandi)
-        assert len(State) == 12
+        # 13 durum: temel modlar + otonom alt-durumlar. YARIS_TAMAMLANDI ve
+        # ANA_PARKUR_TAMAMLANDI (f0e121d, ana parkur -> hizlanma faz gecisi)
+        # eklendikten sonra sayi 12 -> 13 oldu.
+        assert len(State) == 13
 
     def test_states_are_unique(self):
         values = [s.value for s in State]
@@ -140,11 +142,25 @@ class TestSeritTakipToRampa:
         assert fsm_node.state == State.SERIT_TAKIP
 
     def test_transitions_to_tabela_on_sign_command(self, fsm_node):
+        # Duz zeminde etap tabelasi (stop DISI) -> TABELA_OKUMA.
+        # (472ac8c sonrasi 'stop' duz zeminde ertelenir; ayri test asagida.)
+        fsm_node.state = State.SERIT_TAKIP
+        fsm_node.current_pitch = 0.0
+        fsm_node.sign_command = "parkur_sign:3"
+        fsm_node._handle_serit_takip()
+        assert fsm_node.state == State.TABELA_OKUMA
+
+    def test_flat_stop_defers_to_pending_ramp_stop(self, fsm_node):
+        # 472ac8c: duz zeminde gorulen 'stop' TABELA_OKUMA'ya GITMEZ; sartname
+        # §6.10 geregi tum stop'lar rampada uygulandigi icin pending_ramp_stop
+        # olarak ertelenir, komut temizlenir ve arac SERIT_TAKIP'te kalir.
         fsm_node.state = State.SERIT_TAKIP
         fsm_node.current_pitch = 0.0
         fsm_node.sign_command = "stop"
         fsm_node._handle_serit_takip()
-        assert fsm_node.state == State.TABELA_OKUMA
+        assert fsm_node.state == State.SERIT_TAKIP
+        assert fsm_node.pending_ramp_stop is True
+        assert fsm_node.sign_command == ""
 
     def test_negative_pitch_triggers_rampa(self, fsm_node):
         fsm_node.state = State.SERIT_TAKIP
@@ -413,14 +429,27 @@ class TestSprint:
         published = fsm_node.cmd_pub.publish.call_args.args[0]
         assert published.linear.x == 0.0
 
-    def test_sprint_stops_at_30_metres(self, fsm_node):
+    def test_sprint_ramped_decel_stops_safely(self, fsm_node):
+        # 54dfb9a sonrasi sprint ANI durmuyor: FAZ 2 rampali decel ile hizi
+        # kademeli sifira indirir (fren cozulu, savurmasiz), sonra tam dur +
+        # fren. Decel'i tetikleyip loop'la: hiz MONOTON azalmali ve en sonda
+        # arac tam durmali (sprint_stop_start set, linear.x == 0).
         fsm_node.state = State.HIZLANMA
+        fsm_node.odom_position = (35.0, 0.0)
         fsm_node.sprint_start_position = (0.0, 0.0)
-        fsm_node.odom_position = (30.1, 0.0)
-        fsm_node._handle_hizlanma()
+        fsm_node.sprint_cmd_v = fsm_node.sprint_max_speed_mps
+        fsm_node.sprint_decel_active = True
+        last_v = fsm_node.sprint_max_speed_mps
+        for _ in range(200):
+            fsm_node._handle_hizlanma()
+            if fsm_node.sprint_stop_start is not None:
+                break
+            v = fsm_node.cmd_pub.publish.call_args.args[0].linear.x
+            assert v <= last_v + 1e-9, "sprint hizi monoton azalmali"
+            last_v = v
+        assert fsm_node.sprint_stop_start is not None, "durus tamamlanmali"
         published = fsm_node.cmd_pub.publish.call_args.args[0]
         assert published.linear.x == 0.0
-        assert fsm_node.sprint_stop_start is not None
 
 
 # ------------------------------------------------------------------ #
