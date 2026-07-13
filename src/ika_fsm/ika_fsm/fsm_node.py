@@ -331,6 +331,35 @@ class FSMNode(Node):
         # Diskalifiye supabi: kutu hic 'yol disi' olmuyorsa sonsuz bekleme
         # yerine bu sure sonunda kutu uzak yandayken gecise izin ver.
         self.declare_parameter("mo_max_wait_sec", 40.0)
+        # --- Kayar engel COMMIT/DASH carpma kapisi (§6.8 carpma fixi) ----
+        # Eski commit kapisi (_mo_line_occupied) kutunun BAYAT (donmus) konumu
+        # etrafinda ±0.8 m tarardi; kutu farkli ileri mesafede geri girdiginde
+        # 'yol bos' sanip commit ediyordu, ardindan KOR dash kutuya giriyordu
+        # (saha gozlemi: commit -> carpma). Cift kat kapi:
+        #   (1) Commit kapisi CANLI ileri koridoru tarar: aracin onunde
+        #       mo_path_reach icinde, merkez cizgiye mo_path_half yakinda taze
+        #       ham kume varsa gecis BASLAMAZ.
+        self.declare_parameter("mo_path_reach_m", 2.5)
+        self.declare_parameter("mo_path_half_m", 1.0)
+        self.declare_parameter("mo_path_min_m", -0.3)
+        #   (2) Dash guvenlik agi: KOR gecis sirasinda ARAC-frame on konide
+        #       taze engel belirirse (geri donen kutu / yanlis commit) CARPMA
+        #       yerine dur + yeniden bekle. Arac-frame (koridor-merkez degil):
+        #       dash S-kacinma ile merkezden kayabilir, gercek risk BURUN onu.
+        self.declare_parameter("mo_dash_abort_dist_m", 1.4)
+        self.declare_parameter("mo_dash_abort_half_m", 0.6)
+        self.declare_parameter("mo_dash_abort_min_m", -0.1)
+        #   (3) GECIS ZAMANLAMASI = kutunun PARKUR DISINA CIKIS ANI (kullanici
+        #       stratejisi). Kayar engel bir tarafa gidip parkur DISINA cikar;
+        #       gecis SADECE kutu o tarafa dogru (DISARI) gidip cikis sinirini
+        #       (mo_exit_boundary) astigi ILK anda verilir. Merkeze donen /
+        #       cikis sinirini asmayan (o taraftan cikmiyor) / gorunmeyen kutuda
+        #       gecis YOK. Cikis tarafi her etap 6 gecisinde YENIDEN tespit
+        #       edilir (kural durumsuz: her cevrim kutu kendini kanitlar).
+        #       Sinir >= arac+kutu acikligi + gecis boyunca kutu yolu ~
+        #       0.9 + 0.2*1s ~ 1.1; 1.2 pay birakir. Bekleme cizgisinde arac
+        #       DURDUGU icin kutunun yanal hizi (yon) guvenilirdir.
+        self.declare_parameter("mo_exit_boundary_m", 1.2)
         # --- DIK EGIM ITISI (tabela 9 civari rampa; etap penceresi 8-9) ----
         # LIDAR on/asagi montaja alininca (0.635m) dik egimin yuzeyi tarama
         # duzlemini TABANA yakin keser -> Nav2 costmap'te tam bir 'duvar'
@@ -470,6 +499,17 @@ class FSMNode(Node):
         self.mo_heading_max_omega = float(
             self.get_parameter("mo_heading_max_omega").value)
         self.mo_max_wait = float(self.get_parameter("mo_max_wait_sec").value)
+        self.mo_path_reach = float(self.get_parameter("mo_path_reach_m").value)
+        self.mo_path_half = float(self.get_parameter("mo_path_half_m").value)
+        self.mo_path_min = float(self.get_parameter("mo_path_min_m").value)
+        self.mo_dash_abort_dist = float(
+            self.get_parameter("mo_dash_abort_dist_m").value)
+        self.mo_dash_abort_half = float(
+            self.get_parameter("mo_dash_abort_half_m").value)
+        self.mo_dash_abort_min = float(
+            self.get_parameter("mo_dash_abort_min_m").value)
+        self.mo_exit_boundary = float(
+            self.get_parameter("mo_exit_boundary_m").value)
         self.ana_finish_dist = float(
             self.get_parameter("ana_finish_dist_m").value)
         self.dik_stages = {
@@ -1056,6 +1096,85 @@ class FSMNode(Node):
             if abs(f - line_fwd) < 0.8 and abs(lt) < 1.6:
                 return True
         return False
+
+    def _mo_path_blocked(self) -> bool:
+        """Aracin CANLI ileri koridorunda (0..reach) engel var mi? (commit kapisi)
+
+        _mo_line_occupied kutunun BAYAT konumu etrafinda tarar; kutu farkli
+        ileri mesafede geri girdiginde onu kacirir. Bu kontrol aracin su an
+        surecegi yolu (fwd 0..mo_path_reach, |lat|<mo_path_half) tarar: kutu
+        yola geri girdiyse commit ENGELLENIR. Yol yaninda (|lat| buyuk) kutu
+        bloklamaz (max-bekleme supabi ve cikis mantigi calismaya devam eder).
+        Veri yok/bayat -> GUVENLI taraf: DOLU say.
+        """
+        if self.mo_cands_seen is None:
+            return True
+        if (self.get_clock().now()
+                - self.mo_cands_seen).nanoseconds / 1e9 > 0.5:
+            return True
+        for wxy in self.mo_cands_world:
+            f, lt = self._mo_axes_of(wxy)
+            if f is None or lt is None:
+                continue
+            if self.mo_path_min < f < self.mo_path_reach \
+                    and abs(lt) < self.mo_path_half:
+                return True
+        return False
+
+    def _mo_dash_should_abort(self) -> bool:
+        """KOR dash sirasinda aracin ONUNDE (arac-frame dar koni) taze engel mi?
+
+        Koridor-merkez lat DEGIL arac yonu kullanilir: dash S-kacinma ile
+        merkezden kayabilir; gercek carpma riski aracin BURNUNUN onundedir.
+        Veri yok/bayat -> abort ETME (regresyon yok; dash mevcut gibi surer,
+        taze veri gelince pozitif algida iptal eder).
+        """
+        if (self.mo_cands_seen is None or self.odom_position is None
+                or self.odom_yaw is None):
+            return False
+        if (self.get_clock().now()
+                - self.mo_cands_seen).nanoseconds / 1e9 > 0.5:
+            return False
+        cos_y = math.cos(self.odom_yaw)
+        sin_y = math.sin(self.odom_yaw)
+        px, py = self.odom_position
+        for wx, wy in self.mo_cands_world:
+            dx = wx - px
+            dy = wy - py
+            bx = cos_y * dx + sin_y * dy       # arac ileri
+            by = -sin_y * dx + cos_y * dy      # arac sol
+            if self.mo_dash_abort_min < bx < self.mo_dash_abort_dist \
+                    and abs(by) < self.mo_dash_abort_half:
+                return True
+        return False
+
+    def _mo_cross_is_safe(self) -> bool:
+        """Kutu PARKUR DISINA cikiyor mu — gecis izni ani mi? (POZITIF karar)
+
+        Kullanici stratejisi: kayar engel bir tarafa gidip parkur DISINA cikar.
+        Gecis SADECE kutu o tarafa dogru (DISARI, |lat| artan) gidip cikis
+        sinirini (mo_exit_boundary) astigi anda verilir. Boylece:
+          - merkeze DONEN (iceri) kutuda gecilmez (yola geri giriyor),
+          - cikis sinirini asmayan tarafta (o taraftan cikmiyor) gecilmez,
+          - kutu gorunmuyorsa karar verilmez (bekle).
+        Kural DURUMSUZ: cikis tarafi her cevrim kutunun kendisi tarafindan
+        kanitlanir -> her etap 6 gecisinde otomatik yeniden tespit. Bekleme
+        cizgisinde arac durdugu icin yanal hiz (yon) guvenilirdir.
+        """
+        if not self._mo_box_fresh():
+            return False
+        _fwd, lat = self._mo_box_axes()
+        if lat is None:
+            return False
+        if abs(lat) < self.mo_exit_boundary:
+            return False                      # henuz cikis sinirini asmadi
+        lat_vel = self._mo_lat_velocity()
+        if lat_vel is None:
+            return False                      # yon bilinmiyor -> bekle
+        side = 1.0 if lat > 0 else -1.0
+        # Merkeze donuyorsa (iceri) gecme; DISARI/duragan (tepe) -> cikis ani.
+        inward = lat_vel * side < -self.mo_lat_vel_min
+        return not inward
 
     def _mo_line_occupant_lat(self, lat_limit: float = 2.2):
         """Hat uzerindeki ham kumenin yanal konumu (isaretli; yoksa None).
@@ -1699,6 +1818,22 @@ class FSMNode(Node):
             elapsed = 0.0
             if self.mo_cross_start_time is not None:
                 elapsed = (now - self.mo_cross_start_time).nanoseconds / 1e9
+            # GUVENLIK AGI: kor dash sirasinda onumuze engel (geri donen kutu /
+            # yanlis commit) girerse CARPMA yerine iptal et -> dur, cizgiye
+            # oturmus say (sokulma acilmasin), yeniden degerlendir. Fix (1)
+            # commit'i zaten CANLI yol bosken baslatir; bu, dash suresince
+            # kutu geri girerse son emniyettir.
+            if self._mo_dash_should_abort():
+                self.get_logger().warn(
+                    "GECIS IPTAL: kor dash sirasinda onde engel belirdi "
+                    f"(yol={traveled:.2f}/{self.mo_cross_target:.2f} m) — "
+                    "durup yeniden bekleniyor (carpma onlendi)")
+                self.mo_crossing = False
+                self.mo_clear_since = None
+                self.mo_line_clear_since = None
+                self.mo_at_line = True
+                self._stop_vehicle()
+                return
             if traveled >= self.mo_cross_target:
                 self.get_logger().info(
                     f"Kayar engel gecisi TAMAM (yol={traveled:.2f} m, "
@@ -1919,6 +2054,19 @@ class FSMNode(Node):
                     0.0, self.mo_reference_yaw,
                     self.mo_align_kp, self.mo_align_max_omega))
                 return
+            # BIRINCIL KARAR: kutu parkur DISINA cikis aninda (taze + cikis
+            # sinirini asmis + DISARI/duragan) ise hemen gec. Merkeze donen /
+            # cikmayan tarafa giden / gorunmeyen kutuda gecmez (kullanici
+            # stratejisi). allow_occupied: hattaki kutu izlenen kutunun kendisi.
+            if self._mo_cross_is_safe():
+                exit_side = ("sol" if (lat or 0) > 0 else "sag")
+                self._mo_commit(
+                    now, fwd, lat,
+                    reason=(f"kutu parkur disina cikiyor ({exit_side}, "
+                            f"lat={lat:.2f} m)" if lat is not None
+                            else "kutu parkur disina cikiyor"),
+                    allow_occupied=True)
+                return
             # ONGORULU GECIS: kutunun bu taraftan CIKTIGI daha once
             # gozlemlendiyse ve kutu su an o cikisa dogru ilerleyip esige
             # go_margin kala geldiyse, tam cikmasini BEKLEMEDEN gec. Kutu
@@ -2028,11 +2176,27 @@ class FSMNode(Node):
         # SON KAPI: hat bolgesi fiziksel olarak doluysa gecis BASLAMAZ.
         # Strict kanal kutuyu kaybetmis olabilir (dar kenar gorunumu, duvar
         # birlesmesi, scan kesintisi) — ham kume kontrolu son sozu soyler.
-        if not allow_occupied and self._mo_line_occupied():
+        # _mo_line_occupied bayat kutu konumuna sabittir; _mo_path_blocked
+        # aracin CANLI ileri koridorunu tarar (kutu farkli mesafede geri
+        # girdiyse bunu yakalar — bayat-anchor kacirmasi = carpma fixi).
+        if not allow_occupied and (self._mo_line_occupied()
+                                   or self._mo_path_blocked()):
             self.get_logger().warn(
                 f"COMMIT ENGELLENDI ({reason}): kutu hatti bolgesi DOLU "
                 "(ham kume kontrolu) — beklemeye devam",
                 throttle_duration_sec=2.0)
+            self._stop_vehicle()
+            return
+        # CIKIS-ANI KAPISI (TUM commit yollari icin, tek dogruluk kaynagi):
+        # kutu parkur DISINA cikmiyorsa (taze+cikis sinirini asmis+DISARI
+        # degil) hicbir yol gecis baslatamaz. Bu, zaman-bazli 'gorunmuyor Xs',
+        # max-bekleme VE eski sezgisel (allow_occupied) yollari da kapsar ->
+        # kutu araca gelirken / donerken commit imkansiz.
+        if not self._mo_cross_is_safe():
+            self.get_logger().warn(
+                f"COMMIT ENGELLENDI ({reason}): kutu parkur disina cikis "
+                "aninda degil (yaklasan/merkeze donen/gorunmuyor) — "
+                "beklemeye devam", throttle_duration_sec=2.0)
             self._stop_vehicle()
             return
         # Kacinma: kutunun oldugu/ciktigi tarafin TERSI.
