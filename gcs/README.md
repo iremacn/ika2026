@@ -54,6 +54,24 @@ Operatör PC (tarayıcı) ──ws──> rosbridge_websocket(:9090) ──> ROS
 - **Not:** GCS'ten manuel *sürüş* için ELRS/CRSF gerçek entegrasyonu ayrı açık
   iş (denetim K7). Yazılımsal acil durdurma (`stop`) çalışır (K2).
 
+## Kanıt kaydı → hakeme teslim (flash)
+
+AKV videolarını hakeme teslim etme akışı (K9 kanıt paketi):
+
+1. **Kayıt (operatör, GCS'ten):** GCS'teki **KANIT KAYDI · KAYIT BAŞLAT** butonuna
+   bas → `/gcs/record`=true → `evidence_recorder` node'u AKV zincirini
+   **timestamp'li** rosbag'e kaydeder (SSD'ye, `bag_dir`). Buton kayıt sürerken
+   kırmızı yanıp söner. Yarış bitince tekrar bas → durur (bag temiz kapanır).
+   > Alternatif (Berkant): `bash scripts/record_akv.sh` ile de kaydedilebilir.
+
+2. **Export (yarış sonrası, flasha):**
+   ```bash
+   python3 scripts/export_evidence.py ~/ika_bags/kanit_<zaman> /media/ika/USB
+   ```
+   Üretir: her kamera için `.mp4` video + `etap_timeline.txt` (hakem "lazım olan
+   yeri" videoda saniyesinden bulur) + `manifest.txt` (topic/Hz/süre) + ham
+   `rosbag/`. USB'yi çıkarıp **doğrudan hakeme** verilir.
+
 ## AKV / KTR için yapılacaklar
 - [ ] `gcs.launch.py`'yi Jetson'da çalıştırıp gerçek topic'lerle test et
 - [ ] Layout ekran görüntüsünü `docs/diagrams/gcs_screenshot.png` olarak ekle (KTR'ye)
