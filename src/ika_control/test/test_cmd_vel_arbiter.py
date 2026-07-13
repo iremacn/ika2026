@@ -85,3 +85,19 @@ def test_no_fsm_state_is_fail_safe_by_default(arbiter_node):
     arbiter_node._command_cb("manual", twist(1.0, 0.0))
     selected = arbiter_node._select_command(time.monotonic())
     assert selected.linear.x == 0.0
+
+
+def test_stale_fsm_state_blocks_navigation(arbiter_node):
+    # K3: FSM /fsm/state >timeout gelmezse (FSM olu/hung), TAZE navigation
+    # komutu bile GECMEZ; arac sifir komutla durur (supervizorsuz otonom
+    # surus engellenir).
+    set_state(arbiter_node, "SERIT_TAKIP")
+    arbiter_node._command_cb("navigation", twist(1.5, 0.2))
+    # state tazeyken navigation gecer:
+    assert arbiter_node._select_command(time.monotonic()).linear.x == 1.5
+    # FSM state'i bayatlat (last_state_time geriye); navigation komutu TAZE:
+    arbiter_node.last_state_time = (
+        time.monotonic() - arbiter_node.fsm_state_timeout - 1.0)
+    arbiter_node._command_cb("navigation", twist(1.5, 0.2))
+    blocked = arbiter_node._select_command(time.monotonic())
+    assert blocked.linear.x == 0.0
