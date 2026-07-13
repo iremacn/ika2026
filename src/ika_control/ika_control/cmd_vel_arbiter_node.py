@@ -41,6 +41,10 @@ class CmdVelArbiterNode(Node):
         self.declare_parameter("max_angular_speed", 2.0)
         self.declare_parameter("allow_manual_without_fsm", False)
         self.declare_parameter("allow_navigation_without_fsm", False)
+        # FSM /fsm/state'i 20 Hz yayinlar; >1 s gelmiyorsa FSM olu/hung kabul
+        # edilip otonom (navigation) komutlari GECIRILMEZ -> arac sifir komutla
+        # durur (K3: FSM cokerse supervizorsuz otonom surusu engelle).
+        self.declare_parameter("fsm_state_timeout_sec", 1.0)
 
         self.command_timeout = float(
             self.get_parameter("command_timeout_sec").value)
@@ -52,8 +56,11 @@ class CmdVelArbiterNode(Node):
             self.get_parameter("allow_manual_without_fsm").value)
         self.allow_navigation_without_fsm = bool(
             self.get_parameter("allow_navigation_without_fsm").value)
+        self.fsm_state_timeout = float(
+            self.get_parameter("fsm_state_timeout_sec").value)
 
         self.fsm_state = ""
+        self.last_state_time = None
         self.emergency_active = False
         self.commands = {
             "navigation": (None, None),
@@ -89,6 +96,7 @@ class CmdVelArbiterNode(Node):
 
     def _state_cb(self, msg: String):
         self.fsm_state = msg.data.strip().upper()
+        self.last_state_time = time.monotonic()
 
     def _emergency_cb(self, msg: Bool):
         self.emergency_active = bool(msg.data)
@@ -102,17 +110,25 @@ class CmdVelArbiterNode(Node):
         return msg
 
     def _select_command(self, now: float) -> Twist:
-        if self.emergency_active or self.fsm_state in STOPPED_STATES:
+        # FSM state bayatsa (FSM olu/hung) fsm_state'i YOK say: otonom
+        # (navigation) komutlari supervizor olmadan gecmesin; arac sifir
+        # komutla dursun. Sim override'lari (allow_*_without_fsm) korunur.
+        state = self.fsm_state
+        if (self.last_state_time is None
+                or now - self.last_state_time > self.fsm_state_timeout):
+            state = ""
+
+        if self.emergency_active or state in STOPPED_STATES:
             return Twist()
 
         safety = self._fresh_command("safety", now)
         if safety is not None:
             return safety
 
-        if self.fsm_state in MANUAL_STATES:
+        if state in MANUAL_STATES:
             return self._fresh_command("manual", now) or Twist()
 
-        if self.fsm_state:
+        if state:
             return self._fresh_command("navigation", now) or Twist()
 
         if self.allow_manual_without_fsm:
