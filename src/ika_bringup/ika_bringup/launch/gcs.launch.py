@@ -28,6 +28,7 @@ def generate_launch_description():
     gcs_dir = LaunchConfiguration("gcs_dir")
     bridge_port = LaunchConfiguration("bridge_port")
     http_port = LaunchConfiguration("http_port")
+    bag_dir = LaunchConfiguration("bag_dir")
 
     return LaunchDescription([
         DeclareLaunchArgument(
@@ -36,6 +37,9 @@ def generate_launch_description():
             description="Statik GCS dosyalarinin (index.html) bulundugu klasor"),
         DeclareLaunchArgument("bridge_port", default_value="9090"),
         DeclareLaunchArgument("http_port", default_value="8899"),
+        DeclareLaunchArgument(
+            "bag_dir", default_value=os.path.expanduser("~/ika_bags"),
+            description="Kanit rosbag'lerinin kaydedilecegi klasor (SSD onerilir)"),
 
         # 1) rosbridge websocket — GCS <-> ROS 2 topic kopru
         Node(
@@ -60,5 +64,16 @@ def generate_launch_description():
                  "--directory", gcs_dir],
             output="screen",
             name="gcs_http",
+        ),
+
+        # 4) kanit kaydedici — GCS 'KAYIT' butonu (/gcs/record) ile tetiklenir;
+        # AKV zincirini timestamp'li rosbag'e kaydeder. Sonra export_evidence.py
+        # ile video+manifest paketine cevrilip hakeme (flash) teslim edilir.
+        Node(
+            package="ika_bringup",
+            executable="evidence_recorder",
+            name="evidence_recorder",
+            output="screen",
+            parameters=[{"bag_dir": bag_dir}],
         ),
     ])

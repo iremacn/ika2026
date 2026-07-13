@@ -61,6 +61,10 @@
          padding:18px;font-size:18px;font-weight:800;letter-spacing:1px;
          box-shadow:0 0 0 0 rgba(248,81,73,.5)}
   .estop:active{transform:scale(.98)}
+  .recbtn{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+          border-radius:10px;padding:14px;font-size:15px;font-weight:700}
+  .recbtn.on{background:var(--red);color:#fff;border-color:var(--red);animation:recpulse 1.2s infinite}
+  @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.62}}
   .modebtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
   .modebtns button{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
                    border-radius:8px;padding:11px;font-size:13px;font-weight:600}
@@ -157,6 +161,11 @@
       </div>
     </div>
     <div class="card">
+      <h2>Kanıt Kaydı (rosbag)</h2>
+      <button id="recBtn" class="recbtn">● KAYIT BAŞLAT</button>
+      <div class="hint" id="recHint">Durum: kayıt yok · flash için: export_evidence.py</div>
+    </div>
+    <div class="card">
       <h2>Manuel Sürüş (/cmd_vel/manual)</h2>
       <div class="pad">
         <div class="sp"></div><button data-drive="fwd">▲</button><div class="sp"></div>
@@ -208,6 +217,10 @@ const STOP=new Set(['ACIL_DURDURMA','BEKLEME_IDLE','ATIS_MODU','YARIS_TAMAMLANDI
 function setState(s){ const el=$('fsmState'); el.textContent=s;
   el.className='state '+(DRIVE.has(s)?'drive':STOP.has(s)?'stop':'wait'); }
 function dot(id,ok){ $(id).className='dot'+(ok===true?' ok':ok==='warn'?' warn':''); }
+let recording=false;
+function setRec(on){ recording=on; const b=$('recBtn'); b.classList.toggle('on',on);
+  b.textContent=on?'■ KAYDI DURDUR':'● KAYIT BAŞLAT';
+  $('recHint').textContent=on?'● KAYIT sürüyor (rosbag) — durunca export_evidence.py ile flasha':'Durum: kayıt yok · flash için: export_evidence.py'; }
 
 // ---- ROS abonelikleri ----
 function subscribeAll(){
@@ -226,6 +239,7 @@ function subscribeAll(){
   ros.subscribe('/motor_feedback','std_msgs/Float32MultiArray',m=>{ const d=m.data||[];
     $('tvl').textContent=(d[0]||0).toFixed(2); $('tvr').textContent=(d[1]||0).toFixed(2);
     dot('wdDot',d[4]==1?true:'warn'); $('wd').textContent=d[4]==1?'OK':'TETİK'; });
+  ros.subscribe('/gcs/recording','std_msgs/Bool',m=>setRec(!!m.data));
 }
 
 // ---- komut yayınları ----
@@ -291,6 +305,10 @@ function stopDemo(){ demo=false; $('demoBadge').style.display='none';
 $('connBtn').onclick=()=>{ const h=$('host').value.trim();
   log('Bağlanılıyor: ws://'+h,''); ros.connect('ws://'+h); };
 $('estop').onclick=()=>{ if(demo){log('DEMO: ACİL DURDURMA (canlıda /fsm/command=stop)','e');return;} estop(); };
+$('recBtn').onclick=()=>{ const next=!recording;
+  if(demo){ setRec(next); log('DEMO: kayıt '+(next?'BAŞLADI':'DURDU')+' (canlıda /gcs/record)', next?'e':'i'); return; }
+  ros.publish('/gcs/record','std_msgs/Bool',{data:next});
+  log('Kayıt komutu → '+(next?'BAŞLAT':'DURDUR'),'i'); };
 document.querySelectorAll('.modebtns button').forEach(b=>b.onclick=()=>{
   if(demo){log('DEMO: '+b.dataset.cmd+' (canlıda /fsm/command)','i');return;} sendCmd(b.dataset.cmd); });
 document.querySelectorAll('.pad button').forEach(b=>{
