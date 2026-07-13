@@ -38,7 +38,14 @@ controller_server:
     goal_checker:
       plugin: "nav2_controller::SimpleGoalChecker"
       xy_goal_tolerance: 0.5
-      yaw_goal_tolerance: 0.25
+      # 0.25 -> 3.2 (~>pi): ARA WAYPOINT'ler GECIS noktasidir, yonleri onemsiz.
+      # Route follower her waypoint'e 'bir sonrakine bak' yonu atar; kose
+      # waypoint'inde gelis yonu ile bu yon farkli oldugundan arac 0.25 rad
+      # (14 deg) yaw esigini tutturmak icin YERINDE DONUP waypoint'i onaylamaya
+      # calisiyordu (saha gozlemi). 3.2 = yon serbest -> waypoint yalniz KONUMLA
+      # (xy 0.5 m) onaylanir; donusu Nav2 yolu yumusakca yaptirir, nihai
+      # hizalamayi FSM/serit takip yapar. Donme-ile-onaylama biter.
+      yaw_goal_tolerance: 3.2
       stateful: true
 
     FollowPath:
