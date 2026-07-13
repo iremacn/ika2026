@@ -540,6 +540,7 @@ class FSMNode(Node):
         )
         self.prev_state = None
         self.run_mode = None  # "manuel" / "tam_otonom"
+        self.stop_latched = False   # yazilimsal 'stop' kilidi (K2 e-stop)
         self.state_start_time = self.get_clock().now()
 
         # BASLANGIC_KONTROL alt-akis
@@ -1278,9 +1279,11 @@ class FSMNode(Node):
                 self.get_logger().warn(
                     "Otonom baslatma reddedildi: autonomy_enable=false")
                 return
+            self.stop_latched = False  # acik start yazilimsal stop kilidini acar
             self.run_mode = "tam_otonom"
             self._change_state(State.TAM_OTONOM)
         elif cmd == "start_manual":
+            self.stop_latched = False
             self.run_mode = "manuel"
             self._change_state(State.MANUEL_MOD)
         elif cmd == "start_sprint":
@@ -1288,12 +1291,24 @@ class FSMNode(Node):
                 self.get_logger().warn(
                     "Sprint baslatma reddedildi: autonomy_enable=false")
                 return
+            self.stop_latched = False
             self._change_state(State.HIZLANMA)
         elif cmd == "stop":
+            # Yazilimsal stop: KILITLE. /run_mode 1 Hz periyodik yayinlandigi
+            # icin (fsm_sim.launch.py) run_mode=None yetmez; kilit acilana kadar
+            # _handle_idle otonoma GERI DONMEZ. Kilit yalniz acik start_*
+            # komutuyla acilir (operator bilincli re-start yapmali).
+            self.stop_latched = True
             self._change_state(State.BEKLEME_IDLE)
 
     def _run_mode_cb(self, msg: String):
-        """Kumanda anahtari -> kosu modu secimi (sartname: manuel / tam_otonom)."""
+        """Kumanda anahtari -> kosu modu secimi (sartname: manuel / tam_otonom).
+
+        NOT: /run_mode 1 Hz periyodik yayinlanir; bu callback yazilimsal stop
+        kilidini ACMAZ (aksi halde stop 1 sn'de eskirdi). Kilit yalniz acik
+        start_* komutuyla acilir (bkz. _command_cb). ELRS/RC entegre olunca
+        (K7) anahtar KENARI ile acma eklenebilir.
+        """
         mode = msg.data.strip().lower()
         if mode in ("manuel", "tam_otonom"):
             self.run_mode = mode
@@ -1493,6 +1508,9 @@ class FSMNode(Node):
     def _handle_idle(self):
         """Komut bekleme - arac durur, mod secimi bekler."""
         self._stop_vehicle()
+        # Yazilimsal 'stop' kilitliyse otomatik moda GECME (kilit acilana kadar).
+        if self.stop_latched:
+            return
         # Otomatik mod secildiyse uygun moda gec
         if self.run_mode == "tam_otonom":
             if self.autonomy_enabled:

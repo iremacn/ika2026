@@ -397,6 +397,38 @@ class TestStateChange:
         fsm_node._command_cb(msg)
         assert fsm_node.state == State.BEKLEME_IDLE
 
+    def test_stop_latches_against_periodic_run_mode(self, fsm_node):
+        # K2: otonom kosuda 'stop' gelince, /run_mode 1 Hz 'tam_otonom'
+        # yayinlansa bile arac IDLE'da KALIR (kilit acik start olmadan acilmaz).
+        fsm_node.state = State.TAM_OTONOM
+        fsm_node.run_mode = "tam_otonom"
+        fsm_node.autonomy_enabled = True
+        stop = String()
+        stop.data = "stop"
+        fsm_node._command_cb(stop)
+        assert fsm_node.state == State.BEKLEME_IDLE
+        assert fsm_node.stop_latched is True
+        rm = String()
+        rm.data = "tam_otonom"
+        for _ in range(5):
+            fsm_node._run_mode_cb(rm)   # periyodik ayni-konum switch tekrari
+            fsm_node._handle_idle()
+        assert fsm_node.state == State.BEKLEME_IDLE  # kilit tuttu
+
+    def test_explicit_start_releases_stop_latch(self, fsm_node):
+        # Acik start_auto stop kilidini acar ve otonoma girer.
+        fsm_node.state = State.TAM_OTONOM
+        fsm_node.autonomy_enabled = True
+        stop = String()
+        stop.data = "stop"
+        fsm_node._command_cb(stop)
+        assert fsm_node.stop_latched is True
+        start = String()
+        start.data = "start_auto"
+        fsm_node._command_cb(start)
+        assert fsm_node.stop_latched is False
+        assert fsm_node.state == State.TAM_OTONOM
+
     def test_start_sprint_requires_idle_and_enters_hizlanma(self, fsm_node):
         fsm_node.state = State.BEKLEME_IDLE
         msg = String()
