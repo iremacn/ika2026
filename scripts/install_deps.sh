@@ -39,6 +39,8 @@ rosdep update --rosdistro=humble
 echo "[3/6] ROS 2 ek paketleri kuruluyor..."
 sudo apt-get install -y \
     ros-humble-rmw-cyclonedds-cpp \
+    ros-humble-rosbridge-suite \
+    ros-humble-web-video-server \
     ros-humble-navigation2 \
     ros-humble-nav2-bringup \
     ros-humble-slam-toolbox \
