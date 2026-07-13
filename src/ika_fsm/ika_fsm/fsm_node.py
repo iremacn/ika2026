@@ -1629,11 +1629,15 @@ class FSMNode(Node):
             # "kutu" sinyali YANILSAMADIR (dik egim duzlugundeki mesh parcasi /
             # duvar kirigi 0.8-1.2m bandinda -> sahte kutu -> ENGEL_ALGILAMA ->
             # atistan ONCE fazladan durma, saha gozlemi). Bu yuzden:
-            #   - moving_obstacle YALNIZ mo_stage (ve tetik gecikmesine karsi
-            #     mo_stage-1) civarinda engel sayilir; disinda YOK SAYILIR.
+            #   - moving_obstacle YALNIZ mo_stage'de engel sayilir; disinda
+            #     YOK SAYILIR. (mo_stage-1 penceresi KALDIRILDI: mo_stage-1 =
+            #     koni slalomu; tracker hizi ARAC frame'inde olcuyor, arac
+            #     kivrilirken statik koniler 0.10-0.50 m/s sahte hiz kazanip
+            #     'kutu' sayiliyordu -> her konide gereksiz durus, sim/saha
+            #     gozlemi. Kutu icin pay zaten buyuk: sign_06 tetigi kutu
+            #     koridorundan cok once gelir.)
             #   - yolo_obstacle (cone/barrier gibi STATIK) HER etapta gecerli.
-            near_mo_stage = self.current_stage in (
-                self.mo_stage, self.mo_stage - 1)
+            near_mo_stage = self.current_stage == self.mo_stage
             # Bu dongude gecerli engel: statik YOLO her zaman; moving ancak
             # kayar engel penceresinde.
             valid_obstacle = self.yolo_obstacle_detected or (
