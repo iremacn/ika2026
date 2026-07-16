@@ -357,9 +357,18 @@ class FSMNode(Node):
         #       gecis YOK. Cikis tarafi her etap 6 gecisinde YENIDEN tespit
         #       edilir (kural durumsuz: her cevrim kutu kendini kanitlar).
         #       Sinir >= arac+kutu acikligi + gecis boyunca kutu yolu ~
-        #       0.9 + 0.2*1s ~ 1.1; 1.2 pay birakir. Bekleme cizgisinde arac
+        #       0.9 + 0.2*1s ~ 1.1; 1.15 pay birakir. Bekleme cizgisinde arac
         #       DURDUGU icin kutunun yanal hizi (yon) guvenilirdir.
-        self.declare_parameter("mo_exit_boundary_m", 1.2)
+        # Olcum (sim etap-6, §6.8 kutu): kutu, cikis tarafindaki parkur
+        # DUVARINA (teknofest_parkur_u mesh'i, lat~1.35) girerken LIDAR'da
+        # duvarla birlesip GOLGELENIYOR; strict takip kutuyu tam 1.18'de
+        # kaybediyor. Eski 1.2 esigi kutunun dURUST tepesinin 2 cm ustunde
+        # kaldigindan birincil karar (_mo_cross_is_safe) hic tetiklenemiyor,
+        # gecis yalniz birlesik/hayalet kumeyle TESADUFEN oluyordu. Kutu
+        # 1.00->1.18 KESINTISIZ ve DISARI dogru izlendigi (olculdu) ve karar
+        # aninda hala disari gittigi (gercek tepe 3.3 m'ye, gorunmese de) icin
+        # 1.15 hem dURUST kutuyla tetiklenir hem guvenlik payini korur.
+        self.declare_parameter("mo_exit_boundary_m", 1.15)
         # --- DIK EGIM ITISI (tabela 9 civari rampa; etap penceresi 8-9) ----
         # LIDAR on/asagi montaja alininca (0.635m) dik egimin yuzeyi tarama
         # duzlemini TABANA yakin keser -> Nav2 costmap'te tam bir 'duvar'
