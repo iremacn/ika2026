@@ -124,6 +124,11 @@ STAGE_SPEED_KMH = {
     1: 9.0,   # ~2.5 m/s momentum
     2: 5.0,   # ~1.4 m/s dikkatli
     4: 9.0,   # ~2.5 m/s momentum
+    5: 5.0,   # ~1.4 m/s koni slalomu (§6.7): dar geçit. Nav2/DWB yuksek hizda
+              # (2.0 m/s) her koninin onunde uzun yorunge simule edip yuksek-
+              # maliyet inflation'a takilir -> koni basina 'dur-don-ilerle'.
+              # Dusuk hizda yorunge kisalir, gecitten AKICI suzulur (gercek+sim
+              # ayni; hassasiyet etabi hiz degil). Kayar engel (etap 6) ayri.
     6: 5.0,   # ~1.4 m/s kayar engel: kutu DUVARDA GIZLIYKEN bile temkinli
               # gir — kutu hic gorulmeden etaba girilirse tepki payi kalsin
 }

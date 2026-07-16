@@ -286,6 +286,23 @@ def _setup(context, *args, **kwargs):
             )
             yolo_actions.append(sign_reader)
 
+        # KONI LIDAR ISARETLEYICI (gercek-arac dayanikli koni kacinmasi):
+        # YOLO koni bearing'i + LIDAR mesafesi -> /perception/cone_cloud ->
+        # Nav2 yolo_obstacle_layer 2. gozlem kaynagi. detections: fsm_from_yolo
+        # ise gercek /detections, aksi halde gozlem kanali /detections_yolo.
+        cone_marker = Node(
+            package="ika_perception", executable="cone_lidar_marker",
+            name="cone_lidar_marker", output="screen",
+            parameters=[{
+                "use_sim_time": True,
+                "scan_topic": "/scan",
+                "camera_info_topic": "/camera/front/camera_info",
+                "detections_topic": (
+                    "/detections" if fsm_from_yolo else "/detections_yolo"),
+            }],
+        )
+        yolo_actions.append(cone_marker)
+
         actions.append(TimerAction(period=15.0, actions=yolo_actions))
 
     if phase_bridge:

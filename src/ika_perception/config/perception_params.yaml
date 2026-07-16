@@ -6,7 +6,7 @@
 yolo_detector:
   ros__parameters:
     # Multi-model stratejisi (Hikmet egittigi 17 sinifli ensemble):
-    #   - cone_best.pt    : cone uzman (1 sinif — model ic adi 'Cone')
+    #   - cone_best.pt    : cone uzman (1 sinif — model ic adi 'Duba', duba->cone eslenir)
     #   - barrier_best.pt : barrier uzman (1 sinif)
     #   - best-3.pt       : genel model (15 sinif — sign_01..11, sign_11_end,
     #                       sign_stop, slider, target)

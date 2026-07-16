@@ -41,6 +41,7 @@ setup(
             "sign_reader = ika_perception.sign_reader_node:main",
             "mock_perception = ika_perception.mock_perception_node:main",
             "moving_obstacle_tracker = ika_perception.moving_obstacle_tracker:main",
+            "cone_lidar_marker = ika_perception.cone_lidar_marker_node:main",
         ],
     },
 )

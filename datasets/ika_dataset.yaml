@@ -4,7 +4,7 @@
 # Karar dokumani: docs/decisions/ADR-004-hikmet-ensemble.md
 #
 # 3 model x 17 sinif (toplamda):
-#   models/cone_best.pt    : 1 sinif — cone (model ic adi 'Cone')
+#   models/cone_best.pt    : 1 sinif — cone (model ic adi 'Duba', duba->cone eslenir)
 #   models/barrier_best.pt : 1 sinif — barrier
 #   models/best-3.pt       : 15 sinif — sign_01..sign_11, sign_11_end,
 #                            sign_stop, slider, target

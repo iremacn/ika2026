@@ -174,10 +174,32 @@ local_costmap:
       yolo_obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
-        observation_sources: yolo_cloud
+        # yolo_cloud: yolo_detector monokuler engel bulutu (barrier/slider;
+        # koni monokuler KAPALI). cone_cloud: cone_lidar_marker LIDAR-konumlu
+        # koni diski (gercek-arac dayanikli; ayri topic -> yolo_cloud ile
+        # yayin cakismasi olmaz).
+        observation_sources: yolo_cloud cone_cloud
+        cone_cloud:
+          topic: /perception/cone_cloud
+          max_obstacle_height: 2.0
+          min_obstacle_height: -0.5
+          clearing: true
+          marking: true
+          data_type: "PointCloud2"
+          obstacle_max_range: 8.0
+          obstacle_min_range: 0.3
+          raytrace_max_range: 9.0
+          raytrace_min_range: 0.3
         yolo_cloud:
           topic: /perception/obstacle_cloud
           max_obstacle_height: 2.0
+          # Koni/engel bulutu YER projeksiyonundan gelir (odom z ~ 0..0.5 m
+          # dikey kolon). Varsayilan min_obstacle_height=0.0 zemin seviyesini
+          # SINIRDA birakip hafif pitch'te koni noktalarini filtreliyordu ->
+          # koni isaretlenmiyor, arac daliyordu. Negatif tolerans: yer
+          # projeksiyonlu engel her durumda isaretlenir (nokta yalniz tespit
+          # edilen koni/engel konumunda uretilir; sahte zemin isareti olmaz).
+          min_obstacle_height: -0.5
           # P0-13: clearing acik olmali; yoksa bir kez basilan (kalibrasyonsuz,
           # uydurma derinlikli) engel kalici kalir ve costmap'i kilitler.
           # raytrace, robot artik gormedigi hucreleri serbest birakir.
