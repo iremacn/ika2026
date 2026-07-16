@@ -11,9 +11,10 @@ Akis:
   2. Arac /gazebo/set_entity_state ile sprint spawn noktasina isinlanir
      (elle tasima temsili). Hiz sifirlanir.
   3. EKF/lokalizasyon yeni konuma otursun diye settle_sec beklenir.
-  4. /phase/sprint_active=true yayinlanir: sprint mock_perception ve sprint
-     route_follower bu sinyali bekler, ondan once susar (yanlis konuma
-     goal gitmesini onler).
+  4. /phase/sprint_active=true yayinlanir: sprint route_follower bu sinyali
+     bekler, ondan once susar (yanlis konuma goal gitmesini onler). Sprint
+     tabelalari (sign_11 / sign_11_end) mesh'e gomulu -> gercek YOLO +
+     sign_reader surer (mock_perception kaldirildi).
   5. /fsm/command=start_sprint yayinlanir: FSM ANA_PARKUR_TAMAMLANDI'dan
      HIZLANMA'ya gecer (bkz. _command_cb).
 

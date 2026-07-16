@@ -197,6 +197,12 @@ class FSMNode(Node):
         self.declare_parameter("detection_confidence_threshold", 0.5)
         self.declare_parameter("target_class", "target")
         self.declare_parameter("obstacle_classes", ["cone", "barrier", "slider"])
+        # KONI KAPISI: koni slalomu (etap mo_stage-1) kayar engel (mo_stage)
+        # ile mekansal ortustugunde, onde/yanda kalan koni kayar engel doluluk
+        # kapilarini kirletir. mo_cone_clear_sec: on-YOLO son bu kadar saniyede
+        # koni gormediyse kayar engel alt-FSM'i acilir.
+        self.declare_parameter("cone_class", "cone")
+        self.declare_parameter("mo_cone_clear_sec", 1.5)
         self.declare_parameter("startup_checks_enabled", True)
         # HIZLANMA (sartname §6.11) zaman puanli: en yuksek puan icin
         # 11->11_end arasi (parkur olcumu ~30.85 m) EN HIZLI gecilir.
@@ -447,6 +453,9 @@ class FSMNode(Node):
             "detection_confidence_threshold").value
         self.target_class = self.get_parameter("target_class").value
         self.obstacle_classes = set(self.get_parameter("obstacle_classes").value)
+        self.cone_class = self.get_parameter("cone_class").value
+        self.mo_cone_clear_sec = float(
+            self.get_parameter("mo_cone_clear_sec").value)
         self.sprint_distance_m = float(
             self.get_parameter("sprint_distance_m").value)
         self.sprint_max_speed_mps = float(
@@ -570,6 +579,9 @@ class FSMNode(Node):
         self.sign_command = ""
         self.obstacle_detected = False
         self.yolo_obstacle_detected = False
+        # Son koni gorulme ani (KONI KAPISI): kayar engel alt-FSM'i koniler
+        # temizlenene kadar geciktirilir (bkz. _cones_recently_seen).
+        self.last_cone_time = None
         self.moving_obstacle_detected = False
         self.target_detected = False
         self.target_sequence_completed = False
@@ -1136,6 +1148,33 @@ class FSMNode(Node):
                 return True
         return False
 
+    def _mo_block_diag(self) -> str:
+        """TESHIS: commit'i bloklayan LIDAR kumelerini (hat/koridor) listele.
+
+        'kutu hatti bolgesi DOLU' bloklamasinin sebebini ayirt eder: bloklayan
+        kume KUTU mu ([MO] lat ile birlikte salinan lt) yoksa STATIK mi
+        (koni/duvar -> lt zaman icinde sabit)? Salt-okunur; karar mantigini
+        DEGISTIRMEZ, yalnizca hangi kumenin blokladigini gorunur kilar.
+        """
+        cands = self.mo_cands_world
+        if not cands:
+            return "cands=YOK(bayat/veri-yok)"
+        line_fwd, _ = self._mo_box_axes()
+        parts = []
+        for wxy in cands:
+            f, lt = self._mo_axes_of(wxy)
+            if f is None or lt is None:
+                continue
+            in_line = (line_fwd is not None
+                       and abs(f - line_fwd) < 0.8 and abs(lt) < 1.6)
+            in_path = (self.mo_path_min < f < self.mo_path_reach
+                       and abs(lt) < self.mo_path_half)
+            if not (in_line or in_path):
+                continue
+            tag = ("hat" if in_line else "") + ("+koridor" if in_path else "")
+            parts.append(f"[{tag} f={f:.2f} lt={lt:+.2f}]")
+        return " ".join(parts) if parts else "bloklayan-kume-YOK(bayat?)"
+
     def _mo_dash_should_abort(self) -> bool:
         """KOR dash sirasinda aracin ONUNDE (arac-frame dar koni) taze engel mi?
 
@@ -1251,6 +1290,7 @@ class FSMNode(Node):
         """YOLO Detection2DArray sonucundan FSM tetik bayraklarini guncelle."""
         target = False
         yolo_obstacle = False
+        cone_seen = False
 
         for det in msg.detections:
             if not det.results:
@@ -1263,9 +1303,13 @@ class FSMNode(Node):
             cls = hyp.class_id
             if cls == self.target_class:
                 target = True
+            if cls == self.cone_class:
+                cone_seen = True
             if cls in self.obstacle_classes:
                 yolo_obstacle = True
 
+        if cone_seen:
+            self.last_cone_time = self.get_clock().now()
         self.target_detected = target
         if not target:
             self.target_sequence_completed = False
@@ -1797,6 +1841,23 @@ class FSMNode(Node):
                 self._change_state(State.ENGEL_ALGILAMA)
                 return
 
+    def _cones_recently_seen(self) -> bool:
+        """On-YOLO son mo_cone_clear_sec icinde koni gordu mu? (KONI KAPISI)
+
+        Koni slalomu (etap mo_stage-1) ile kayar engel (mo_stage) mekansal
+        ortustugunde, onde/yanda kalan son koni kayar engel box-hat/koridor
+        doluluk kapilarini surekli DOLU tutar (TESHIS ile dogrulandi: sabit
+        lt~1.33 kume = koni). Bu kapi, kayar engel alt-FSM'ini koniler
+        temizlenene kadar geciktirir. GERCEK ARAC + SIM ayni: on kamera ileri
+        bakar; arac son koniyi gecince koni gorunmez olur -> kapi acilir.
+        vision_msgs yoksa last_cone_time None kalir -> kapi hic bloklamaz
+        (regresyon yok).
+        """
+        if self.last_cone_time is None:
+            return False
+        dt = (self.get_clock().now() - self.last_cone_time).nanoseconds / 1e9
+        return dt < self.mo_cone_clear_sec
+
     def _handle_engel(self):
         """Engel algilandi.
 
@@ -1812,6 +1873,17 @@ class FSMNode(Node):
         # yeniden bekleme dongusune sokmasin).
         if (self.current_stage == self.mo_stage
                 and self.mo_cross_done_stage != self.current_stage):
+            # KONI KAPISI (kok cozum): koni slalomu bitmeden kayar engel
+            # bekleme/gecis alt-FSM'i DEVREYE GIRMEZ. Aksi halde onde/yanda
+            # kalan son koni box-hat/koridor doluluk kapilarini surekli DOLU
+            # tutar (TESHIS: sabit lt~1.33 kume = koni) -> her commit bloklanir,
+            # arac cok gec gecer ya da carpardi. Koni gorunmuyorken ac. Bir kez
+            # gecise COMMIT edildiyse (mo_crossing) koni flicker'i dash'i
+            # bozmasin diye kapi baypas edilir. Kapi kapaliyken arac normal
+            # surer (Nav2 koni+kutu costmap kacinmasi) — koni slalomuyla AYNI
+            # guvenli davranis; kutuya carpma Nav2 costmap'i onler.
+            if self._cones_recently_seen() and not self.mo_crossing:
+                return
             self._handle_moving_obstacle_crossing()
             return
 
@@ -2215,7 +2287,8 @@ class FSMNode(Node):
                                    or self._mo_path_blocked()):
             self.get_logger().warn(
                 f"COMMIT ENGELLENDI ({reason}): kutu hatti bolgesi DOLU "
-                "(ham kume kontrolu) — beklemeye devam",
+                f"(ham kume kontrolu) — beklemeye devam | TESHIS "
+                f"{self._mo_block_diag()}",
                 throttle_duration_sec=2.0)
             self._stop_vehicle()
             return

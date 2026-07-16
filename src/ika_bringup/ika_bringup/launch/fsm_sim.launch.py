@@ -12,8 +12,9 @@ def generate_launch_description():
       yayinlanir (1 Hz) -> FSM IDLE -> TAM_OTONOM -> SERIT_TAKIP.
 
     On kosul: spawn + ekf + nav2 (arbiter allow_navigation_without_fsm=false ile)
-    + mock_perception calisiyor olmali. FSM SERIT_TAKIP'e gecince /fsm/state
-    arbiter'i yetkilendirir, Nav2 komutlari gecer.
+    + GERCEK YOLO algi (yolo_detector + sign_reader; run_yolo:=true) calisiyor
+    olmali. FSM SERIT_TAKIP'e gecince /fsm/state arbiter'i yetkilendirir, Nav2
+    komutlari gecer.
 
     Kullanim (tek basina):
       ros2 launch ika_bringup fsm_sim.launch.py
