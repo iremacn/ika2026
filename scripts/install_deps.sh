@@ -38,6 +38,9 @@ rosdep update --rosdistro=humble
 # --- ROS 2 Paketleri (Nav2, SLAM, robot_localization, micro-ROS) ---
 echo "[3/6] ROS 2 ek paketleri kuruluyor..."
 sudo apt-get install -y \
+    ros-humble-rmw-cyclonedds-cpp \
+    ros-humble-rosbridge-suite \
+    ros-humble-web-video-server \
     ros-humble-navigation2 \
     ros-humble-nav2-bringup \
     ros-humble-slam-toolbox \
@@ -91,7 +94,11 @@ if ! grep -q "source /opt/ros/humble/setup.bash" "$BASHRC"; then
     echo "# ROS 2 Humble" >> "$BASHRC"
     echo "source /opt/ros/humble/setup.bash" >> "$BASHRC"
     echo "export ROS_DOMAIN_ID=42" >> "$BASHRC"
-    echo "  .bashrc güncellendi (ROS 2 + DOMAIN_ID=42)"
+    # RMW tutarliligi (YK4/O25): servisler (jetson_autostart, ika-bringup)
+    # CycloneDDS kullaniyor; manuel terminaller de ayni olmali, yoksa varsayilan
+    # FastRTPS'e dusup servis dugumlerini goremez.
+    echo "export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp" >> "$BASHRC"
+    echo "  .bashrc güncellendi (ROS 2 + DOMAIN_ID=42 + CycloneDDS)"
 fi
 
 echo ""

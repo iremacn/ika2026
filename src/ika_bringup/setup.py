@@ -29,6 +29,7 @@ setup(
             "phase_bridge = ika_bringup.phase_bridge:main",
             "scan_pitch_gate = ika_bringup.scan_pitch_gate:main",
             "image_capture = ika_bringup.image_capture:main",
+            "evidence_recorder = ika_bringup.evidence_recorder:main",
         ],
     },
 )

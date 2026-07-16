@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IKA 2026 — Yer Kontrol İstasyonu</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#131a22; --panel2:#1a232e; --line:#26313d;
+    --txt:#e6edf3; --dim:#8b98a5; --accent:#3fb950; --amber:#d29922;
+    --red:#f85149; --blue:#58a6ff; --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px}
+  header{display:flex;align-items:center;gap:16px;padding:10px 16px;
+         background:var(--panel);border-bottom:1px solid var(--line)}
+  header h1{font-size:16px;margin:0;letter-spacing:.5px}
+  header h1 b{color:var(--accent)}
+  .grow{flex:1}
+  .conn{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
+  .dot.ok{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+  .dot.warn{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+  input.cfg{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+            border-radius:6px;padding:4px 8px;font-family:var(--mono);width:170px}
+  button{cursor:pointer;font-family:inherit}
+  .grid{display:grid;grid-template-columns:300px 1fr 300px;gap:12px;padding:12px;
+        height:calc(100vh - 53px)}
+  .col{display:flex;flex-direction:column;gap:12px;min-height:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .card h2{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--dim);
+           margin:0 0 10px}
+  /* FSM badge */
+  .state{font-family:var(--mono);font-size:22px;font-weight:700;text-align:center;
+         padding:16px 8px;border-radius:8px;background:var(--panel2);
+         border:1px solid var(--line);transition:.2s}
+  .state.drive{color:var(--accent);border-color:var(--accent)}
+  .state.stop{color:var(--red);border-color:var(--red)}
+  .state.wait{color:var(--amber);border-color:var(--amber)}
+  /* status rows */
+  .srow{display:flex;align-items:center;justify-content:space-between;
+        padding:7px 0;border-bottom:1px solid var(--line)}
+  .srow:last-child{border-bottom:0}
+  .srow .k{color:var(--dim)}
+  .srow .v{font-family:var(--mono);display:flex;align-items:center;gap:8px}
+  .bar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;width:90px}
+  .bar > i{display:block;height:100%;background:var(--accent);transition:.3s}
+  /* camera */
+  .cam{flex:1;display:flex;flex-direction:column}
+  .cam .feed{flex:1;background:#000;border-radius:8px;display:flex;align-items:center;
+             justify-content:center;overflow:hidden;position:relative;border:1px solid var(--line)}
+  .cam img{width:100%;height:100%;object-fit:contain}
+  .cam .noimg{color:var(--dim);font-family:var(--mono);font-size:13px;text-align:center;padding:20px}
+  .camtabs{display:flex;gap:6px;margin-bottom:8px}
+  .camtabs button{background:var(--panel2);border:1px solid var(--line);color:var(--dim);
+                  border-radius:6px;padding:5px 10px;font-size:12px}
+  .camtabs button.active{color:var(--txt);border-color:var(--blue)}
+  /* controls */
+  .estop{width:100%;background:var(--red);color:#fff;border:0;border-radius:10px;
+         padding:18px;font-size:18px;font-weight:800;letter-spacing:1px;
+         box-shadow:0 0 0 0 rgba(248,81,73,.5)}
+  .estop:active{transform:scale(.98)}
+  .recbtn{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+          border-radius:10px;padding:14px;font-size:15px;font-weight:700}
+  .recbtn.on{background:var(--red);color:#fff;border-color:var(--red);animation:recpulse 1.2s infinite}
+  @keyframes recpulse{0%,100%{opacity:1}50%{opacity:.62}}
+  .modebtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+  .modebtns button{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+                   border-radius:8px;padding:11px;font-size:13px;font-weight:600}
+  .modebtns button:hover{border-color:var(--blue)}
+  .modebtns button.stop{grid-column:span 2;border-color:var(--amber);color:var(--amber)}
+  /* teleop */
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+  .pad button{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+              border-radius:8px;padding:14px 0;font-size:18px;font-weight:700}
+  .pad button:active,.pad button.on{background:var(--blue);color:#001;border-color:var(--blue)}
+  .pad .sp{visibility:hidden}
+  .hint{color:var(--dim);font-size:11px;margin-top:8px;text-align:center;font-family:var(--mono)}
+  /* telemetry mini */
+  .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .tcell{background:var(--panel2);border-radius:8px;padding:8px;text-align:center}
+  .tcell .n{font-family:var(--mono);font-size:18px;font-weight:700}
+  .tcell .l{color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.5px}
+  /* log */
+  .log{flex:1;overflow-y:auto;font-family:var(--mono);font-size:11.5px;line-height:1.6;
+       background:#0a0e13;border-radius:8px;padding:8px;border:1px solid var(--line)}
+  .log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .log .t{color:var(--dim)}
+  .log .w{color:var(--amber)} .log .e{color:var(--red)} .log .i{color:var(--accent)}
+  .demo{background:var(--amber);color:#000;font-size:11px;font-weight:700;
+        padding:2px 8px;border-radius:4px}
+  @media(max-width:1100px){.grid{grid-template-columns:1fr;height:auto}}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>IKA 2026</b> · Yer Kontrol İstasyonu</h1>
+  <span id="demoBadge" class="demo" style="display:none">DEMO MODU</span>
+  <div class="grow"></div>
+  <input id="host" class="cfg" value="localhost:9090" title="rosbridge host:port">
+  <button id="connBtn" style="background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:5px 12px">Bağlan</button>
+  <div class="conn"><span id="connDot" class="dot"></span><span id="connTxt">Bağlı değil</span></div>
+</header>
+
+<div class="grid">
+  <!-- SOL: durum -->
+  <div class="col">
+    <div class="card">
+      <h2>FSM Durumu</h2>
+      <div id="fsmState" class="state wait">—</div>
+    </div>
+    <div class="card">
+      <h2>Sistem Sağlığı</h2>
+      <div class="srow"><span class="k">Batarya</span><span class="v"><span class="bar"><i id="battBar" style="width:0%"></i></span><span id="batt">--%</span></span></div>
+      <div class="srow"><span class="k">BYS Heartbeat</span><span class="v"><span id="hbDot" class="dot"></span><span id="hb">--</span></span></div>
+      <div class="srow"><span class="k">Sensör Sağlığı</span><span class="v"><span id="sensDot" class="dot"></span><span id="sens">--</span></span></div>
+      <div class="srow"><span class="k">Otonomi</span><span class="v"><span id="autoDot" class="dot"></span><span id="auto">--</span></span></div>
+      <div class="srow"><span class="k">Watchdog</span><span class="v"><span id="wdDot" class="dot"></span><span id="wd">--</span></span></div>
+    </div>
+    <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column">
+      <h2>Olay Kaydı</h2>
+      <div id="log" class="log"></div>
+    </div>
+  </div>
+
+  <!-- ORTA: kamera + telemetri -->
+  <div class="col">
+    <div class="card cam" style="flex:1">
+      <div class="camtabs">
+        <button data-cam="front" class="active">Ön</button>
+        <button data-cam="aim">Nişan</button>
+        <button data-cam="rear">Arka</button>
+      </div>
+      <div class="feed"><img id="camImg" style="display:none"><div id="camNo" class="noimg">Kamera akışı yok<br><span style="font-size:11px">(web_video_server bağlanınca görünür)</span></div></div>
+    </div>
+    <div class="card">
+      <h2>Telemetri</h2>
+      <div class="tgrid">
+        <div class="tcell"><div id="tvx" class="n">0.00</div><div class="l">cmd v (m/s)</div></div>
+        <div class="tcell"><div id="twz" class="n">0.00</div><div class="l">cmd ω (rad/s)</div></div>
+        <div class="tcell"><div id="tvl" class="n">0.00</div><div class="l">sol teker (m/s)</div></div>
+        <div class="tcell"><div id="tvr" class="n">0.00</div><div class="l">sağ teker (m/s)</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAĞ: kontrol -->
+  <div class="col">
+    <div class="card">
+      <h2>Acil Durdurma</h2>
+      <button id="estop" class="estop">■ ACİL DURDUR</button>
+    </div>
+    <div class="card">
+      <h2>Mod / Komut</h2>
+      <div class="modebtns">
+        <button data-cmd="start_auto">▶ Otonom</button>
+        <button data-cmd="start_manual">🎮 Manuel</button>
+        <button data-cmd="start_sprint">⚡ Sprint</button>
+        <button data-cmd="stop" class="stop">⏸ Dur</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Kanıt Kaydı (rosbag)</h2>
+      <button id="recBtn" class="recbtn">● KAYIT BAŞLAT</button>
+      <div class="hint" id="recHint">Durum: kayıt yok · flash için: export_evidence.py</div>
+    </div>
+    <div class="card">
+      <h2>Manuel Sürüş (/cmd_vel/manual)</h2>
+      <div class="pad">
+        <div class="sp"></div><button data-drive="fwd">▲</button><div class="sp"></div>
+        <button data-drive="left">◀</button><button data-drive="stop">■</button><button data-drive="right">▶</button>
+        <div class="sp"></div><button data-drive="back">▼</button><div class="sp"></div>
+      </div>
+      <div class="hint">Klavye: W A S D / boşluk = dur</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- Minimal rosbridge (v2) istemcisi: harici bağımlılık yok ----
+class Ros {
+  constructor(){ this.ws=null; this.subs={}; this.adv={}; this.onstat=()=>{}; }
+  connect(url){
+    this.close();
+    try{ this.ws=new WebSocket(url); }catch(e){ this.onstat('err'); return; }
+    this.ws.onopen=()=>{ this.onstat('ok'); for(const t in this.subs) this._send(this.subs[t].req); };
+    this.ws.onclose=()=>{ this.onstat('down'); };
+    this.ws.onerror=()=>{ this.onstat('err'); };
+    this.ws.onmessage=(ev)=>{ const m=JSON.parse(ev.data);
+      if(m.op==='publish' && this.subs[m.topic]) this.subs[m.topic].cb(m.msg); };
+  }
+  close(){ if(this.ws){ try{this.ws.close()}catch(e){} this.ws=null; } }
+  _send(o){ if(this.ws&&this.ws.readyState===1) this.ws.send(JSON.stringify(o)); }
+  subscribe(topic,type,cb){ const req={op:'subscribe',topic,type,throttle_rate:100,queue_length:1};
+    this.subs[topic]={req,cb}; this._send(req); }
+  advertise(topic,type){ if(this.adv[topic])return; this.adv[topic]=type;
+    this._send({op:'advertise',topic,type}); }
+  publish(topic,type,msg){ this.advertise(topic,type);
+    this._send({op:'publish',topic,msg}); }
+}
+
+const $=(id)=>document.getElementById(id);
+const ros=new Ros();
+let connected=false, demo=false, demoTimer=null;
+
+// ---- log ----
+function log(msg,lvl){ const d=document.createElement('div');
+  const t=new Date().toLocaleTimeString('tr-TR');
+  d.innerHTML=`<span class="t">${t}</span> <span class="${lvl||''}">${msg}</span>`;
+  const L=$('log'); L.appendChild(d); L.scrollTop=L.scrollHeight;
+  while(L.children.length>200) L.removeChild(L.firstChild); }
+
+// ---- durum güncelleyiciler ----
+const DRIVE=new Set(['SERIT_TAKIP','TAM_OTONOM','HIZLANMA','RAMPA_MODU','TABELA_OKUMA','ENGEL_ALGILAMA','MANUEL_MOD']);
+const STOP=new Set(['ACIL_DURDURMA','BEKLEME_IDLE','ATIS_MODU','YARIS_TAMAMLANDI','ANA_PARKUR_TAMAMLANDI']);
+function setState(s){ const el=$('fsmState'); el.textContent=s;
+  el.className='state '+(DRIVE.has(s)?'drive':STOP.has(s)?'stop':'wait'); }
+function dot(id,ok){ $(id).className='dot'+(ok===true?' ok':ok==='warn'?' warn':''); }
+let recording=false;
+function setRec(on){ recording=on; const b=$('recBtn'); b.classList.toggle('on',on);
+  b.textContent=on?'■ KAYDI DURDUR':'● KAYIT BAŞLAT';
+  $('recHint').textContent=on?'● KAYIT sürüyor (rosbag) — durunca export_evidence.py ile flasha':'Durum: kayıt yok · flash için: export_evidence.py'; }
+
+// ---- ROS abonelikleri ----
+function subscribeAll(){
+  ros.subscribe('/fsm/state','std_msgs/String',m=>setState((m.data||'').toUpperCase()));
+  ros.subscribe('/system_status','ika_msgs/SystemStatus',m=>{
+    if('battery_percent'in m){ const b=Math.round(m.battery_percent);
+      $('batt').textContent=b+'%'; $('battBar').style.width=b+'%';
+      $('battBar').style.background=b<20?'var(--red)':b<40?'var(--amber)':'var(--accent)'; }
+    if('battery_ok'in m){ dot('hbDot',!!m.heartbeat_ok); $('hb').textContent=m.heartbeat_ok?'AKTİF':'YOK'; }
+    if('sensors_ok'in m){ dot('sensDot',!!m.sensors_ok); $('sens').textContent=m.sensors_ok?'OK':'HATA'; }
+  });
+  ros.subscribe('/autonomy_enable','std_msgs/Bool',m=>{ dot('autoDot',!!m.data);
+    $('auto').textContent=m.data?'İZİNLİ':'KAPALI'; });
+  ros.subscribe('/cmd_vel','geometry_msgs/Twist',m=>{
+    $('tvx').textContent=(m.linear.x).toFixed(2); $('twz').textContent=(m.angular.z).toFixed(2); });
+  ros.subscribe('/motor_feedback','std_msgs/Float32MultiArray',m=>{ const d=m.data||[];
+    $('tvl').textContent=(d[0]||0).toFixed(2); $('tvr').textContent=(d[1]||0).toFixed(2);
+    dot('wdDot',d[4]==1?true:'warn'); $('wd').textContent=d[4]==1?'OK':'TETİK'; });
+  ros.subscribe('/gcs/recording','std_msgs/Bool',m=>setRec(!!m.data));
+}
+
+// ---- komut yayınları ----
+function sendCmd(c){ ros.publish('/fsm/command','std_msgs/String',{data:c});
+  log('Komut → '+c,'i'); }
+function estop(){ ros.publish('/fsm/command','std_msgs/String',{data:'stop'});
+  ros.publish('/cmd_vel/manual','geometry_msgs/Twist',zeroTwist());
+  log('⚠ ACİL DURDURMA gönderildi','e'); }
+function zeroTwist(){ return {linear:{x:0,y:0,z:0},angular:{x:0,y:0,z:0}}; }
+let driveState={x:0,z:0};
+function drive(dir){
+  const V=0.6,W=0.8;
+  if(dir==='fwd')driveState={x:V,z:0}; else if(dir==='back')driveState={x:-V,z:0};
+  else if(dir==='left')driveState={x:driveState.x||0,z:W};
+  else if(dir==='right')driveState={x:driveState.x||0,z:-W}; else driveState={x:0,z:0};
+  ros.publish('/cmd_vel/manual','geometry_msgs/Twist',
+    {linear:{x:driveState.x,y:0,z:0},angular:{x:0,y:0,z:driveState.z}}); }
+
+// ---- kamera (web_video_server MJPEG) ----
+let camName='front';
+function setCam(n){ camName=n; refreshCam();
+  document.querySelectorAll('.camtabs button').forEach(b=>b.classList.toggle('active',b.dataset.cam===n)); }
+function refreshCam(){
+  if(demo || !connected){ $('camImg').style.display='none'; $('camNo').style.display='block';
+    $('camNo').innerHTML = demo?'📷 <b>DEMO</b> — canlıda kamera akışı burada':'Kamera akışı yok<br><span style="font-size:11px">(web_video_server bağlanınca görünür)</span>'; return; }
+  const host=$('host').value.split(':')[0];
+  const url=`http://${host}:8080/stream?topic=/camera/${camName}/image_raw`;
+  $('camImg').src=url; $('camImg').style.display='block'; $('camNo').style.display='none';
+}
+
+// ---- bağlantı durumu ----
+ros.onstat=(s)=>{
+  connected=(s==='ok');
+  dot('connDot', s==='ok'?true:(s==='err'?false:'warn'));
+  $('connTxt').textContent = s==='ok'?'Bağlı':(s==='err'?'Bağlantı hatası':'Bağlı değil');
+  if(s==='ok'){ stopDemo(); log('rosbridge bağlandı','i'); subscribeAll(); refreshCam(); }
+  else if(!demo){ log('Bağlantı yok — DEMO moduna geçiliyor','w'); startDemo(); }
+};
+
+// ---- DEMO modu (rosbridge yokken canlı görünüm) ----
+function startDemo(){ demo=true; $('demoBadge').style.display='inline-block';
+  const seq=['BASLANGIC_KONTROL','BEKLEME_IDLE','TAM_OTONOM','SERIT_TAKIP','TABELA_OKUMA',
+             'SERIT_TAKIP','RAMPA_MODU','SERIT_TAKIP','ATIS_MODU','SERIT_TAKIP','HIZLANMA','YARIS_TAMAMLANDI'];
+  let i=0,batt=87;
+  dot('hbDot',true);$('hb').textContent='AKTİF';dot('sensDot',true);$('sens').textContent='OK';
+  dot('autoDot',true);$('auto').textContent='İZİNLİ';dot('wdDot',true);$('wd').textContent='OK';
+  refreshCam();
+  demoTimer=setInterval(()=>{ setState(seq[i%seq.length]); i++;
+    batt=Math.max(20,batt-0.3); $('batt').textContent=Math.round(batt)+'%';
+    $('battBar').style.width=batt+'%';
+    $('battBar').style.background=batt<20?'var(--red)':batt<40?'var(--amber)':'var(--accent)';
+    const vx=(Math.random()*2).toFixed(2),wz=((Math.random()-.5)*1.4).toFixed(2);
+    $('tvx').textContent=vx;$('twz').textContent=wz;
+    $('tvl').textContent=(vx*0.98).toFixed(2);$('tvr').textContent=(vx*1.02).toFixed(2);
+    if(i%4===0) log('DEMO: etap ilerledi → '+seq[i%seq.length],'');
+  },1500);
+  log('DEMO modu aktif (canlı bağlantı için "Bağlan")','w');
+}
+function stopDemo(){ demo=false; $('demoBadge').style.display='none';
+  if(demoTimer){clearInterval(demoTimer);demoTimer=null;} }
+
+// ---- olay bağlama ----
+$('connBtn').onclick=()=>{ const h=$('host').value.trim();
+  log('Bağlanılıyor: ws://'+h,''); ros.connect('ws://'+h); };
+$('estop').onclick=()=>{ if(demo){log('DEMO: ACİL DURDURMA (canlıda /fsm/command=stop)','e');return;} estop(); };
+$('recBtn').onclick=()=>{ const next=!recording;
+  if(demo){ setRec(next); log('DEMO: kayıt '+(next?'BAŞLADI':'DURDU')+' (canlıda /gcs/record)', next?'e':'i'); return; }
+  ros.publish('/gcs/record','std_msgs/Bool',{data:next});
+  log('Kayıt komutu → '+(next?'BAŞLAT':'DURDUR'),'i'); };
+document.querySelectorAll('.modebtns button').forEach(b=>b.onclick=()=>{
+  if(demo){log('DEMO: '+b.dataset.cmd+' (canlıda /fsm/command)','i');return;} sendCmd(b.dataset.cmd); });
+document.querySelectorAll('.pad button').forEach(b=>{
+  const d=b.dataset.drive; if(!d)return;
+  const go=()=>{ if(demo){log('DEMO: sürüş '+d,'');return;} drive(d); };
+  b.onmousedown=go; b.ontouchstart=(e)=>{e.preventDefault();go();};
+  if(d!=='stop'){ b.onmouseup=()=>!demo&&drive('stop'); b.onmouseleave=()=>b.classList.remove('on'); } });
+document.querySelectorAll('.camtabs button').forEach(b=>b.onclick=()=>setCam(b.dataset.cam));
+// klavye teleop
+const KEY={w:'fwd',s:'back',a:'left',d:'right',' ':'stop'};
+document.addEventListener('keydown',e=>{ const k=KEY[e.key.toLowerCase()]; if(k&&!e.repeat){
+  if(!demo)drive(k); const btn=document.querySelector(`.pad button[data-drive="${k}"]`); if(btn)btn.classList.add('on'); }});
+document.addEventListener('keyup',e=>{ const k=KEY[e.key.toLowerCase()]; if(k){
+  if(k!=='stop'&&!demo)drive('stop'); const btn=document.querySelector(`.pad button[data-drive="${k}"]`); if(btn)btn.classList.remove('on'); }});
+
+// başlangıç: demo ile aç (canlı bağlantı için Bağlan)
+log('IKA GCS başlatıldı','i');
+startDemo();
+</script>
+</body>
+</html>
