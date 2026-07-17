@@ -141,6 +141,11 @@ def stub_ros_modules():
     cv_bridge.CvBridge = MagicMock
     sys.modules["cv_bridge"] = cv_bridge
 
+    # cv2 (OpenCV): yolo_detector detection_image ciziminde kullanir
+    # (cv2.rectangle/putText). Offline smoke'ta import gecsin diye stub'lanir;
+    # cv_bridge gibi agir runtime bagimliligi, test fonksiyonlari dokunmaz.
+    sys.modules["cv2"] = MagicMock()
+
     # ika_fsm package path için sys.path ekle
     sys.path.insert(0, os.path.join(REPO_ROOT, "src/ika_fsm"))
     sys.path.insert(0, os.path.join(REPO_ROOT, "src/ika_perception"))
