@@ -64,8 +64,10 @@ Test komutu önerisi:
 
 ```bash
 git pull
-# (852bd52 sonrası: sim_with_yolo silindi; sim için spawn_ika_car.launch.py +
-#  perception/nav/fsm launch'ları ayrı başlatılır — bkz. ZINCIR_TEST_PLANI.md)
+# (Güncel: mock_perception kaldırıldı; sim'de algı tamamen GERÇEK YOLO.
+#  Tek komutla tam otonom parkur + gerçek YOLO zinciri:
+#  autonomous_parkur.launch.py run_fsm:=true run_yolo:=true — bkz.
+#  ZINCIR_TEST_PLANI.md. Aşağıdaki tekil spawn yalnız ortam açmak için.)
 ros2 launch ika_bringup spawn_ika_car.launch.py
 
 ros2 bag record -o /tmp/zincir_test_60s \

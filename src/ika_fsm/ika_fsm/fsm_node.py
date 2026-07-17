@@ -965,13 +965,15 @@ class FSMNode(Node):
                 self.mo_lat_hist.append(
                     (self.mo_box_seen.nanoseconds / 1e9, lat))
         # Tani: kutu goruluyor ama FSM etabi farkliysa gecis mantigi devrede
-        # degildir (mock sign_06 tetik konumu kutudan ONCE olmali).
+        # degildir. sign_06 tetigi (gercek YOLO -> sign_reader) kutu
+        # koridorundan ONCE gelmeli; erken/gec ise koni<->kayar engel
+        # siralamasi kayar (KONI KAPISI bunu ayrica dengeler).
         if (self.state in TAM_OTONOM_SUBSTATES
                 and self.current_stage != self.mo_stage):
             self.get_logger().warn(
                 f"kutu goruldu ama etap={self.current_stage} != "
                 f"{self.mo_stage}: kayar engel gecis mantigi DEVRE DISI "
-                "(mock sign_06 tetik konumunu kontrol et)",
+                "(sign_06 tetik konumu/sirasi kontrol et)",
                 throttle_duration_sec=10.0)
 
     def _route_cb(self, msg: Path):

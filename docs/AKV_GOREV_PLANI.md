@@ -40,7 +40,7 @@
 
 | # | Görev | Sorumlu | "Bitti" kriteri |
 |---|---|---|---|
-| P1-1 | **Koni slalom** (cone YOLO + LIDAR füzyon; sim'de Nav2 footprint ile temassız) | Yasin+Hikmet | Sim koni parkurunda temassız geçiş; (opsiyon: cone_path_planner Delaunay) |
+| P1-1 | **Koni slalom** (cone YOLO + LIDAR füzyon; sim'de Nav2 footprint ile temassız) | Yasin+Hikmet | **SİM YAPILDI**: gerçek YOLO (cone_best 'Duba'→cone) + `cone_lidar_marker` (LIDAR konum + YOLO sınıf füzyonu) fiziksel konileri costmap'e basar, temassız geçiş. **AÇIK**: gerçek araç saha kanıtı (cone/barrier TP oranı — bkz. AKV_KALAN_ISLER). (opsiyon: cone_path_planner Delaunay) |
 | P1-2 | **Kayar engel öngörülü zamanlama** (tracker faz/periyot; "bekle-geç") | Yasin+Berkant | Gazebo slider plugin ile temassız geçiş (50p mantığı kanıtlı) |
 | P1-3 | **Otonom atış uçtan uca** (nişan lazer-kapalı kamerayla → kilit → lazer ≥1s → kapat) | Berkant+Hikmet | Sim/saha: hedef tespit → servo kilit → atış; hareket-yasak interlock kanıtı |
 | P1-4 | **LIDAR-kamera extrinsic kalibrasyon** | İrem | `/scan` + kamera örtüşüyor; costmap'te yolo/lane cloud doğru konumda |

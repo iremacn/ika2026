@@ -32,10 +32,14 @@ watchdog_ok bayragini bekler. Daha onceki sahte `True` davranisi kaldirildi.
   ile baslatirdi; bu launch'lar silindi (asagidaki nota bak). Sim uzerinden
   zincir kosarken FSM'i ayni parametreyle elle baslatmak gerekir.
 
-> **Guncellik notu (2026-07-02):** `sim_with_yolo.launch.py` ve
-> `sim_with_mock.launch.py` 852bd52 ile silindi. Simulasyonda zincir kaniti
-> icin YOLO'lu sim launch'i yeniden yazilana kadar asagidaki elle akis
-> kullanilir; asil AKV kaniti zaten gercek arac kosusudur.
+> **Guncellik notu (2026-07-16):** `sim_with_yolo.launch.py` ve
+> `sim_with_mock.launch.py` 852bd52 ile silinmisti; yerine
+> `autonomous_parkur.launch.py run_fsm:=true run_yolo:=true` geldi. Sim'de algi
+> TAMAMEN gercek YOLO'dur (mock_perception kaldirildi): yolo_detector +
+> sign_reader + cone_lidar_marker FSM+Nav2'yi dogrudan besler; etap tabelalari
+> ve atis hedefi ana parkur mesh'ine gomulu fiziksel objelerdir, arac parkuru
+> gercek YOLO ile tamamlar (yalniz atis mock_shoot ile simule). Asagidaki elle
+> akis alternatif kalir; asil AKV kaniti zaten gercek arac kosusudur.
 
 ## Terminal 1: Sistemi Baslat
 

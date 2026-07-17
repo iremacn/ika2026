@@ -12,7 +12,25 @@
 > İlke: **sim'de doğruluk değil entegrasyon kanıtlanır; doğruluk kanıtı
 > yalnız gerçek araç + sahadır.**
 
+> **DURUM GÜNCELLEMESİ (2026-07-16): BU PLAN BÜYÜK ÖLÇÜDE AŞILDI.**
+> Seviye 1 (pipeline smoke) yapıldı ve ÖTESİNE geçildi: `mock_perception` +
+> `mock_objects_*.yaml` KALDIRILDI; sim'de algı TAMAMEN gerçek YOLO'ya
+> devredildi. `autonomous_parkur.launch.py run_fsm:=true run_yolo:=true` →
+> yolo_detector + sign_reader + cone_lidar_marker FSM'i ve Nav2'yi DOĞRUDAN
+> besler (artık `_yolo` gözlem kanalı / mock besleme YOK). Etap tabelaları +
+> atış hedefi ana parkur MESH'ine gömülü fiziksel objelerdir; araç parkuru
+> gerçek YOLO ile tamamlar (koni + tabela + hedef). Yalnız ATIŞ `mock_shoot`
+> ile simüle. NOT: cone_best modelinin iç sınıf adı `'Duba'`dır ('Cone' değil);
+> yolo_detector `duba→cone` eşlemesiyle düzeltir. Seviye 2 (billboard)
+> GEREKSİZDİR (tabela/hedef zaten mesh'te — bkz. `make_billboards.py` başlığı).
+> Aşağıdaki üç-seviyeli içerik TARİHSEL bağlamdır. Açık kalan: algı DOĞRULUĞU
+> (domain farkı) + gerçek-araç saha kanıtı.
+
 ## Seviye 1 — YOLO pipeline smoke (BUGÜN yapılır, ~30 dk)
+
+> Not: Aşağıdaki "gözlem kanalı / mock besler" tanımı TARİHSELDİR; mock
+> kaldırıldıktan sonra gerçek `yolo_detector` çıkışları canonical topic'lerle
+> DOĞRUDAN FSM + Nav2'yi besler.
 
 Gerçek `yolo_detector` sim kamerasında gözlem kanalı olarak koşar; FSM'i
 beslemez (mock beslemeye devam eder), çıkışları `_yolo` son ekli

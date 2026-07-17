@@ -32,7 +32,7 @@ TEKNOFEST 2026 İnsansız Kara Aracı yarışması için geliştirilen ROS 2 Hum
   ika_msgs        custom mesaj tanımları (6 msg; SystemStatus aktif, diğerleri kademeli geçişte)
   ika_sensor      RPLIDAR + 3 kamera + IMU + GPS + EKF + sensor_health
   ika_control     cmd_vel arbiter + teleop_bridge (cmd_vel -> motor_cmd)
-  ika_perception  yolo_detector, lane_detector, sign_reader, mock_perception
+  ika_perception  yolo_detector, lane_detector, sign_reader, moving_obstacle_tracker, cone_lidar_marker
   ika_navigation  slam_toolbox + Nav2 + gps_waypoint_navigator
   ika_fsm         resmi MANUEL/TAM_OTONOM + geliştirme YARI_OTONOM; 11 etap
   ika_shooting    pan/tilt PID + 3 deneme retry + lazer GPIO
@@ -97,24 +97,34 @@ ros2 launch ika_bringup robot.launch.py autonomous:=true
 # Gazebo simülasyonu (parkur mesh'i + kayar engel + ika_car_v2)
 ros2 launch ika_bringup spawn_ika_car.launch.py
 
-# Tam otonom parkur sim'i (spawn + EKF + Nav2 + rota + FSM + mock perception)
-ros2 launch ika_bringup autonomous_parkur.launch.py parkur:=ana run_route:=true run_fsm:=true
+# Tam otonom parkur sim'i (spawn + EKF + Nav2 + rota + FSM + GERÇEK YOLO algı)
+ros2 launch ika_bringup autonomous_parkur.launch.py parkur:=ana run_route:=true run_fsm:=true run_yolo:=true
 
 # Simülasyondan eğitim verisi toplama
 ros2 launch ika_bringup data_collection.launch.py
 ```
 
-> Sim notu (852bd52, 2026-06-23): eski sim_with_mock/sim_with_yolo/
+> Sim notu (güncel 2026-07-17): eski sim_with_mock/sim_with_yolo/
 > gazebo_full_test launch'ları, ika_parkur_demo.world ve simulation/scenarios/
-> senaryoları silindi. YOLO'lu sim zincirinin eşdeğeri henüz yeniden yazılmadı.
-> f03f6fb (2026-06-24) ile araç modeli sensörlü ika_car_v2 oldu: 360° LIDAR
-> ve 3 kamera `/camera/{front,aim,rear}/image_raw` (gerçek araç topic
-> adlandırmasıyla uyumlu). Temmuz başında (c5d832b..aae5797) mock tabanlı FSM
-> zinciri kuruldu: `autonomous_parkur.launch.py run_fsm:=true` →
-> mock_perception (koordinat bazlı etap tabelaları) + FSM + Nav2 + arbiter +
-> mock_shoot + moving_obstacle_tracker; dünyaya su geçişi + çakıl yol fiziği
-> eklendi (f503d41). LIDAR sim'de `/scan_raw` yayınlar; `/scan`'i
+> senaryoları silindi. f03f6fb (2026-06-24) ile araç modeli sensörlü ika_car_v2
+> oldu: 360° LIDAR ve 3 kamera `/camera/{front,aim,rear}/image_raw` (gerçek
+> araç topic adlandırmasıyla uyumlu). Dünyaya su geçişi + çakıl yol fiziği +
+> 8 FİZİKSEL koni eklendi; etap tabelaları ve atış hedefi ana parkur MESH'ine
+> GÖMÜLÜ fiziksel objelerdir. LIDAR sim'de `/scan_raw` yayınlar; `/scan`'i
 > scan_pitch_gate üretir (IMU pitch filtresi, spawn launch'ları başlatır).
+>
+> ALGI TAMAMEN GERÇEK YOLO (2026-07-16): mock_perception + mock_objects_*.yaml
+> KALDIRILDI. `autonomous_parkur.launch.py run_fsm:=true run_yolo:=true` →
+> yolo_detector + sign_reader (tabela/hedef) + cone_lidar_marker (koni, LIDAR
+> konum + YOLO sınıf füzyonu) FSM'i ve Nav2 costmap'i DOĞRUDAN besler. Araç
+> parkuru GERÇEK YOLO ile tamamlar: koni + tabela + hedef gerçek YOLO ile
+> tespit edilir; kayar engel LIDAR moving_obstacle_tracker ile geçilir. `run_fsm`
+> artık `run_yolo` gerektirir (tek algı kaynağı gerçek YOLO). Yalnız ATIŞ
+> `mock_shoot` ile simüle edilir (sim'de gerçek atış donanımı yok). `fsm_from_yolo`
+> argümanı kullanımdan kaldırıldı (komut uyumu için kabul edilir, no-op).
+> Sim = ENTEGRASYON + parkur akışı kanıtı; algı DOĞRULUĞU (domain farkı) ve
+> gerçek-araç saha kanıtı (kalibrasyon, TensorRT FPS/VRAM, gerçek tabela/koni/
+> hedef TP, atış donanımı) hâlâ AÇIKTIR.
 
 Detaylı adımlar: proje planı ve zincir test dokümanları.
 
@@ -130,12 +140,14 @@ Detaylı adımlar: proje planı ve zincir test dokümanları.
 - Custom msg'lerin 5/6'sı üretimde kullanılmıyor; KTR'de “tam tip güvenli mesaj mimarisi” iddiası kurulmaz
 - ELRS/CRSF alıcı entegrasyonu firmware'de yok; manuel koşu saha öncesi P0'dır
 - Tek sim dünyası sliding_obstacle.world (teknofest_parkur_u mesh'i + kayar
-  engel + su geçişi + çakıl yol + ika_car_v2). Etap tabelaları fiziksel obje
-  değil; mock_perception koordinat bazlı tetikler (mock_objects_ana_parkur:
-  sign_01..11 + sign_11_end + 2 STOP + atış tetiği — sign_11/sign_11_end
-  konumları rota waypoint'lerinden TAHMİN, sim'de ölçülüp doğrulanmalı).
-  YOLO'lu (görüntü tabanlı) etap kanıtı hâlâ üretilemez; `run_yolo:=true`
-  yalnız pipeline entegrasyon smoke'u sağlar (/detections_yolo gözlem kanalı)
+  engel + su geçişi + çakıl yol + ika_car_v2 + 8 FİZİKSEL koni). Etap tabelaları
+  ve atış hedefi ana parkur MESH'ine gömülü fiziksel objelerdir; gerçek YOLO
+  bunları tespit eder ve araç parkuru gerçek YOLO ile tamamlar (koni + tabela +
+  hedef). Yalnız ATIŞ sim'de `mock_shoot` ile simüle edilir (gerçek atış
+  donanımı yok). Sim = entegrasyon + parkur akışı kanıtı; algı DOĞRULUĞU (sim
+  texture ≠ gerçek foto domain farkı) sim'de ölçülmez ve gerçek-araç saha
+  kanıtı (3 kamera/LIDAR kalibrasyonu, Jetson TensorRT eşzamanlı FPS/VRAM,
+  gerçek tabela/koni/hedef TP oranı, atış donanımı) hâlâ AÇIKTIR
 - KTR'deki custom RViz paneli, otomatik kamera çözünürlük düşürme ve dört
   bağımsız encoder iddiaları mevcut kod/donanım sözleşmesiyle doğrulanmamıştır
 - Gazebo Classic 11 arm64'te hiçbir apt deposunda yok (Ubuntu ve OSRF yalnız

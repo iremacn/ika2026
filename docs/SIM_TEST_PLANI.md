@@ -77,7 +77,7 @@ source install/setup.bash
 ## 3. Çalıştırma — iki yol
 
 ### Yol A — Classic full stack (x86, ASIL TEST ORTAMI)
-Tüm otonomi yığını: Gazebo + araç + mock perception + Nav2 + SLAM + FSM + atış.
+Tüm otonomi yığını: Gazebo + araç + GERÇEK YOLO algı (mock_perception kaldırıldı) + Nav2 + SLAM + FSM + atış (sim'de `mock_shoot` ile simüle).
 ```bash
 cd ~/ika2026 && source install/setup.bash
 ros2 launch ika_bringup sim_with_mock.launch.py

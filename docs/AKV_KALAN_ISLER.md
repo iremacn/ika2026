@@ -108,7 +108,7 @@
 
 ### Yasin (navigasyon / sim)
 - **Ö16** moving_obstacle_tracker + LIDAR konumu sim↔gerçek kayması (sim 0.38/0.24, URDF 0.0/0.40) (`perception.launch.py:44-48`). [DONANIM] *1sa+ölçüm*
-- **Ö17** fsm_from_yolo modunda obstacle_cloud çift yayıncı (`autonomous_parkur.launch.py:217-221`). [ROS] *30dk*
+- ~~**Ö17** fsm_from_yolo modunda obstacle_cloud çift yayıncı~~ → **GEÇERSİZ (2026-07-16)**: mock_perception kaldırıldı ve `_yolo` gözlem-kanalı/`fsm_from_yolo` ayrımı silindi; gerçek YOLO tek algı kaynağı olarak canonical topic'lere yayınlar (çift yayıncı yok).
 - **Ö18** nav2_route_follower geç-yanıt yarışı + makineye-özel fallback yol (`nav2_route_follower.py:156-242`). [ROS] *1sa*
 
 ### İrem (sensör / EKF)

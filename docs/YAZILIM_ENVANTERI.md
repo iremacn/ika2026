@@ -249,15 +249,16 @@ Grep ile `calibr|extrinsic|intrinsic|charuco|checkerboard` → `ika_sensor`/`ika
 | `lane_detector_node` | Saf OpenCV: ROI alt yarı → HSV inRange (beyaz [0,0,180]-[180,50,255]) → Canny → HoughLinesP(rho1,θπ/180,thr50,minLen50,maxGap100) → çizgi uçları 3D sanal duvar → PointCloud2. config canny_low=75 override | `/camera/front/image_raw` → `/lane/pointcloud`, `/lane/debug_image` | `lane_detector_node.py` | çalışıyor |
 | `sign_reader_node` | **OCR YOK** — YOLO sınıf adı→FSM komutu. conf=0.6, cooldown=3.0s. Regex `^sign_(\d{2})$` (1≤n≤11)→`parkur_sign:N`; sign_stop→stop; sign_11_end→`parkur_sign:end`. vision_msgs yoksa ERROR devre dışı | `/detections` → `/sign/command` (String) | `sign_reader_node.py` | çalışıyor |
 | `moving_obstacle_tracker` | **ADR-003 LIDAR-only**: LaserScan → kartezyen (0.5-12m) → DBSCAN(eps0.20,min4) → genişlik filtre (0.8-1.2m §6.8) → alpha-beta tracker (kalman_alpha0.6) → hız filtre (0.10-0.50 m/s). **P1-1 fix**: hız predict ÖNCESİ gerçek poza göre ölçülür. age≥3 teyit, max_missed=5 prune. sklearn yoksa numpy O(n²) fallback | `/scan` (BEST_EFFORT) → `/perception/moving_obstacle` (Pose), `.../velocity` (Twist), `.../detected` (Bool), `.../marker` | `moving_obstacle_tracker.py` | çalışıyor |
-| `mock_perception_node` | Sim: `/odom` poza göre obje radius'una girince yayın. `_world_to_body` (arkadaysa atla), pinhole sahte bbox. DEFAULT_OBJECTS 21 obje. Eski mock adlarını ADR-004'e çevirir. Gerçek node'larla AYNI topic | `/odom` → `/detections`, obstacle cloud, `/sign/command`, `/mock/target_detected` | `mock_perception_node.py` | çalışıyor |
+| `cone_lidar_marker_node` | **Gerçek-araç dayanıklı koni kaçınma** (ADR-004): YOLO koni bbox → bearing; o bearingdeki LIDAR dönüşlerinin en yakın grubu → koni (x,y) LIDAR'dan (kalibrasyonsuz, pitch/zemin dayanıklı). Taban diski × dikey kolon → cone_cloud. Kayar engel etabında (stage=6) bastırılır | `/scan` + `/detections` + camera_info + `/fsm/current_stage` → `/perception/cone_cloud` | `cone_lidar_marker_node.py` | çalışıyor |
+| ~~`mock_perception_node`~~ | **KALDIRILDI (2026-07-16)**: sim'de algı tamamen gerçek YOLO'ya devredildi. Etap tabelaları/atış hedefi mesh'e gömülü fiziksel objeler; koni + tabela + hedef gerçek YOLO ile tespit edilir (yalnız atış `mock_shoot` ile simüle) | — | (silindi) | kaldırıldı |
 
 ### 4.2 Config + Veri + Model
 
 | Birim | Detay | Konum | Durum |
 |---|---|---|---|
 | `perception_params.yaml` | 4 node param: yolo (3 .engine, conf0.5, device'0', obstacle_depth5.0), lane (HSV/canny75-150/hough/roi0.5/wall3.0), sign (conf0.6), tracker (range0.5-12, DBSCAN0.20/4, width0.8-1.2, speed0.10-0.50, alpha0.6) | `src/ika_perception/config/perception_params.yaml` | çalışıyor |
-| `mock_objects.yaml` | 8 obje (4 cone slalom + sign_05/08/stop + target), type/x/y/radius | `src/ika_perception/config/mock_objects.yaml` | çalışıyor |
-| `cone_best.pt / barrier_best.pt / best-3.pt` | 3 gerçek YOLOv8 ağırlık `models/` içinde MEVCUT (~6.2MB her, .gitignore). cone(1:'Cone'), barrier(1:'barrier'), best-3(15 sınıf). **.engine YOK → .pt fallback** | `models/` | çalışıyor |
+| ~~`mock_objects_*.yaml`~~ | **KALDIRILDI (2026-07-16)**: mock_perception ile birlikte silindi (5 dosya). Etap/atış tetikleri artık gerçek YOLO → sign_reader zincirinden | (silindi) | kaldırıldı |
+| `cone_best.pt / barrier_best.pt / best-3.pt` | 3 YOLOv8 ağırlık (`models/`, ~6.2MB, .gitignore). cone(1:**'Duba'** → yolo_detector `duba→cone` eşler), barrier(1:'barrier'; dosya yoksa o model atlanır), best-3(15 sınıf). **.engine YOK → .pt fallback** | `models/` | çalışıyor |
 | `ika_dataset.yaml` | nc=15, 0:sign_01..14:target (sıra KORUNMALI = model.names). Otorite ADR-004 | `datasets/ika_dataset.yaml` | çalışıyor |
 | `perception_params` çıktı haritası | FSM'e: /detections, moving_obstacle/detected, autonomy_enable, mock/target. Nav2'ye: obstacle_cloud (yolo layer), lane/pointcloud (lane layer), /scan | — | kısmi |
 
@@ -499,7 +500,7 @@ teleop /cmd_vel/manual
 | `/cmd_vel` | Twist | **sadece arbiter** → teleop_bridge | çalışıyor |
 | `/motor_cmd` | Float32MultiArray[2] | teleop_bridge → Teensy. timeout 0.5s → yayın KESİLİR | çalışıyor |
 | `/motor_feedback` | Float32MultiArray[5] | Teensy → sensor_health, fsm. battery 6. alan YOK | çalışıyor |
-| `/odom` | Odometry | Teensy → 2 EKF, mock_perception, sensor_health. (TF'i EKF yayınlar) | çalışıyor |
+| `/odom` | Odometry | Teensy → 2 EKF, sensor_health. (TF'i EKF yayınlar) | çalışıyor |
 | `/odometry/filtered` | Odometry | odom-EKF → fsm, sensor_health (kovaryans). odom→base_link TF | çalışıyor |
 | `/odometry/filtered/global` | Odometry | map-EKF → navsat_transform | çalışıyor |
 | `/gps/fix` | NavSatFix | ZED-F9P (harici) → navsat, gps_waypoint, sensor_health | saha-bekliyor |
@@ -528,7 +529,7 @@ teleop /cmd_vel/manual
 | `/emergency_stop` | Bool | **DIŞARIDAN (operatör/GCS/BYS), repo'da PUB yok** → arbiter, fsm, sensor_health | kanıt-bekliyor |
 | `/run_mode` + `/fsm/command` + `/operator/handover_done` | String/Bool | **DIŞARIDAN GCS/operatör, repo'da PUB yok** → fsm | kanıt-bekliyor |
 | `/gps_waypoint/start` + `/reached` | Bool | start dışarıdan → gps_waypoint → reached → GCS/FSM | saha-bekliyor |
-| `/mock/target_detected` | Bool | mock_perception → (sim izleme) | kısmi |
+| ~~`/mock/target_detected`~~ | Bool | mock_perception ile KALDIRILDI (2026-07-16); atış hedefi artık gerçek YOLO `/detections` 'target' sınıfından | kaldırıldı |
 
 **KRİTİK:** Birçok giriş topiği (`/run_mode`, `/emergency_stop`, `/fsm/command`, `/operator/handover_done`, `/gps_waypoint/start`) repo içinde **hiçbir node tarafından yayınlanmıyor** — dışarıdan (GCS/operatör/BYS) beklenir.
 
@@ -583,8 +584,12 @@ ALGI (yolo/sign/lane/tracker/mock/target_detector + ham sensör + EKF + sensor_h
 ### 12.2 Senaryo testleri (JSON rapor üretir)
 
 > **852bd52 notu:** 4 senaryo scripti (`koni_slalom.py`, `rampa_dur_kalk.py`,
-> `atis_sekansi.py`, `fsm_11_etap.py`) simülasyon değişiminde silindi; yeni
-> sim'e port edilene kadar senaryo-bazlı JSON kanıtı üretilemez.
+> `atis_sekansi.py`, `fsm_11_etap.py`) simülasyon değişiminde silindi; JSON
+> senaryo scriptleri henüz yeniden port edilmedi. **2026-07-16:** ancak canlı
+> uçtan uca zincir `autonomous_parkur.launch.py run_fsm:=true run_yolo:=true`
+> ile koşuyor — gerçek YOLO (koni + tabela + hedef) parkuru tamamlıyor, kayar
+> engel LIDAR ile geçiliyor (atış `mock_shoot` ile simüle). Kanıt biçimi JSON
+> değil rosbag/log/rqt_graph.
 
 ### 12.3 Veri hattı
 

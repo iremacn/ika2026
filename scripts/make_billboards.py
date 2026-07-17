@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """make_billboards — gercek fotograflardan Gazebo billboard modeli uretir.
 
+KULLANIMDAN KALDIRILDI (2026-07-16): Etap tabelalari + atis hedefi artik ANA
+PARKUR MESH'ine GOMULU fiziksel objelerdir ve gercek yolo_detector bunlari
+sim'de dogrudan tespit eder; ayrica mock_perception ve mock_objects_*.yaml
+silindi (--from-mock girdileri artik yok). Yani billboard yaklasimina gerek
+kalmadi. Betik referans/tarihsel amacla tutuluyor; --from-mock ornek yollari
+gecersizdir.
+
 AMAC (docs/SIM_YOLO_ZINCIR_PLANI.md Seviye 2a): YOLO gercek fotograflarla
 egitildi; Gazebo render'i baska bir goruntu dagilimi oldugu icin sim
 objelerini tanimasi beklenmez. Dataset'teki GERCEK tabela/duba fotografini
